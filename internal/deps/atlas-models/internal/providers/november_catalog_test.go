@@ -128,13 +128,16 @@ func TestNovemberGemini4Family(t *testing.T) {
 	require.InDelta(t, 0.075, h.CostPer1MOutCached, 1e-9)
 	require.Equal(t, []string{"low", "medium", "high", "xhigh"}, h.ReasoningLevels)
 	require.Equal(t, "gemini-4-argon", all["gemini"].DefaultLargeModelID)
+	n := findModel(t, all, "gemini", "gemini-4-neon")
+	require.InDelta(t, 3.0, n.CostPer1MIn, 1e-9)
+	require.InDelta(t, 15.0, n.CostPer1MOut, 1e-9)
 
 	for _, id := range []string{"gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-argon"} {
 		findModel(t, all, "copilot", id)
 	}
 	// Antigravity lists the three per Google's table; the adapter routes all
 	// Gemini 4 models through the CLI client with the low/medium/high suffix.
-	for _, id := range []string{"gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-argon"} {
+	for _, id := range []string{"gemini-4-neon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-argon"} {
 		findModel(t, all, "antigravity", id)
 	}
 }

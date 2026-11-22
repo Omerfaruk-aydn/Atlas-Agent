@@ -91,3 +91,14 @@ default output is a conservative Atlas value.
 `internal/deps/atlas-models/internal/providers/november_catalog_test.go`
 locks the prices, limits, defaults and the retirement dates; the Google
 adapter rejects an explicit cache reference for every Gemini 4 model.
+
+## Update 2026-11-22
+
+- **Gemini 4 Neon** (`gemini-4-neon`, released 2026-11-18) added to the Gemini
+  API ($3 / $15, cached $0.15, thinking `low` to `xhigh`) and to Antigravity
+  (Pro paid or trial, Ultra, Enterprise; routed like Argon through the CLI
+  client with the low/medium/high suffix; the `extra` route name is not
+  verified). Source: aistudio.google.com model and pricing pages, and
+  antigravity.google/docs/models.
+- Antigravity lists Claude Sonnet 4.6, Opus 4.6 and GPT-OSS 120B for removal on
+  2026-11-30. Gemini 3.8 Flash prices roughly double on 2027-01-01.

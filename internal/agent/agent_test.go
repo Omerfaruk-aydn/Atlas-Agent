@@ -1003,6 +1003,58 @@ func TestWorkaroundProviderMediaLimitations_VisionModel(t *testing.T) {
 	require.Equal(t, "image/png", file.MediaType)
 }
 
+// Parallel tool calls with screenshots must keep their results back to back.
+// A media user message between two results made OpenAI compatible servers
+// such as Kimi reject the whole history as missing tool responses.
+func TestWorkaroundProviderMediaLimitations_KeepsParallelResultsContiguous(t *testing.T) {
+	env := testEnv(t)
+	sa := testSessionAgent(env, nil, nil, "test prompt")
+	agent := sa.(*sessionAgent)
+
+	pngBase64 := base64.StdEncoding.EncodeToString([]byte("fake-png-data"))
+	media := func(id string) fantasy.Message {
+		return fantasy.Message{
+			Role: fantasy.MessageRoleTool,
+			Content: []fantasy.MessagePart{
+				fantasy.ToolResultPart{
+					ToolCallID: id,
+					Output:     fantasy.ToolResultOutputContentMedia{Data: pngBase64, MediaType: "image/png"},
+				},
+			},
+		}
+	}
+	text := func(id string) fantasy.Message {
+		return fantasy.Message{
+			Role: fantasy.MessageRoleTool,
+			Content: []fantasy.MessagePart{
+				fantasy.ToolResultPart{ToolCallID: id, Output: fantasy.ToolResultOutputContentText{Text: "ok"}},
+			},
+		}
+	}
+	messages := []fantasy.Message{
+		fantasy.NewUserMessage("go"),
+		media("call_1"), text("call_2"), media("call_3"),
+		{Role: fantasy.MessageRoleAssistant, Content: []fantasy.MessagePart{fantasy.TextPart{Text: "done"}}},
+	}
+	largeModel := Model{
+		ModelCfg:   config.SelectedModel{Provider: "openai"},
+		CatwalkCfg: catwalk.Model{SupportsImages: true},
+	}
+
+	result := agent.workaroundProviderMediaLimitations(messages, largeModel)
+
+	var roles []fantasy.MessageRole
+	for _, m := range result {
+		roles = append(roles, m.Role)
+	}
+	require.Equal(t, []fantasy.MessageRole{
+		fantasy.MessageRoleUser,
+		fantasy.MessageRoleTool, fantasy.MessageRoleTool, fantasy.MessageRoleTool,
+		fantasy.MessageRoleUser, fantasy.MessageRoleUser,
+		fantasy.MessageRoleAssistant,
+	}, roles, "tool results stay together; each screenshot follows the whole run")
+}
+
 func TestWorkaroundProviderMediaLimitations_AnthropicProvider(t *testing.T) {
 	env := testEnv(t)
 	sa := testSessionAgent(env, nil, nil, "test prompt")

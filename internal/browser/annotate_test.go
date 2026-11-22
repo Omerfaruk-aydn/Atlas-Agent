@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"image"
+	"image/jpeg"
 	"image/png"
 	"testing"
 
@@ -143,4 +144,21 @@ func TestAnnotateDefaultsBadDPR(t *testing.T) {
 	img, err := png.Decode(bytes.NewReader(data))
 	require.NoError(t, err)
 	require.Equal(t, image.Rect(0, 0, 200, 100), img.Bounds())
+}
+
+// Full-page captures used to arrive as JPEG and failed to decode as PNG.
+func TestAnnotateScreenshotAcceptsJPEGCaptures(t *testing.T) {
+	t.Parallel()
+	img := image.NewNRGBA(image.Rect(0, 0, 40, 30))
+	for i := range img.Pix {
+		img.Pix[i] = 0xFF
+	}
+	var buf bytes.Buffer
+	require.NoError(t, jpeg.Encode(&buf, img, &jpeg.Options{Quality: 90}))
+
+	out, err := AnnotateScreenshotPNG(buf.Bytes(), nil, 1, 0)
+	require.NoError(t, err)
+	decoded, err := png.Decode(bytes.NewReader(out))
+	require.NoError(t, err, "the annotated result is always a PNG")
+	require.Equal(t, 40, decoded.Bounds().Dx())
 }

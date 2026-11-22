@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
+	_ "image/jpeg" // Registers the JPEG decoder for image.Decode.
 	"image/png"
 
 	xdraw "golang.org/x/image/draw"
@@ -47,7 +48,8 @@ func AnnotateScreenshotPNG(data []byte, elements []SnapshotElement, dpr float64,
 
 // annotateScreenshotPNG returns identities only for refs actually drawn.
 func annotateScreenshotPNG(data []byte, elements []SnapshotElement, dpr float64, maxWidth int) ([]byte, map[string]RefIdentity, error) {
-	img, err := png.Decode(bytes.NewReader(data))
+	// Any format Chrome can return is accepted; the result is always a PNG.
+	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, nil, fmt.Errorf("decoding screenshot: %w", err)
 	}

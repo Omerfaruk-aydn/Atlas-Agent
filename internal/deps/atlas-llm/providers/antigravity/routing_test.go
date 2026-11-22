@@ -14,6 +14,7 @@ import (
 func TestResolveAccountModelRoutes(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct{ model, effort, want string }{
+		{"gemini-4-neon", "", "gemini-4-neon-medium"},
 		{"gemini-4-argon", "high", "gemini-4-argon-high"},
 		{"gemini-4-argon-low", "", "gemini-4-argon-low"},
 		{"gemini-4-carbon", "high", "gemini-4-carbon-high"},

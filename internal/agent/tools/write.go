@@ -26,6 +26,9 @@ var writeDescription string
 type WriteParams struct {
 	FilePath string `json:"file_path" description:"The path to the file to write"`
 	Content  string `json:"content" description:"The content to write to the file"`
+	// Append adds Content to the end of the file instead of replacing it,
+	// so a file too large for one reply can be written in parts.
+	Append bool `json:"append,omitempty" description:"Add content to the end of the file instead of replacing it (creates the file if missing). Use it to write a large file in parts."`
 }
 
 type WritePermissionsParams struct {
@@ -94,18 +97,31 @@ func NewWriteTool(
 					return fantasy.ToolResponse{}, fmt.Errorf("error reading file before writing: %w", readErr)
 				}
 				oldContent = string(oldBytes)
-				if oldContent == params.Content {
+				if !params.Append && oldContent == params.Content {
 					return fantasy.NewTextErrorResponse(fmt.Sprintf("File %s already contains the exact content. No changes made.", filePath)), nil
 				}
 			} else if !os.IsNotExist(err) {
 				return fantasy.ToolResponse{}, fmt.Errorf("error checking file: %w", err)
 			}
 
+			newContent := params.Content
+			if params.Append {
+				if params.Content == "" {
+					return fantasy.NewTextErrorResponse("append needs content to add; nothing was written."), nil
+				}
+				newContent = oldContent + params.Content
+			}
 			diff, additions, removals := diff.GenerateDiff(
 				oldContent,
-				params.Content,
+				newContent,
 				strings.TrimPrefix(filePath, workingDir),
 			)
+			// Appending keeps every existing line, so it is never a rewrite.
+			if !params.Append {
+				if refusal := checkRewrite(ctx, sessionID, filePath, oldContent, additions, removals); refusal != "" {
+					return fantasy.NewTextErrorResponse(refusal), nil
+				}
+			}
 
 			p, err := permissions.Request(
 				ctx,
@@ -119,7 +135,7 @@ func NewWriteTool(
 					Params: WritePermissionsParams{
 						FilePath:   filePath,
 						OldContent: oldContent,
-						NewContent: params.Content,
+						NewContent: newContent,
 					},
 				},
 			)
@@ -144,9 +160,9 @@ func NewWriteTool(
 				if readErr != nil || string(current) != oldContent {
 					return fantasy.NewTextErrorResponse("File changed while waiting for permission; read it again before writing."), nil
 				}
-				err = target.WriteFile([]byte(params.Content), 0o644)
+				err = target.WriteFile([]byte(newContent), 0o644)
 			} else {
-				err = target.WriteNew([]byte(params.Content), 0o644)
+				err = target.WriteNew([]byte(newContent), 0o644)
 			}
 			if err != nil {
 				return fantasy.ToolResponse{}, fmt.Errorf("error writing file: %w", err)
@@ -179,7 +195,7 @@ func NewWriteTool(
 				}
 			}
 			// Store the new version
-			_, err = files.CreateVersion(ctx, sessionID, filePath, params.Content, GetMessageFromContext(ctx))
+			_, err = files.CreateVersion(ctx, sessionID, filePath, newContent, GetMessageFromContext(ctx))
 			if err != nil {
 				slog.Error("Error creating file history version", "error", err)
 			}
@@ -189,6 +205,9 @@ func NewWriteTool(
 			notifyLSPs(ctx, lspManager, params.FilePath)
 
 			result := fmt.Sprintf("File successfully written: %s", filePath)
+			if params.Append {
+				result = fmt.Sprintf("Appended %d bytes to %s; it is now %d bytes.", len(params.Content), filePath, len(newContent))
+			}
 			result = fmt.Sprintf("<result>\n%s\n</result>", result)
 			result += getDiagnostics(filePath, lspManager)
 			return fantasy.WithResponseMetadata(

@@ -100,3 +100,35 @@ func TestWriteToolConfinesPathAfterPermission(t *testing.T) {
 	require.True(t, err != nil || resp.IsError)
 	require.NoFileExists(t, filepath.Join(outside, "file.txt"))
 }
+
+func TestWriteToolAppendsInParts(t *testing.T) {
+	t.Parallel()
+
+	workingDir := t.TempDir()
+	ctx := context.WithValue(context.Background(), SessionIDContextKey, "test-session")
+	tool := NewWriteTool(nil, &mockPermissionService{}, &mockHistoryService{}, mockFileTrackerService{}, workingDir, PathPolicy{})
+	run := func(params WriteParams) fantasy.ToolResponse {
+		input, err := json.Marshal(params)
+		require.NoError(t, err)
+		resp, err := tool.Run(ctx, fantasy.ToolCall{ID: "c", Name: WriteToolName, Input: string(input)})
+		require.NoError(t, err)
+		return resp
+	}
+
+	require.False(t, run(WriteParams{FilePath: "big.js", Content: "part one\n"}).IsError)
+	resp := run(WriteParams{FilePath: "big.js", Content: "part two\n", Append: true})
+	require.False(t, resp.IsError, resp.Content)
+	require.Contains(t, resp.Content, "Appended 9 bytes")
+	// The same part again is a real append, not "already contains".
+	require.False(t, run(WriteParams{FilePath: "big.js", Content: "part two\n", Append: true}).IsError)
+	require.True(t, run(WriteParams{FilePath: "big.js", Append: true}).IsError, "an empty append writes nothing")
+
+	b, err := os.ReadFile(filepath.Join(workingDir, "big.js"))
+	require.NoError(t, err)
+	require.Equal(t, "part one\npart two\npart two\n", string(b))
+
+	require.False(t, run(WriteParams{FilePath: "fresh.js", Content: "first\n", Append: true}).IsError, "append creates a missing file")
+	b, err = os.ReadFile(filepath.Join(workingDir, "fresh.js"))
+	require.NoError(t, err)
+	require.Equal(t, "first\n", string(b))
+}

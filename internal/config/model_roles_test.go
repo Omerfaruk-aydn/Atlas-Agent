@@ -1,6 +1,11 @@
 package config
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/csync"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-models/pkg/catwalk"
+)
 
 func TestStripRoleReference(t *testing.T) {
 	cases := map[string]string{
@@ -68,5 +73,34 @@ func TestResolveRoleNoOptions(t *testing.T) {
 	c := &Config{}
 	if _, ok := c.ResolveRole("research"); ok {
 		t.Error("expected ResolveRole to report not found when Options is nil")
+	}
+}
+
+// A role saved with display names, as "Chatgpt" and "GPT-6 Luna", resolves to
+// the provider and model IDs instead of failing with "provider is not
+// configured".
+func TestResolveRoleAcceptsDisplayNames(t *testing.T) {
+	c := &Config{
+		Options: &Options{
+			ModelRoles: map[string]SelectedModel{
+				"compact": {Provider: "Chatgpt", Model: "GPT-6 Luna"},
+				"exact":   {Provider: "chatgpt", Model: "gpt-6-luna"},
+				"unknown": {Provider: "nowhere", Model: "x"},
+			},
+		},
+		Providers: csync.NewMapFrom(map[string]ProviderConfig{
+			"chatgpt": {ID: "chatgpt", Name: "ChatGPT", Models: []catwalk.Model{{ID: "gpt-6-luna", Name: "GPT-6 Luna"}}},
+		}),
+	}
+
+	got, ok := c.ResolveRole("compact")
+	if !ok || got.Provider != "chatgpt" || got.Model != "gpt-6-luna" {
+		t.Errorf("ResolveRole(\"compact\") = %+v, %v", got, ok)
+	}
+	if got, _ := c.ResolveRole("exact"); got.Provider != "chatgpt" || got.Model != "gpt-6-luna" {
+		t.Errorf("an exact selection changed: %+v", got)
+	}
+	if got, _ := c.ResolveRole("unknown"); got.Provider != "nowhere" || got.Model != "x" {
+		t.Errorf("an unknown selection changed: %+v", got)
 	}
 }

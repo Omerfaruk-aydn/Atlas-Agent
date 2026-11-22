@@ -625,7 +625,7 @@ func (w *WorkState) AddMethod(st State, method, reason string, evidence []string
 	if n := len(w.Methods); n > 0 {
 		since = w.Methods[n-1].At
 		if len(evidence) == 0 {
-			return MethodDecision{}, errors.New("a method change must cite the new evidence that prompted it (operation, hypothesis, experiment, question or turn:N IDs)")
+			return MethodDecision{}, fmt.Errorf("a method change must cite the new evidence that prompted it (operation, hypothesis, experiment, question or turn:N IDs); the current method is %q, so if nothing changed, keep working instead of recording it again", w.Methods[len(w.Methods)-1].Method)
 		}
 	}
 	fresh := len(w.Methods) == 0

@@ -95,6 +95,7 @@ func TestMethodChangesNeedNewEvidence(t *testing.T) {
 	require.NoError(t, err)
 	_, err = w.AddMethod(st, "experiment", "need to test", nil, "agent", time.UnixMilli(200))
 	require.ErrorContains(t, err, "must cite the new evidence")
+	require.ErrorContains(t, err, `the current method is "direct"`, "the refusal names what to do instead")
 	_, err = w.AddMethod(st, "experiment", "need to test", []string{"o1"}, "agent", time.UnixMilli(200))
 	require.ErrorContains(t, err, "predates the previous method decision")
 	_, err = w.AddMethod(st, "experiment", "build failed twice", []string{"o2"}, "agent", time.UnixMilli(600))

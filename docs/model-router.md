@@ -1,8 +1,15 @@
 # Automatic model router
 
-Off by default. When enabled, each agent step of the main session runs on a
-cheap fast model or on the strong model, chosen by a deterministic heuristic.
-Sub-agents are not routed (they already follow model roles).
+On by default for every provider. Each agent step of the main session runs
+on a cheap fast model or on the strong model, chosen by a deterministic
+heuristic. Sub-agents are not routed (they already follow model roles). Set
+`"router": { "enabled": false }` to keep every step on the session's model.
+
+The fast model only reads. On a fast step, any call that is not read-only
+(edits, writes, shell commands, browser and desktop actions, MCP tools) is
+not run: it returns a handoff notice, and the next step runs on the strong
+model, which makes the change itself. Routing saves the cost of exploration
+without letting the cheap model change anything.
 
 ```json
 {
@@ -15,7 +22,7 @@ Sub-agents are not routed (they already follow model roles).
 
 | Setting | Meaning |
 | --- | --- |
-| `enabled` | Turn the router on. |
+| `enabled` | Router on or off (default on). |
 | `fast_role` | Role for cheap steps. Default `fast`, then the `small` model. |
 | `strong_role` | Role for demanding steps. Default: the session's large model. |
 | `min_dwell_steps` | Fewest steps between switches (default 3). |

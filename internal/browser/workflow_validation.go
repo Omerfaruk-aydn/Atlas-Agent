@@ -25,7 +25,7 @@ func ValidateWorkflowRequest(p Request) error {
 	switch p.Action {
 	case "assert", "wait_for":
 		if !validCondition(p.Condition) && (p.Action != "wait_for" || (p.Condition != "ready" && p.Condition != "network_idle" && p.Condition != "stable")) {
-			return fmt.Errorf("unsupported condition %q", p.Condition)
+			return unsupportedConditionError(p)
 		}
 		if p.Condition == "url" || p.Condition == "title" || p.Condition == "ready" || p.Condition == "network_idle" || p.Condition == "stable" {
 			return nil
@@ -64,4 +64,21 @@ func ValidateWorkflowRequest(p Request) error {
 		}
 	}
 	return nil
+}
+
+// unsupportedConditionError names the accepted conditions. Models often send
+// an empty condition or a JavaScript expression here; the message sends them
+// to the right field or to eval instead of leaving them to guess.
+func unsupportedConditionError(p Request) error {
+	got := p.Condition
+	if got == "" {
+		got = "(empty)"
+	} else if len(got) > 60 {
+		got = got[:60] + "..."
+	}
+	valid := "visible, hidden, text, value, enabled, url, title, checked, selected, count, text_contains, value_not, not_busy"
+	if p.Action == "wait_for" {
+		valid += ", ready, network_idle, stable"
+	}
+	return fmt.Errorf("unsupported condition %q; use one of: %s. To check a JavaScript value such as window.game.won, read it with the eval action", got, valid)
 }

@@ -66,5 +66,5 @@ func (a *sessionAgent) prepareAttempt(call fantasy.Call, model Model, initial re
 			}
 		}
 	}
-	return call
+	return a.adaptReasoning(call, model)
 }

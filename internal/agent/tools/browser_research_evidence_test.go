@@ -141,3 +141,19 @@ func TestBrowserCollectedResearchUsesEachRowsReturnedSource(t *testing.T) {
 	op = researchTestOp(t, "collect", `{"source_url":"https://example.test/atlas","items":[{"source_url":"https://example.test/atlas","text":"Atlas released in 2024"}]}`, "doc")
 	require.NoError(t, updateTask(file.Active, t.Name(), BrowserTaskParams{ID: "claim", Status: ReqVerified, Evidence: []string{op.ID}}))
 }
+
+// A verified update without evidence says how to fix itself: the shape of the
+// field and the latest calls that could serve, so the model does not repeat it.
+func TestVerifiedWithoutEvidenceNamesTheFix(t *testing.T) {
+	t.Parallel()
+	file := researchTestTask(t, BrowserRequirementInput{ID: "live", Text: "Atlas page is open", Verify: "structural"})
+
+	err := updateTask(file.Active, t.Name(), BrowserTaskParams{ID: "live", Status: ReqVerified})
+	require.ErrorContains(t, err, "verified requires evidence")
+	require.ErrorContains(t, err, `"evidence":["<op_id>"]`)
+	require.ErrorContains(t, err, "none yet")
+
+	op := researchTestOp(t, "observe", "observation_id=o1 mode=full\nurl=https://example.test/atlas title=\"Atlas\"\n(page)\nAtlas", "doc1")
+	err = updateTask(file.Active, t.Name(), BrowserTaskParams{ID: "live", Status: ReqVerified})
+	require.ErrorContains(t, err, "latest candidates: "+op.ID)
+}

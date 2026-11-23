@@ -45,6 +45,10 @@ type Subagent struct {
 	// Config.ResolveRole resolves to a concrete provider/model pair. Empty
 	// means the subagent runs on whatever model the parent session uses.
 	Model string `yaml:"model,omitempty" json:"model,omitempty"`
+	// FallbackModel is the built-in model ("small" or "large") the subagent
+	// runs on while its Model role is not assigned, instead of failing. It
+	// lets cheap work default to the cheap model with no setup.
+	FallbackModel string `yaml:"fallback_model,omitempty" json:"fallback_model,omitempty"`
 	// Tools restricts which tools this subagent gets, by name (see
 	// `atlas tools list`). Empty means the default: the same tools as the
 	// primary coding agent, minus the ones that spawn further subagents
@@ -89,6 +93,9 @@ func (s *Subagent) Validate() error {
 	}
 	if err := s.Contract.Validate(); err != nil {
 		errs = append(errs, err)
+	}
+	if s.FallbackModel != "" && s.FallbackModel != "small" && s.FallbackModel != "large" {
+		errs = append(errs, fmt.Errorf("fallback_model must be small or large, not %q", s.FallbackModel))
 	}
 	if s.MaxSteps < 0 || s.MaxSteps > MaxStepsLimit {
 		errs = append(errs, fmt.Errorf("max_steps must be between 0 and %d", MaxStepsLimit))

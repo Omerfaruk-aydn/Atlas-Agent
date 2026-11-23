@@ -24,6 +24,7 @@ func TestAllSpecialistsHaveResolvableIndependentSkillBindings(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, role.PreferredSkills, parsed.PreferredSkills)
 		require.Equal(t, role.InheritModel, parsed.InheritModel)
+		require.Equal(t, role.FallbackModel, parsed.FallbackModel)
 	}
 	first := Builtin()
 	first[0].PreferredSkills[0] = "corrupted"

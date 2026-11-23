@@ -14,7 +14,7 @@ import (
 // user's configuration.
 var builtinNames = []string{
 	"architect", "backend", "browser-operator", "data-analyst", "debug",
-	"desktop-operator", "docs", "documents", "frontend", "integration-engineer",
+	"desktop-operator", "docs", "documents", "explore", "frontend", "integration-engineer",
 	"it-support", "motion-designer", "operations", "orchestrator", "planner", "presentations", "product-designer",
 	"refactor", "research", "review", "security", "template-builder", "test", "visual-qa",
 }
@@ -39,6 +39,10 @@ func TestBuiltinDefinitionsAreValid(t *testing.T) {
 				require.Equal(t, s.Name, s.Model, "each mode runs on the model role sharing its name")
 			}
 			require.NotEmpty(t, strings.TrimSpace(s.Instructions))
+			if s.Name == "explore" {
+				require.True(t, s.ReadOnly)
+				require.Equal(t, "small", s.FallbackModel, "exploration defaults to the cheap model")
+			}
 			if s.Name == "architect" || s.Name == "planner" || s.Name == "research" || s.Name == "review" {
 				require.True(t, s.ReadOnly)
 				require.True(t, s.AllowCommands)

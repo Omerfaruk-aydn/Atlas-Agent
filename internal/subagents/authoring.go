@@ -24,6 +24,7 @@ type frontmatter struct {
 	Name            string        `yaml:"name"`
 	Description     string        `yaml:"description"`
 	Model           string        `yaml:"model,omitempty"`
+	FallbackModel   string        `yaml:"fallback_model,omitempty"`
 }
 
 // Render turns a subagent back into the Markdown file it came from.
@@ -33,7 +34,7 @@ func Render(s *Subagent) ([]byte, error) {
 
 	enc := yaml.NewEncoder(&b)
 	enc.SetIndent(2)
-	if err := enc.Encode(frontmatter{Name: s.Name, Description: s.Description, Model: s.Model, ReadOnly: s.ReadOnly, AllowCommands: s.AllowCommands, Tools: s.Tools, Contract: s.Contract, PreferredSkills: s.PreferredSkills, InheritModel: s.InheritModel}); err != nil {
+	if err := enc.Encode(frontmatter{Name: s.Name, Description: s.Description, Model: s.Model, ReadOnly: s.ReadOnly, AllowCommands: s.AllowCommands, Tools: s.Tools, Contract: s.Contract, PreferredSkills: s.PreferredSkills, InheritModel: s.InheritModel, FallbackModel: s.FallbackModel}); err != nil {
 		return nil, fmt.Errorf("rendering frontmatter: %w", err)
 	}
 	if err := enc.Close(); err != nil {

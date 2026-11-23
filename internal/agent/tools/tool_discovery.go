@@ -168,6 +168,20 @@ func DiscoverTools(ctx context.Context, store *engineering.Store, session string
 	})
 }
 
+// ForgetDiscoveredTools removes names from the session's discoveries, so their
+// schemas leave the request until they are discovered again. It only ever
+// shrinks the record; a missing record is left missing.
+func ForgetDiscoveredTools(ctx context.Context, store *engineering.Store, session string, names []string) error {
+	if len(names) == 0 {
+		return nil
+	}
+	return updateDiscovery(ctx, store, session, false, func(record *discoveryRecord) bool {
+		before := len(record.Tools)
+		record.Tools = slices.DeleteFunc(record.Tools, func(t discoveredTool) bool { return slices.Contains(names, t.Name) })
+		return len(record.Tools) != before
+	})
+}
+
 // BeginToolDiscoveryTurn advances the session's turn counter and drops
 // discoveries idle for discoveryIdleTurns turns. Sessions that never
 // discovered anything are not written.
@@ -246,6 +260,12 @@ func SplitDeferredPalette(ctx context.Context, store *engineering.Store, session
 var deferredCompanions = map[string][]string{
 	ComputerToolName: {ToolPipelineName},
 	BrowserToolName:  {ToolPipelineName},
+}
+
+// CompanionsOf lists the tools that travel with name whenever name is
+// advertised.
+func CompanionsOf(name string) []string {
+	return deferredCompanions[name]
 }
 
 // DeferredToolLoader loads a deferred tool after the model called it without

@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"unicode"
@@ -22,6 +23,11 @@ const (
 	toolSearchMaxNames     = 16
 	// toolSearchMaxDetails bounds the descriptions or schemas in one reply.
 	toolSearchMaxDetails = 4
+	// toolSearchDetailBrief bounds a description repeated in a detail reply.
+	toolSearchDetailBrief = 600
+	// toolSearchSchemaBrief bounds an input schema repeated in a detail reply;
+	// a larger one is summarized by its parameter names.
+	toolSearchSchemaBrief = 2000
 	// toolSearchLoadScore is the relevance a query result needs before it is
 	// loaded. Name and category matches qualify; a single incidental word
 	// in a long description does not.
@@ -55,6 +61,10 @@ type ToolSearchOptions struct {
 	// many results it had and how many closest-match suggestions. It is
 	// for harness statistics and must not affect the search.
 	Observe func(ctx context.Context, query string, results, closest int)
+	// Protocol returns the procedure that governs a tool, if any. With a
+	// stable tool list it is returned with the tool's instructions, since
+	// the system prompt does not change to carry it.
+	Protocol func(name string) string
 }
 
 type toolSearchResult struct {
@@ -158,10 +168,26 @@ func NewToolSearchTool(opts ToolSearchOptions) fantasy.AgentTool {
 			}
 		}
 		next := "All listed tools are already callable."
-		if deferred {
+		full, stable := fullSchemas(ctx)
+		if deferred && stable {
+			next = "Every enabled tool is callable now. Your tool list shows a short schema for tools not loaded at the start of the turn; the full instructions of the tools loaded here are in details. Follow them as if they were the tool's own definition. To read another listed tool's instructions, call tool_search with its exact name in names."
+		} else if deferred {
 			next = "Tools with loaded=true become callable on your next step with their full schemas. To load a listed tool with loaded=false, call tool_search with its exact name in names."
 		}
 		response := map[string]any{"results": results, "total_matches": total + len(named), "next": next}
+		if deferred && stable && p.Detail != "description" && p.Detail != "schema" {
+			details, later, err := inlineInstructions(palette, load, full, opts.Protocol)
+			if err != nil {
+				return fantasy.ToolResponse{}, err
+			}
+			if len(details) > 0 {
+				response["details"] = details
+			}
+			if len(later) > 0 {
+				response["details_later"] = later
+				response["details_note"] = fmt.Sprintf("Instructions come for %d tools per call; call tool_search again with these names for theirs.", toolSearchMaxDetails)
+			}
+		}
 		if p.Detail == "description" || p.Detail == "schema" {
 			details := map[string]any{}
 			var later []string
@@ -173,7 +199,23 @@ func NewToolSearchTool(opts ToolSearchOptions) fantasy.AgentTool {
 					later = append(later, info.Name)
 					continue
 				}
-				entry := map[string]any{"description": info.Description}
+				// Every named tool is advertised with its complete definition
+				// (now, or from the next step once loaded), so repeating it
+				// here would send the same text twice on every later request.
+				// Long descriptions are given as a brief with a pointer.
+				description := info.Description
+				if stable && !slices.Contains(full, info.Name) {
+					entry, err := toolInstructions(info, opts.Protocol)
+					if err != nil {
+						return fantasy.ToolResponse{}, err
+					}
+					details[info.Name] = entry
+					continue
+				}
+				if len(description) > toolSearchDetailBrief {
+					description = validUTF8Prefix(description, toolSearchDetailBrief) + "… [complete text: this tool's own definition, attached from your next step]"
+				}
+				entry := map[string]any{"description": description}
 				if p.Detail == "schema" {
 					data, err := json.Marshal(map[string]any{"type": "object", "properties": info.Parameters, "required": info.Required})
 					if err != nil {
@@ -185,6 +227,14 @@ func NewToolSearchTool(opts ToolSearchOptions) fantasy.AgentTool {
 					}
 					schema.Normalize(definition)
 					entry["input_schema"] = definition
+					if encoded, err := json.Marshal(definition); err == nil && len(encoded) > toolSearchSchemaBrief {
+						params := slices.Sorted(maps.Keys(info.Parameters))
+						entry["input_schema"] = map[string]any{
+							"parameters": params,
+							"required":   info.Required,
+							"note":       "full schema with every field description is attached to this tool's own definition from your next step",
+						}
+					}
 					entry["schema_scope"] = "authorized definition; the advertised schema may be narrowed until related tools are loaded"
 				}
 				details[info.Name] = entry
@@ -245,4 +295,48 @@ func exactNameQuery(query string, palette []fantasy.AgentTool) []string {
 		}
 	}
 	return out
+}
+
+// inlineInstructions returns the full instructions of the tools a search
+// loaded that the request advertises with a short schema, a few per reply.
+func inlineInstructions(palette []fantasy.AgentTool, load, full []string, protocol func(string) string) (map[string]any, []string, error) {
+	details := map[string]any{}
+	var later []string
+	for _, tool := range palette {
+		info := tool.Info()
+		if !slices.Contains(load, info.Name) || slices.Contains(full, info.Name) {
+			continue
+		}
+		if len(details) == toolSearchMaxDetails {
+			later = append(later, info.Name)
+			continue
+		}
+		entry, err := toolInstructions(info, protocol)
+		if err != nil {
+			return nil, nil, err
+		}
+		details[info.Name] = entry
+	}
+	return details, later, nil
+}
+
+// toolInstructions is a tool's complete definition: its description, its
+// full input schema and the procedure that governs it, if any.
+func toolInstructions(info fantasy.ToolInfo, protocol func(string) string) (map[string]any, error) {
+	data, err := json.Marshal(map[string]any{"type": "object", "properties": info.Parameters, "required": info.Required})
+	if err != nil {
+		return nil, err
+	}
+	var definition map[string]any
+	if err := json.Unmarshal(data, &definition); err != nil {
+		return nil, err
+	}
+	schema.Normalize(definition)
+	entry := map[string]any{"description": info.Description, "input_schema": definition}
+	if protocol != nil {
+		if text := protocol(info.Name); text != "" {
+			entry["protocol"] = text
+		}
+	}
+	return entry, nil
 }

@@ -14,6 +14,11 @@ import (
 
 func (a *sessionAgent) observeStrategy(ctx context.Context, m *strategyMonitor, id string, steps []fantasy.StepResult) bool {
 	l := a.evaluatorLedgerFor(id)
+	if a.harnessOptions().PolishLimitEnabled() {
+		if a.watchPolish(ctx, m, l, id, steps) {
+			return true
+		}
+	}
 	l.mu.Lock()
 	if !l.changed {
 		l.mu.Unlock()
@@ -35,7 +40,27 @@ func (a *sessionAgent) observeStrategy(ctx context.Context, m *strategyMonitor, 
 			}
 		}
 	}
+	mark += "|" + m.polish.activity(steps)
 	return m.observe(ctx, a.engineering, engineering.GetScope(ctx, id).SessionID, steps, mark)
+}
+
+// progressEdits are the tools whose successful call changes the project.
+// Repeated edits of one file leave the file count unchanged, so they are
+// counted here.
+var progressEdits = []string{"edit", "write", "multiedit", "lsp_replace_symbol", "lsp_rename", "lsp_rename_file"}
+
+// shotCreditPerEdit bounds how many new screenshots after one edit count as
+// progress, so a page that animates on its own cannot keep a turn alive.
+const shotCreditPerEdit = 12
+
+// activityMark summarizes turn activity that is progress although it adds no
+// file, passing check or closed requirement: each successful edit, and in a
+// visual build-and-inspect loop each distinct new screenshot taken since the
+// last edit (up to shotCreditPerEdit). Both only grow within a turn, so a
+// changed mark means the work moved; identical repeats do not change it.
+func activityMark(steps []fantasy.StepResult) string {
+	edits, credit := activityCounts(steps)
+	return fmt.Sprintf("act:%d:%d", edits, credit)
 }
 
 var namedPassingTest = regexp.MustCompile(`(?m)(?:--- PASS: ([^\s]+)|^PASSED ([^\s]+))`)

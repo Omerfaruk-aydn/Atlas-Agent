@@ -39,6 +39,8 @@ type strategyMonitor struct {
 	progress        string
 	staleSteps      int
 	noProgressLimit int
+	// polish tracks edits made after the work was complete; see polish.go.
+	polish polishGuard
 }
 
 type toolInteraction struct {

@@ -103,6 +103,9 @@ func listSubagents(cmd *cobra.Command, cfg *config.ConfigStore) error {
 			if !resolves && s.InheritModel {
 				_, resolves = cfg.Config().Models[config.SelectedModelTypeLarge]
 			}
+			if !resolves && s.FallbackModel != "" {
+				_, resolves = cfg.Config().ResolveRole(s.FallbackModel)
+			}
 			measured, enabled, selectionErr := cfg.ResolveMeasuredRole(s.Model)
 			var selectionError, resolvedModel string
 			if enabled {
@@ -146,7 +149,9 @@ func listSubagents(cmd *cobra.Command, cfg *config.ConfigStore) error {
 					model += " -> " + measured.Provider + "/" + measured.Model + " (measured)"
 				}
 			} else if _, ok := cfg.Config().ResolveRole(s.Model); !ok {
-				if s.InheritModel {
+				if s.FallbackModel != "" {
+					model += " (runs on the " + s.FallbackModel + " model until assigned)"
+				} else if s.InheritModel {
 					model += " (inherits primary model until assigned)"
 				} else {
 					model += " (unresolved)"

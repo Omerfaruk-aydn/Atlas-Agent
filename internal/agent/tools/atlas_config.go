@@ -293,7 +293,9 @@ func atlasConfigList(store *config.ConfigStore) string {
 		roleNote := ""
 		if s.Model != "" {
 			if _, ok := cfg.ResolveRole(s.Model); !ok {
-				if s.InheritModel {
+				if s.FallbackModel != "" {
+					roleNote = fmt.Sprintf(" (runs on the %s model until the %q role is assigned)", s.FallbackModel, config.StripRoleReference(s.Model))
+				} else if s.InheritModel {
 					roleNote = " (inherits the primary model when no dedicated role is assigned)"
 				} else {
 					roleNote = fmt.Sprintf(" (needs the %q model role assigned -- set_role -- before it can run)", config.StripRoleReference(s.Model))
@@ -502,6 +504,7 @@ func atlasConfigSaveSubagent(store *config.ConfigStore, workingDir string, scope
 		sub.Tools = slices.Clone(existing.Tools)
 		sub.PreferredSkills = slices.Clone(existing.PreferredSkills)
 		sub.InheritModel = existing.InheritModel
+		sub.FallbackModel = existing.FallbackModel
 	}
 	if p.PreferredSkills != nil {
 		sub.PreferredSkills = slices.Clone(*p.PreferredSkills)

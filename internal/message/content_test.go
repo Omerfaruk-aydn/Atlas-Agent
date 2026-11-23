@@ -208,3 +208,31 @@ func TestPromptWithTextAttachmentsMarksPastedText(t *testing.T) {
 	require.NotContains(t, prompt, "<file path='paste_1.txt'>")
 	require.Contains(t, prompt, "<file path='src/main.go'>")
 }
+
+// A reloaded assistant message must have the shape the turn built from the
+// stream (reasoning, text, tool calls; text untrimmed), or a continued turn
+// changes the request prefix and loses the provider prompt cache.
+func TestToAIMessage_AssistantKeepsStreamOrderAndText(t *testing.T) {
+	t.Parallel()
+
+	msg := &Message{
+		Role: Assistant,
+		Parts: []ContentPart{
+			ReasoningContent{Thinking: "plan it", Signature: "sig"},
+			TextContent{Text: "\n\nI will read the file.\n"},
+			ToolCall{ID: "c1", Name: "view", Input: `{"file_path":"a.go"}`},
+		},
+	}
+	messages := msg.ToAIMessage()
+	require.Len(t, messages, 1)
+	content := messages[0].Content
+	require.Len(t, content, 3)
+	require.Equal(t, fantasy.ContentTypeReasoning, content[0].GetType())
+	text, ok := content[1].(fantasy.TextPart)
+	require.True(t, ok)
+	require.Equal(t, "\n\nI will read the file.\n", text.Text)
+	require.Equal(t, fantasy.ContentTypeToolCall, content[2].GetType())
+
+	blank := &Message{Role: Assistant, Parts: []ContentPart{TextContent{Text: " \n "}, ToolCall{ID: "c2", Name: "ls", Input: `{}`}}}
+	require.Len(t, blank.ToAIMessage()[0].Content, 1, "whitespace-only text is still left out")
+}

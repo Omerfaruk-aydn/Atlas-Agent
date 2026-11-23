@@ -61,9 +61,13 @@ func TestSignatureOnlyReasoningIsReplayed(t *testing.T) {
 	require.True(t, found)
 
 	g := Message{Role: Assistant, Parts: []ContentPart{ReasoningContent{ThoughtSignature: "g"}, TextContent{Text: "x"}}}
-	part := g.ToAIMessage()[0].Content[1]
+	// Reasoning comes first, as streamed: the Google adapter attaches a thought
+	// signature to the text part that follows it.
+	content := g.ToAIMessage()[0].Content
+	part := content[0]
 	require.Equal(t, fantasy.ContentTypeReasoning, part.GetType())
 	require.IsType(t, &google.ReasoningMetadata{}, part.Options()[google.Name])
+	require.Equal(t, fantasy.ContentTypeText, content[1].GetType())
 }
 
 func TestReasoningOriginRoundTripsThroughStorage(t *testing.T) {

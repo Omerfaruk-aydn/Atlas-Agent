@@ -596,10 +596,15 @@ func (m *Message) ToAIMessage() []fantasy.Message {
 			Content: parts,
 		})
 	case Assistant:
+		// Parts follow the order the model streamed them (reasoning, text,
+		// tool calls) and the text is kept byte for byte: the message built
+		// during the turn has that shape, and a reloaded copy that differs
+		// changes the request prefix, so a continued turn lost the provider
+		// prompt cache from its oldest such message on.
 		var parts []fantasy.MessagePart
-		text := strings.TrimSpace(m.Content().Text)
-		if text != "" {
-			parts = append(parts, fantasy.TextPart{Text: text})
+		text := m.Content().Text
+		if strings.TrimSpace(text) == "" {
+			text = ""
 		}
 		reasoning := m.ReasoningContent()
 		// Models that omit thinking text still return opaque state (a
@@ -621,6 +626,9 @@ func (m *Message) ToAIMessage() []fantasy.Message {
 				}
 			}
 			parts = append(parts, reasoningPart)
+		}
+		if text != "" {
+			parts = append(parts, fantasy.TextPart{Text: text})
 		}
 		// Each tool call's signature goes back as its own reasoning part,
 		// in the order of the calls.

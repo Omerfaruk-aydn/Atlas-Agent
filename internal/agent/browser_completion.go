@@ -2,7 +2,6 @@ package agent
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 	"unicode"
 
@@ -140,11 +139,10 @@ func turnWorkedOnBrowserTask(steps []fantasy.StepResult) bool {
 			if call.ToolName != tools.BrowserToolName {
 				continue
 			}
-			var input struct {
-				Action string `json:"action"`
-			}
-			if json.Unmarshal([]byte(call.Input), &input) == nil && (input.Action == "task_plan" || input.Action == "task_update") {
-				return true
+			for _, action := range tools.BrowserCallActions(call.Input) {
+				if action == "task_plan" || action == "task_update" {
+					return true
+				}
 			}
 		}
 	}

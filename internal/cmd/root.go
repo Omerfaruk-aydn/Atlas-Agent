@@ -1101,7 +1101,10 @@ func ResolveCwd(cmd *cobra.Command) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("failed to change directory: %v", err)
 		}
-		return cwd, nil
+		// Later code compares and joins against this root; a relative
+		// one such as "." no longer matches the absolute paths tools
+		// report once the process has changed into it.
+		return os.Getwd()
 	}
 	cwd, err := os.Getwd()
 	if err != nil {

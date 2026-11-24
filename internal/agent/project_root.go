@@ -72,6 +72,16 @@ func (a *sessionAgent) notePlanWrite(sessionID, path string) {
 	slog.Info("Work plan moved to another project folder", "session_id", sessionID, "root", root)
 }
 
+// sameRoot compares two folders by their absolute paths: a session started
+// with a relative working directory such as "." still owns a plan written
+// under its absolute path.
 func sameRoot(a, b string) bool {
-	return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
+	return strings.EqualFold(absRoot(a), absRoot(b))
+}
+
+func absRoot(path string) string {
+	if abs, err := filepath.Abs(path); err == nil {
+		return abs
+	}
+	return filepath.Clean(path)
 }

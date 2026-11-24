@@ -367,7 +367,9 @@ func TestToPromptXMLKeepsLocationExact(t *testing.T) {
 		{Name: "win-skill", Description: "A user skill.", SkillFilePath: `C:\Users\me\skills\win-skill\SKILL.md`},
 	}
 	xml := ToPromptXML(skills)
-	require.Contains(t, xml, `location="atlas://skills/builtin-skill/SKILL.md"`)
+	// A built-in skill's location follows from its name and is stated once.
+	require.Contains(t, xml, `<skill name="builtin-skill">A builtin.</skill>`)
+	require.Contains(t, xml, "without a location is at atlas://skills/<name>/SKILL.md")
 	require.Contains(t, xml, `location="C:\Users\me\skills\win-skill\SKILL.md"`)
 }
 

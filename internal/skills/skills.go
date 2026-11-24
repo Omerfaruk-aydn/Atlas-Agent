@@ -301,39 +301,78 @@ func ToPromptXML(skills []*Skill) string {
 		return ""
 	}
 
+	limit := promptDescriptionLimit(len(skills))
 	var sb strings.Builder
 	sb.WriteString("<available_skills>\n")
+	sb.WriteString("A skill listed without a location is at " + BuiltinPrefix + "<name>/SKILL.md.\n")
 	for _, s := range skills {
 		// Skip skills that have disable-model-invocation set
 		if s.DisableModelInvocation {
 			continue
 		}
 		// One line per skill keeps the always-sent list small. The full
-		// description lives in the skill file the model loads with view.
+		// description lives in the skill file the model loads with view. A
+		// built-in skill's location follows from its name, so the list
+		// leaves it out; written on each of 60-odd built-in skills it cost
+		// about 3 KB per request.
+		if s.SkillFilePath == builtinSkillPath(s.Name) {
+			fmt.Fprintf(&sb, "<skill name=\"%s\">%s</skill>\n",
+				escape(s.Name), escape(briefDescriptionN(s.Description, limit)))
+			continue
+		}
 		fmt.Fprintf(&sb, "<skill name=\"%s\" location=\"%s\">%s</skill>\n",
-			escape(s.Name), escape(s.SkillFilePath), escape(briefDescription(s.Description)))
+			escape(s.Name), escape(s.SkillFilePath), escape(briefDescriptionN(s.Description, limit)))
 	}
 	sb.WriteString("</available_skills>")
 	return sb.String()
 }
 
+// builtinSkillPath is where a built-in skill named name lives.
+func builtinSkillPath(name string) string {
+	return BuiltinPrefix + name + "/SKILL.md"
+}
+
 // maxPromptDescription bounds a skill description in the system prompt.
 const maxPromptDescription = 150
+
+// Skill lists are sent with every request. Past promptSkillsBudget runes of
+// descriptions in total, each description is shortened (never below
+// minPromptDescription) so a large skill library does not grow the fixed
+// prompt without bound; the full text stays in each skill file.
+const (
+	promptSkillsBudget   = 3600
+	minPromptDescription = 60
+)
+
+// promptDescriptionLimit returns the per-skill description length for a
+// list of n skills.
+func promptDescriptionLimit(n int) int {
+	if n <= 0 {
+		return maxPromptDescription
+	}
+	return max(minPromptDescription, min(maxPromptDescription, promptSkillsBudget/n))
+}
 
 // briefDescription collapses whitespace and cuts a description at a word
 // boundary, preferring the end of the first sentence, so the prompt carries
 // what the skill is for without its full trigger text.
 func briefDescription(desc string) string {
+	return briefDescriptionN(desc, maxPromptDescription)
+}
+
+// briefDescriptionN is briefDescription with a limit of limit runes.
+func briefDescriptionN(desc string, limit int) string {
 	desc = strings.Join(strings.Fields(desc), " ")
-	if len([]rune(desc)) <= maxPromptDescription {
+	if len([]rune(desc)) <= limit {
 		return desc
 	}
 	runes := []rune(desc)
-	head := string(runes[:maxPromptDescription])
-	if i := strings.LastIndex(head, ". "); i >= 40 {
+	head := string(runes[:limit])
+	floor := min(40, limit/2)
+	if i := strings.LastIndex(head, ". "); i >= floor {
 		return head[:i+1]
 	}
-	if i := strings.LastIndex(head, " "); i >= 40 {
+	if i := strings.LastIndex(head, " "); i >= floor {
 		head = head[:i]
 	}
 	return strings.TrimRight(head, " ,;:-") + "…"

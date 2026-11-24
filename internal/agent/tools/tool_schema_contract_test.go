@@ -42,6 +42,10 @@ func TestPipelineSchemaKeepsRuntimeContractWhileShrinking(t *testing.T) {
 			require.NotContains(t, compact, path, "nested desktop batches are rejected at runtime")
 			continue
 		}
+		// A verify condition and a saved flow's steps take the workflow
+		// target's and step's fields and say so instead of repeating them
+		// (see compactPipeline); their paths are checked there.
+		path := pipelineReference(path)
 		if compactSignature, ok := compact[path]; ok {
 			if strings.HasSuffix(path, ".action") && containsSegment(path, "desktop") {
 				continue // batch removed from the enum below
@@ -66,6 +70,18 @@ func TestPipelineSchemaKeepsRuntimeContractWhileShrinking(t *testing.T) {
 	before, _ := json.Marshal(schema.ToParameters(raw))
 	after, _ := json.Marshal(info.Parameters)
 	require.Less(t, len(after)*2, len(before), "before=%d after=%d", len(before), len(after))
+}
+
+// pipelineReference maps a path inside a part of the pipeline schema that
+// refers to another part to the path it refers to.
+func pipelineReference(path string) string {
+	if rest, ok := strings.CutPrefix(path, "flow.steps[]."); ok {
+		path = "browser.steps[]." + rest
+	}
+	if rest, ok := strings.CutPrefix(path, "browser.steps[].verify."); ok {
+		path = "browser.steps[].target." + rest
+	}
+	return path
 }
 
 func containsSegment(path, segment string) bool {

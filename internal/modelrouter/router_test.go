@@ -157,6 +157,12 @@ func TestDownshiftBlockedWhenCacheLossOutweighsSaving(t *testing.T) {
 	require.True(t, downshiftPaysOff(in))
 	in.Fast = Prices{In: 10, Out: 5, CacheRead: 2.8, CacheWrite: 12}
 	require.False(t, downshiftPaysOff(in))
+	// The fast model still holding all but 1K tokens writes only those:
+	// 0.04 saved against 0.001M * 9.2 = 0.0092 primed.
+	in.FastCachedTokens = 99_000
+	require.True(t, downshiftPaysOff(in), "a warm fast cache is not paid for again")
+	in.FastCachedTokens = 500_000
+	require.True(t, downshiftPaysOff(in), "a cache estimate above the context counts as the whole context")
 	require.True(t, downshiftPaysOff(Input{}), "unknown prices never block")
 }
 

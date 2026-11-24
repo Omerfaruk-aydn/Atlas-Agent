@@ -122,9 +122,18 @@ type Input struct {
 	// NeedStrong forces the strong tier (for example when the turn carries
 	// images the fast model cannot read).
 	NeedStrong bool
+	// Escalate reports that the fast model tried to change something on the
+	// previous step and handed the change to the strong model.
+	Escalate bool
 	// Strong and Fast are the models' prices, used to weigh a downshift
 	// against the cache it gives up.
 	Strong, Fast Prices
+	// FastCachedTokens is how much of the start of the context the fast
+	// model is likely to still hold in its cache from its own earlier steps:
+	// its whole last request shortly after it, or the stable prefix (tools
+	// and system prompt) while that prefix's longer lifetime lasts. 0 when
+	// unknown.
+	FastCachedTokens int64
 	// CrossProvider reports that the fast and strong models belong to
 	// different providers.
 	CrossProvider bool
@@ -158,8 +167,17 @@ var readOnlyTools = map[string]bool{
 	"web_fetch": true, "web_search": true, "agentic_fetch": true, "sourcegraph": true,
 	"lsp_diagnostics": true, "lsp_references": true, "lsp_definition": true, "lsp_hover": true,
 	"read": true, "list": true, "find": true, "tool_search": true, "todos": true,
-	"job_output": true,
+	"job_output": true, "code_map": true, "project_map": true, "project_model": true,
+	"lsp_symbols": true, "lsp_call_hierarchy": true, "type_hierarchy": true,
+	"semantic_code_search": true, "inspect_file": true, "git_status": true,
+	"git_log": true, "git_diff": true, "git_blame": true, "session_read": true,
+	"session_search": true, "list_mcp_resources": true, "read_mcp_resource": true,
+	"log_tail": true, "doc_index": true, "import_graph": true,
 }
+
+// ReadOnlyTool reports whether the named built-in tool never changes the
+// workspace, the system or anything outside it.
+func ReadOnlyTool(name string) bool { return readOnlyTools[name] }
 
 // ClassifyPrompt scores a prompt. It returns TierStrong, TierFast or "" when
 // the wording is not a clear signal either way. Word boundaries are ASCII
@@ -237,7 +255,10 @@ func lightStreak(steps []Step) int {
 
 // downshiftPaysOff weighs the one-off cost of re-reading the context
 // uncached on the fast model against the per-step saving of its cheaper
-// cache reads. Unknown prices never block a downshift.
+// cache reads. Only the part the fast model no longer has cached is written
+// again: providers keep each model's prefix cache apart, so the strong
+// model's steps leave the fast model's cache where it was. Unknown prices
+// never block a downshift.
 func downshiftPaysOff(in Input) bool {
 	if !in.Strong.Known() || !in.Fast.Known() || in.ContextTokens <= 0 {
 		return true
@@ -249,8 +270,9 @@ func downshiftPaysOff(in Input) bool {
 		return p.In
 	}
 	ctx := float64(in.ContextTokens) / 1e6
+	uncached := float64(in.ContextTokens-min(max(in.FastCachedTokens, 0), in.ContextTokens)) / 1e6
 	perStep := ctx * (read(in.Strong) - read(in.Fast))
-	prime := ctx * (max(in.Fast.CacheWrite, in.Fast.In) - read(in.Fast))
+	prime := uncached * (max(in.Fast.CacheWrite, in.Fast.In) - read(in.Fast))
 	return perStep*remainingSteps > prime
 }
 
@@ -319,6 +341,9 @@ func (r *Router) choose(st *state, in Input) (Tier, string) {
 	// Hard constraints first: the fast model cannot do this work at all.
 	if in.NeedStrong {
 		return TierStrong, "turn needs capabilities the fast model lacks"
+	}
+	if in.Escalate {
+		return TierStrong, "fast model handed a change to the strong model"
 	}
 	if in.FastWindow > 0 && float64(in.ContextTokens) > r.cfg.contextFraction()*float64(in.FastWindow) {
 		return TierStrong, "context too large for the fast model"

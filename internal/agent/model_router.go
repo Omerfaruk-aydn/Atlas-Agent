@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/config"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-llm"
@@ -89,7 +90,17 @@ func (a *sessionAgent) routeStep(sessionID, prompt string, chain *modelChain, la
 	if rt.strong != nil {
 		strong = *rt.strong
 	}
-	if sameModel(rt.fast, strong) || rt.fast.Model == nil || strong.Model == nil {
+	// The same model at another reasoning effort is not a cheaper tier: the
+	// fast tier refuses changes, so routing to it only wastes steps.
+	if sameProviderModel(rt.fast, strong) || rt.fast.Model == nil || strong.Model == nil {
+		chain.Route(nil)
+		return
+	}
+	if a.signatureBound(rt.fast) || a.signatureBound(strong) {
+		// Gemini and Antigravity require each function call of the current
+		// turn to carry the thought signature its own model produced. Moving
+		// a step to another model drops those signatures from the request
+		// and the provider rejects it, so these sessions stay on one model.
 		chain.Route(nil)
 		return
 	}
@@ -101,9 +112,12 @@ func (a *sessionAgent) routeStep(sessionID, prompt string, chain *modelChain, la
 		ContextTokens: contextTokens,
 		FastWindow:    rt.fast.CatwalkCfg.ContextWindow,
 		NeedStrong:    !rt.fast.CatwalkCfg.SupportsImages && hasImageParts(options.Messages),
+		Escalate:      handedOff(options.Steps),
 		Strong:        routerPrices(strong),
 		Fast:          routerPrices(rt.fast),
 		CrossProvider: rt.fast.ModelCfg.Provider != strong.ModelCfg.Provider,
+
+		FastCachedTokens: a.fastCachedTokens(sessionID, rt.fast, time.Now()),
 	})
 
 	chosen := strong
@@ -145,7 +159,7 @@ func routerStepSaving(used, strong Model, usage fantasy.Usage) float64 {
 }
 
 func routerCost(m Model, usage fantasy.Usage) float64 {
-	return modelrouter.StepCost(routerPrices(m), usage.InputTokens, usage.OutputTokens, usage.CacheReadTokens, usage.CacheCreationTokens)
+	return modelrouter.StepCost(routerPrices(m), usage.InputTokens, usage.OutputTokens, usage.CacheReadTokens, usage.CacheCreationTokens) + longCacheSurcharge(m.CatwalkCfg, usage)
 }
 
 // noteRouterStep records the saving of a finished step when the router had
@@ -159,11 +173,65 @@ func (a *sessionAgent) noteRouterStep(sessionID string, chain *modelChain, large
 	if rt.strong != nil {
 		strong = *rt.strong
 	}
+	a.fastCaches.Store(sessionID, fastCache{
+		at:     time.Now(),
+		prompt: usage.InputTokens + usage.CacheReadTokens + usage.CacheCreationTokens,
+		prefix: usage.CacheCreationLongTokens,
+	}.after(a.lastFastCache(sessionID)))
 	saved := routerStepSaving(rt.fast, strong, usage)
 	a.recordHarness(harnessmetrics.RouterStep, sessionID, map[string]string{
 		"model": rt.fast.ModelCfg.Model,
 		"saved": strconv.FormatFloat(saved, 'f', 6, 64),
 	})
+}
+
+// fastCache is what the fast model cached at its last step in a session:
+// the size of that whole request and of its stable prefix, which a
+// one-hour breakpoint keeps longer than the rest.
+type fastCache struct {
+	at     time.Time
+	prompt int64
+	prefix int64
+}
+
+// after carries the prefix size over from the step before when this step
+// read the prefix instead of writing it, so the size stays known.
+func (c fastCache) after(previous fastCache) fastCache {
+	if c.prefix == 0 {
+		c.prefix = previous.prefix
+	}
+	return c
+}
+
+func (a *sessionAgent) lastFastCache(sessionID string) fastCache {
+	value, _ := a.fastCaches.Load(sessionID)
+	cache, _ := value.(fastCache)
+	return cache
+}
+
+// historyCacheLifetime is how long providers keep a cached request after its
+// last use without a longer breakpoint.
+const historyCacheLifetime = 5 * time.Minute
+
+// fastCachedTokens estimates how much of the start of the current context
+// the fast model still holds: its whole last request within the history
+// cache's lifetime, then the stable prefix while that lasts. The history is
+// appended to between condensations, so its start is what was cached. A
+// condensation since then makes this an overestimate for one switch; the
+// router only uses it to price the switch.
+func (a *sessionAgent) fastCachedTokens(sessionID string, fast Model, now time.Time) int64 {
+	cache := a.lastFastCache(sessionID)
+	if cache.at.IsZero() {
+		return 0
+	}
+	idle := now.Sub(cache.at)
+	switch {
+	case idle < historyCacheLifetime:
+		return cache.prompt
+	case idle < a.stablePrefixLifetime(fast):
+		return cache.prefix
+	}
+	return 0
 }
 
 // routerSetter is implemented by session agents that can route models. The
@@ -181,6 +249,10 @@ func (c *coordinator) buildRouter(ctx context.Context) *routerRuntime {
 		return nil
 	}
 	opts := cfg.Options.Router
+	if opts == nil {
+		// The router is on by default, so an absent block means defaults.
+		opts = &config.Router{}
+	}
 	fastCfg, ok := cfg.ResolveRole(opts.FastRoleName())
 	if !ok {
 		fastCfg, ok = cfg.ResolveRole(string(config.SelectedModelTypeSmall))
@@ -223,4 +295,10 @@ func (c *coordinator) applyRouter(ctx context.Context, agent SessionAgent) {
 	if setter, ok := agent.(routerSetter); ok {
 		setter.SetRouter(c.buildRouter(ctx))
 	}
+}
+
+// sameProviderModel reports whether a and b are one model, whatever their
+// reasoning effort.
+func sameProviderModel(a, b Model) bool {
+	return a.ModelCfg.Provider == b.ModelCfg.Provider && a.ModelCfg.Model == b.ModelCfg.Model
 }

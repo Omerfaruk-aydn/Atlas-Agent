@@ -41,3 +41,32 @@ func TestChangedFileSecretScanRejectsNonRegularFiles(t *testing.T) {
 	require.True(t, stop)
 	require.Equal(t, "Changed-file secret scan could not finish", decision.Unverified)
 }
+
+// A session started with "-c ." owns a plan the agent writes under the
+// absolute path of the same folder: the root does not move, and the changed
+// file is still named relative to it.
+func TestChangedFilesStayNamedWhenTheRootIsGivenRelative(t *testing.T) {
+	t.Parallel()
+	wd, err := os.Getwd()
+	require.NoError(t, err)
+	require.True(t, sameRoot(".", wd))
+	require.True(t, sameRoot(".", filepath.Join(wd, "x", "..")))
+	require.False(t, sameRoot(".", filepath.Dir(wd)))
+
+	a, _, _ := newWorkLoopAgent(t, &scriptedModel{})
+	l := &evaluatorLedger{
+		root:          wd,
+		projectBefore: map[string]fileBaseline{},
+		projectLatest: map[string]fileBaseline{},
+	}
+	a.evaluatorLedgers.Set("s", l)
+	before, err := snapshotProject(t.Context(), ".")
+	require.NoError(t, err)
+	l.projectBefore, l.projectLatest = before, before
+	a.syncProjectEvidence(t.Context(), "s")
+	require.NotEmpty(t, l.files)
+	for _, name := range l.files {
+		require.NotEmpty(t, name)
+		require.NotEqual(t, ".", name)
+	}
+}

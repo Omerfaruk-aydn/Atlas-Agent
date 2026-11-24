@@ -116,7 +116,7 @@ const (
 )
 
 func NewToolPipeline(invoke func(context.Context, fantasy.ToolCall) (fantasy.ToolResponse, error), stores ...*engineering.Store) fantasy.AgentTool {
-	return fantasy.ShapeAgentToolSchema(newToolPipeline(invoke, stores...), withoutNestedDesktopBatch)
+	return newCompactPipeline(fantasy.ShapeAgentToolSchema(newToolPipeline(invoke, stores...), withoutNestedDesktopBatch))
 }
 
 // withoutNestedDesktopBatch removes computer batches from desktop recipe

@@ -24,4 +24,4 @@ Example (Figma-like text and a property, verified):
  {"id":"done","action":"key","key":"escape"},
  {"id":"w","action":"set_field","target":{"label":"Width","within":"Right sidebar","value":"342","commit":"enter"}}]}}
 
-Uncertain outcomes are sticky. An `if_failed` branch may inspect them with known read-only tools, but cannot perform mutations or clear uncertainty just by returning success. Later mutations remain skipped and the pipeline remains an error. Reconcile the exact operation before resuming. JSON bindings are discarded when an iteration returns non-JSON, image-only, oversized or failed output; an earlier iteration never supplies its stale value. Resume information preserves each item and its dispatch state: sent/partial/unknown is not proof that nothing happened. StopTurn and cancellation always stop recovery and retries.
+Uncertain outcomes are sticky: a recovery branch may only read until the exact operation is reconciled; `{"help":"results"}` has the rules.

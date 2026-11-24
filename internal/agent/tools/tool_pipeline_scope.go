@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	_ "embed"
+	"maps"
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-llm"
 )
@@ -33,6 +34,13 @@ func (p browserScopedPipeline) Info() fantasy.ToolInfo {
 		}
 	}
 	info.Parameters = params
+	if info.Contract != nil {
+		// The contract keeps the advertised keys, so calls are still checked
+		// exactly; a desktop field is ignored like any other unknown one.
+		contract := maps.Clone(info.Contract)
+		delete(contract, "desktop")
+		info.Contract = contract
+	}
 	info.Description = pipelineBrowserDescription
 	return info
 }
@@ -49,7 +57,10 @@ func ScopePipelineForBrowser(advertised []fantasy.AgentTool) []fantasy.AgentTool
 	for i, tool := range advertised {
 		switch tool.Info().Name {
 		case ComputerToolName:
-			computer = true
+			// A computer tool listed without its schema (stable tool
+			// list) is not loaded, so the desktop recipes stay out.
+			_, short := tool.(shortSchemaTool)
+			computer = !short
 		case ToolPipelineName:
 			pipeline = i
 		}
@@ -57,7 +68,10 @@ func ScopePipelineForBrowser(advertised []fantasy.AgentTool) []fantasy.AgentTool
 	if computer || pipeline < 0 {
 		return advertised
 	}
-	if _, scoped := advertised[pipeline].(browserScopedPipeline); scoped {
+	switch advertised[pipeline].(type) {
+	case browserScopedPipeline, shortSchemaTool:
+		// A pipeline listed short has no description to scope; wrapping it
+		// would put the whole browser description back into the list.
 		return advertised
 	}
 	out := make([]fantasy.AgentTool, len(advertised))

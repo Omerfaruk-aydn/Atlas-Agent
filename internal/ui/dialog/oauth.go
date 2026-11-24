@@ -370,8 +370,15 @@ func (m *OAuth) innerDialogContent() string {
 				successStyle.Render(m.spinner.View()) + statusTextStyle.Render(status),
 			)
 
+		// Every account sign-in carries the same risk: the provider can
+		// close an account used outside its own app.
+		warning := errorStyle.
+			Width(innerWidth).
+			Padding(0, 1).
+			Render(m.com.Text(oauth.AccountRiskTitle) + ": " + m.com.Text(oauth.AccountRiskWarning))
+
 		elements := []string{""}
-		elements = append(elements, instructions, "")
+		elements = append(elements, warning, "", instructions, "")
 		if hasUserCode {
 			elements = append(elements, codeBox, "")
 		}

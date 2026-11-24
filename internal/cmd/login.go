@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"slices"
@@ -50,6 +51,11 @@ var loginCmd = &cobra.Command{
 	Note: antigravity only supports its Gemini-family models
 	(gemini-3-pro-high/low); Claude and GPT-OSS models served through an
 	Antigravity account are not supported.
+
+	Warning: using a subscription or coding plan outside the provider's own
+	app may violate its terms of service, and the provider can restrict or
+	close the account (a Google Antigravity account was disabled this way).
+	A reminder is printed before every account sign-in and plan-key login.
 
 	Account adapters with unfinished model calls are unavailable and
 	are excluded from login --list and the model picker.`,
@@ -147,6 +153,9 @@ atlas login -f copilot
 		defer cleanup()
 
 		force, _ := cmd.Flags().GetBool("force")
+		if !usesKey || oauth.IsCodingPlanProvider(string(keyProvider.ID)) {
+			printAccountRiskWarning(cmd.ErrOrStderr())
+		}
 		if usesKey {
 			return loginAPIKey(cmd, ws, keyProvider, force, keyStdin)
 		}
@@ -197,6 +206,13 @@ func init() {
 		ensureLoginCompletions()
 		return loginCmd.ValidArgs, cobra.ShellCompDirectiveNoFileComp
 	}
+}
+
+// printAccountRiskWarning tells the user, before any sign-in or plan key
+// entry, that the provider may suspend an account used outside its own app.
+// It goes to stderr so piped output stays clean.
+func printAccountRiskWarning(w io.Writer) {
+	fmt.Fprintf(w, "\n%s: %s\n\n", strings.ToUpper(oauth.AccountRiskTitle), oauth.AccountRiskWarning)
 }
 
 func loginCopilot(ws workspace.Workspace, force bool) error {

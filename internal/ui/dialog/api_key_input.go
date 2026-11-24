@@ -14,6 +14,7 @@ import (
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-widgets/v2/key"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-widgets/v2/spinner"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-widgets/v2/textinput"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/oauth"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/ui/common"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/ui/styles"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/ui/util"
@@ -169,14 +170,24 @@ func (m *APIKeyInput) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 
 	m.input.Prompt = m.spinner.View()
 
-	content := strings.Join([]string{
+	lines := []string{
 		m.headerView(),
 		inputStyle.Render(m.inputView()),
 		textStyle.Render(m.com.Text("This will be written in your global configuration:")),
 		textStyle.Render(config.GlobalConfigData()),
-		"",
-		helpView,
-	}, "\n")
+	}
+	// A coding or token plan key is tied to a subscription, which the
+	// provider can close when it is used outside its own app. The warning
+	// sits below the input so the cursor position does not move.
+	if oauth.IsCodingPlanProvider(string(m.provider.ID)) {
+		warning := t.Dialog.OAuth.ErrorText.
+			Width(max(0, m.width-dialogStyle.GetHorizontalFrameSize())).
+			Padding(0, 1).
+			Render(m.com.Text(oauth.AccountRiskTitle) + ": " + m.com.Text(oauth.AccountRiskWarning))
+		lines = append(lines, "", warning)
+	}
+	lines = append(lines, "", helpView)
+	content := strings.Join(lines, "\n")
 
 	cur := m.Cursor()
 

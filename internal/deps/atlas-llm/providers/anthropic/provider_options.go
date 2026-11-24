@@ -204,7 +204,14 @@ func (m *WebSearchResultMetadata) UnmarshalJSON(data []byte) error {
 // CacheControl represents cache control settings for the Anthropic provider.
 type CacheControl struct {
 	Type string `json:"type"`
+	// TTL is how long the cached prefix lives: CacheTTLHour or empty for
+	// the provider default of five minutes. A one-hour breakpoint costs
+	// more to write and must come before every five-minute one.
+	TTL string `json:"ttl,omitempty"`
 }
+
+// CacheTTLHour keeps a cached prefix for an hour.
+const CacheTTLHour = "1h"
 
 // NewProviderOptions creates new provider options for the Anthropic provider.
 func NewProviderOptions(opts *ProviderOptions) fantasy.ProviderOptions {

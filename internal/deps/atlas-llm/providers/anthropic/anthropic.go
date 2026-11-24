@@ -517,6 +517,15 @@ func GetCacheControl(providerOptions fantasy.ProviderOptions) *CacheControl {
 	return nil
 }
 
+// ephemeralParam converts cache control settings to the request parameter.
+func ephemeralParam(cacheControl *CacheControl) anthropic.CacheControlEphemeralParam {
+	param := anthropic.NewCacheControlEphemeralParam()
+	if cacheControl != nil && cacheControl.TTL == CacheTTLHour {
+		param.TTL = anthropic.CacheControlEphemeralTTLTTL1h
+	}
+	return param
+}
+
 // GetReasoningMetadata extracts reasoning metadata from provider options.
 func GetReasoningMetadata(providerOptions fantasy.ProviderOptions) *ReasoningOptionMetadata {
 	if anthropicOptions, ok := providerOptions[Name]; ok {
@@ -749,7 +758,7 @@ func (a languageModel) toTools(tools []fantasy.Tool, toolChoice *fantasy.ToolCho
 				},
 			}
 			if cacheControl != nil {
-				anthropicTool.CacheControl = anthropic.NewCacheControlEphemeralParam()
+				anthropicTool.CacheControl = ephemeralParam(cacheControl)
 			}
 			raw, err := json.Marshal(anthropic.ToolUnionParam{OfTool: &anthropicTool})
 			if err == nil && a.options.toolSchemaMaxDepth > 0 {
@@ -936,7 +945,7 @@ func toPrompt(prompt fantasy.Prompt, sendReasoningData bool) ([]anthropic.TextBl
 						Text: text.Text,
 					}
 					if cacheControl != nil {
-						textBlock.CacheControl = anthropic.NewCacheControlEphemeralParam()
+						textBlock.CacheControl = ephemeralParam(cacheControl)
 					}
 					systemBlocks = append(systemBlocks, textBlock)
 				}
@@ -962,7 +971,7 @@ func toPrompt(prompt fantasy.Prompt, sendReasoningData bool) ([]anthropic.TextBl
 								Text: text.Text,
 							}
 							if cacheControl != nil {
-								textBlock.CacheControl = anthropic.NewCacheControlEphemeralParam()
+								textBlock.CacheControl = ephemeralParam(cacheControl)
 							}
 							anthropicContent = append(anthropicContent, anthropic.ContentBlockParamUnion{
 								OfText: textBlock,
@@ -981,7 +990,7 @@ func toPrompt(prompt fantasy.Prompt, sendReasoningData bool) ([]anthropic.TextBl
 								base64Encoded := base64.StdEncoding.EncodeToString(file.Data)
 								imageBlock := anthropic.NewImageBlockBase64(file.MediaType, base64Encoded)
 								if cacheControl != nil {
-									imageBlock.OfImage.CacheControl = anthropic.NewCacheControlEphemeralParam()
+									imageBlock.OfImage.CacheControl = ephemeralParam(cacheControl)
 								}
 								anthropicContent = append(anthropicContent, imageBlock)
 							case file.MediaType == "application/pdf":
@@ -991,7 +1000,7 @@ func toPrompt(prompt fantasy.Prompt, sendReasoningData bool) ([]anthropic.TextBl
 								})
 								docBlock.OfDocument.Title = anthropic.String(sanitizeAnthropicDocumentTitle(file.Filename))
 								if cacheControl != nil {
-									docBlock.OfDocument.CacheControl = anthropic.NewCacheControlEphemeralParam()
+									docBlock.OfDocument.CacheControl = ephemeralParam(cacheControl)
 								}
 								anthropicContent = append(anthropicContent, docBlock)
 							case strings.HasPrefix(file.MediaType, "text/"):
@@ -1000,7 +1009,7 @@ func toPrompt(prompt fantasy.Prompt, sendReasoningData bool) ([]anthropic.TextBl
 								})
 								documentBlock.OfDocument.Title = anthropic.String(sanitizeAnthropicDocumentTitle(file.Filename))
 								if cacheControl != nil {
-									documentBlock.OfDocument.CacheControl = anthropic.NewCacheControlEphemeralParam()
+									documentBlock.OfDocument.CacheControl = ephemeralParam(cacheControl)
 								}
 								anthropicContent = append(anthropicContent, documentBlock)
 							default:
@@ -1071,7 +1080,7 @@ func toPrompt(prompt fantasy.Prompt, sendReasoningData bool) ([]anthropic.TextBl
 							toolResultBlock.IsError = param.NewOpt(true)
 						}
 						if cacheControl != nil {
-							toolResultBlock.CacheControl = anthropic.NewCacheControlEphemeralParam()
+							toolResultBlock.CacheControl = ephemeralParam(cacheControl)
 						}
 						anthropicContent = append(anthropicContent, anthropic.ContentBlockParamUnion{
 							OfToolResult: &toolResultBlock,
@@ -1106,7 +1115,7 @@ func toPrompt(prompt fantasy.Prompt, sendReasoningData bool) ([]anthropic.TextBl
 							Text: text.Text,
 						}
 						if cacheControl != nil {
-							textBlock.CacheControl = anthropic.NewCacheControlEphemeralParam()
+							textBlock.CacheControl = ephemeralParam(cacheControl)
 						}
 						anthropicContent = append(anthropicContent, anthropic.ContentBlockParamUnion{
 							OfText: textBlock,
@@ -1170,7 +1179,7 @@ func toPrompt(prompt fantasy.Prompt, sendReasoningData bool) ([]anthropic.TextBl
 						}
 						toolUseBlock := anthropic.NewToolUseBlock(toolCall.ToolCallID, inputMap, toolCall.ToolName)
 						if cacheControl != nil {
-							toolUseBlock.OfToolUse.CacheControl = anthropic.NewCacheControlEphemeralParam()
+							toolUseBlock.OfToolUse.CacheControl = ephemeralParam(cacheControl)
 						}
 						anthropicContent = append(anthropicContent, toolUseBlock)
 					case fantasy.ContentTypeToolResult:
@@ -1461,6 +1470,8 @@ func (a languageModel) Generate(ctx context.Context, call fantasy.Call) (*fantas
 			TotalTokens:         response.Usage.InputTokens + response.Usage.OutputTokens,
 			CacheCreationTokens: response.Usage.CacheCreationInputTokens,
 			CacheReadTokens:     response.Usage.CacheReadInputTokens,
+
+			CacheCreationLongTokens: response.Usage.CacheCreation.Ephemeral1hInputTokens,
 		},
 		FinishReason:     mapFinishReason(string(response.StopReason)),
 		ProviderMetadata: fantasy.ProviderMetadata{},
@@ -1734,6 +1745,8 @@ func (a languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 				TotalTokens:         acc.Usage.InputTokens + acc.Usage.OutputTokens,
 				CacheCreationTokens: acc.Usage.CacheCreationInputTokens,
 				CacheReadTokens:     acc.Usage.CacheReadInputTokens,
+
+				CacheCreationLongTokens: acc.Usage.CacheCreation.Ephemeral1hInputTokens,
 			},
 			ProviderMetadata: fantasy.ProviderMetadata{},
 		})

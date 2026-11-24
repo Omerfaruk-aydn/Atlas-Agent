@@ -643,6 +643,7 @@ func (a *agent) Generate(ctx context.Context, opts AgentCall) (*AgentResult, err
 		totalUsage.OutputTokens += usage.OutputTokens
 		totalUsage.ReasoningTokens += usage.ReasoningTokens
 		totalUsage.CacheCreationTokens += usage.CacheCreationTokens
+		totalUsage.CacheCreationLongTokens += usage.CacheCreationLongTokens
 		totalUsage.CacheReadTokens += usage.CacheReadTokens
 		totalUsage.TotalTokens += usage.TotalTokens
 	}
@@ -1234,15 +1235,20 @@ func (a *agent) validateToolCall(toolCall ToolCallContent, availableTools []Agen
 		return fmt.Errorf("tool not found: %s. Available tools: %s", toolCall.ToolName, strings.Join(names, ", "))
 	}
 
-	// Validate JSON parsing
+	return ValidateToolInput(tool.Info(), toolCall.Input)
+}
+
+// ValidateToolInput checks a call's JSON input against a tool definition:
+// it must parse, carry every required field and follow the schema. Tools
+// that advertise a reduced schema use it to check input against their
+// complete definition before they run.
+func ValidateToolInput(toolInfo ToolInfo, raw string) error {
 	var input map[string]any
-	if err := json.Unmarshal([]byte(toolCall.Input), &input); err != nil {
+	if err := json.Unmarshal([]byte(raw), &input); err != nil {
 		return fmt.Errorf("invalid JSON input: %w", err)
 	}
 
 	// Basic schema validation (check required fields)
-	// TODO: more robust schema validation using JSON Schema or similar
-	toolInfo := tool.Info()
 	for _, required := range toolInfo.Required {
 		if _, exists := input[required]; !exists {
 			return fmt.Errorf("missing required parameter: %s", required)
@@ -1886,6 +1892,8 @@ func addUsage(a, b Usage) Usage {
 		ReasoningTokens:     a.ReasoningTokens + b.ReasoningTokens,
 		CacheCreationTokens: a.CacheCreationTokens + b.CacheCreationTokens,
 		CacheReadTokens:     a.CacheReadTokens + b.CacheReadTokens,
+
+		CacheCreationLongTokens: a.CacheCreationLongTokens + b.CacheCreationLongTokens,
 	}
 }
 

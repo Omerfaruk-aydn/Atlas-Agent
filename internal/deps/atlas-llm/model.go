@@ -21,6 +21,10 @@ type Usage struct {
 	ReasoningTokens     int64 `json:"reasoning_tokens"`
 	CacheCreationTokens int64 `json:"cache_creation_tokens"`
 	CacheReadTokens     int64 `json:"cache_read_tokens"`
+	// CacheCreationLongTokens is the part of CacheCreationTokens written
+	// with a one-hour lifetime, which Anthropic bills at twice the base
+	// input price instead of the five-minute write price.
+	CacheCreationLongTokens int64 `json:"cache_creation_long_tokens,omitempty"`
 }
 
 func (u Usage) String() string {

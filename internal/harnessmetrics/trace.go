@@ -24,29 +24,32 @@ import (
 
 // TraceEvent contains metadata only. Payloads and raw errors have no field.
 type TraceEvent struct {
-	Version          int     `json:"version"`
-	Time             int64   `json:"time"`
-	Session          string  `json:"session"`
-	TraceID          string  `json:"trace_id"`
-	Turn             int     `json:"turn"`
-	Step             int     `json:"step,omitempty"`
-	Kind             string  `json:"kind"`
-	Name             string  `json:"name,omitempty"`
-	Gate             string  `json:"gate,omitempty"`
-	CallID           string  `json:"call_id,omitempty"`
-	Outcome          string  `json:"outcome,omitempty"`
-	Reason           string  `json:"reason,omitempty"`
-	DurationMS       int64   `json:"duration_ms,omitempty"`
-	WaitMS           int64   `json:"wait_ms,omitempty"`
-	Bytes            int     `json:"bytes,omitempty"`
-	InputTokens      int64   `json:"input_tokens,omitempty"`
-	OutputTokens     int64   `json:"output_tokens,omitempty"`
-	TotalTokens      int64   `json:"total_tokens,omitempty"`
-	CacheReadTokens  int64   `json:"cache_read_tokens,omitempty"`
-	CacheWriteTokens int64   `json:"cache_write_tokens,omitempty"`
-	Cost             float64 `json:"cost_usd,omitempty"`
-	CostSource       string  `json:"cost_source,omitempty"`
-	Estimated        bool    `json:"estimated,omitempty"`
+	Version          int    `json:"version"`
+	Time             int64  `json:"time"`
+	Session          string `json:"session"`
+	TraceID          string `json:"trace_id"`
+	Turn             int    `json:"turn"`
+	Step             int    `json:"step,omitempty"`
+	Kind             string `json:"kind"`
+	Name             string `json:"name,omitempty"`
+	Gate             string `json:"gate,omitempty"`
+	CallID           string `json:"call_id,omitempty"`
+	Outcome          string `json:"outcome,omitempty"`
+	Reason           string `json:"reason,omitempty"`
+	DurationMS       int64  `json:"duration_ms,omitempty"`
+	WaitMS           int64  `json:"wait_ms,omitempty"`
+	Bytes            int    `json:"bytes,omitempty"`
+	InputTokens      int64  `json:"input_tokens,omitempty"`
+	OutputTokens     int64  `json:"output_tokens,omitempty"`
+	TotalTokens      int64  `json:"total_tokens,omitempty"`
+	CacheReadTokens  int64  `json:"cache_read_tokens,omitempty"`
+	CacheWriteTokens int64  `json:"cache_write_tokens,omitempty"`
+	// CacheWriteLongTokens is the part of CacheWriteTokens cached for an
+	// hour rather than five minutes.
+	CacheWriteLongTokens int64   `json:"cache_write_long_tokens,omitempty"`
+	Cost                 float64 `json:"cost_usd,omitempty"`
+	CostSource           string  `json:"cost_source,omitempty"`
+	Estimated            bool    `json:"estimated,omitempty"`
 }
 
 // Trace binds asynchronous observations to the run that started them.
@@ -309,5 +312,65 @@ func FormatTrace(events []TraceEvent) string {
 	for _, e := range events {
 		fmt.Fprintf(&b, "turn=%d step=%d %-12s %-24s %-12s %s duration=%dms bytes=%d tokens=%d cache_read=%d cost=%.6f\n", e.Turn, e.Step, e.Kind, e.Name, e.Outcome, e.Reason, e.DurationMS, e.Bytes, e.Tokens(), e.CacheReadTokens, e.Cost)
 	}
+	if cache := SummarizeCache(events); cache.Calls > 0 {
+		fmt.Fprintf(&b, "Prompt cache: %d model call(s), %.0f%% of prompt tokens read from cache (read=%d write=%d input=%d)", cache.Calls, cache.ReadRatio()*100, cache.CacheReadTokens, cache.CacheWrite, cache.InputTokens)
+		if len(cache.Breaks) > 0 {
+			reasons := make([]string, 0, len(cache.Breaks))
+			for reason, n := range cache.Breaks {
+				reasons = append(reasons, fmt.Sprintf("%s=%d", reason, n))
+			}
+			sort.Strings(reasons)
+			fmt.Fprintf(&b, "; breaks: %s; about %d previously cacheable bytes re-sent", strings.Join(reasons, " "), cache.LostBytes)
+		}
+		if cache.TailSteps > 0 {
+			fmt.Fprintf(&b, "; runtime context re-sent after the cached history on %d step(s), %d bytes", cache.TailSteps, cache.TailBytes)
+		}
+		b.WriteString("\n")
+	}
 	return b.String()
+}
+
+// CacheSummary aggregates prompt cache use over main-loop model calls.
+type CacheSummary struct {
+	Calls           int            `json:"calls"`
+	InputTokens     int64          `json:"input_tokens"`
+	CacheReadTokens int64          `json:"cache_read_tokens"`
+	CacheWrite      int64          `json:"cache_write_tokens"`
+	Breaks          map[string]int `json:"breaks"`
+	LostBytes       int            `json:"lost_bytes"`
+	// TailSteps and TailBytes count the runtime context that is replaced at
+	// the end of every request by design, after the cached history.
+	TailSteps int `json:"tail_steps"`
+	TailBytes int `json:"tail_bytes"`
+}
+
+// ReadRatio is the share of prompt tokens served from the cache.
+func (s CacheSummary) ReadRatio() float64 {
+	total := s.InputTokens + s.CacheReadTokens + s.CacheWrite
+	if total == 0 {
+		return 0
+	}
+	return float64(s.CacheReadTokens) / float64(total)
+}
+
+// SummarizeCache totals cache reads and the recorded cache breaks. Gate
+// calls (evaluator, advisor) have their own prompts and are left out.
+func SummarizeCache(events []TraceEvent) CacheSummary {
+	s := CacheSummary{Breaks: map[string]int{}}
+	for _, e := range events {
+		switch {
+		case e.Kind == "model" && e.Gate == "" && e.Outcome == "pass":
+			s.Calls++
+			s.InputTokens += e.InputTokens
+			s.CacheReadTokens += e.CacheReadTokens
+			s.CacheWrite += e.CacheWriteTokens
+		case e.Kind == "cache_break" && e.Reason == "dynamic_tail":
+			s.TailSteps++
+			s.TailBytes += e.Bytes
+		case e.Kind == "cache_break":
+			s.Breaks[e.Reason]++
+			s.LostBytes += e.Bytes
+		}
+	}
+	return s
 }

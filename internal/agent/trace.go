@@ -248,9 +248,20 @@ func observedModel(ctx context.Context, model Model) fantasy.LanguageModel {
 	return &traceModel{LanguageModel: model.Model, model: model}
 }
 
+// observedTurnModel is observedModel for the main loop, which also reports
+// prompt cache breaks through probe.
+func observedTurnModel(ctx context.Context, model Model, probe *cacheProbe, sessionID string) fantasy.LanguageModel {
+	if traceFromContext(ctx) == nil {
+		return model.Model
+	}
+	return &traceModel{LanguageModel: model.Model, model: model, probe: probe, sessionID: sessionID}
+}
+
 type traceModel struct {
 	fantasy.LanguageModel
-	model Model
+	model     Model
+	probe     *cacheProbe
+	sessionID string
 }
 
 func (m *traceModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.StreamResponse, error) {
@@ -260,6 +271,13 @@ func (m *traceModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.Str
 		event.Gate = g.name
 	}
 	traceFromContext(ctx).record(harnessmetrics.TraceEvent{Kind: "model_start", Name: event.Name, CallID: event.CallID, Gate: event.Gate})
+	explained := false
+	if event.Gate == "" {
+		if b, broke := m.probe.observe(event.Name, call); broke {
+			recordCacheBreak(traceFromContext(ctx), m.sessionID, b)
+			explained = true
+		}
+	}
 	stream, err := m.LanguageModel.Stream(ctx, call)
 	if err != nil {
 		event.Outcome, event.Reason = "error", "transport_error"
@@ -275,6 +293,7 @@ func (m *traceModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.Str
 			event.InputTokens, event.OutputTokens = usage.InputTokens, usage.OutputTokens
 			event.TotalTokens = engineeringTokens(usage)
 			event.CacheReadTokens, event.CacheWriteTokens = usage.CacheReadTokens, usage.CacheCreationTokens
+			event.CacheWriteLongTokens = usage.CacheCreationLongTokens
 			recordModelTrace(ctx, event)
 		}()
 		for part := range stream {
@@ -293,6 +312,9 @@ func (m *traceModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.Str
 					usage.OutputTokens = int64((outputBytes + 3) / 4)
 				}
 				event.Cost, event.CostSource = modelTraceCost(m.model, usage, part.ProviderMetadata)
+				if event.Gate == "" && !event.Estimated && m.probe.settle(usage.CacheReadTokens, explained) {
+					traceFromContext(ctx).record(harnessmetrics.TraceEvent{Kind: "cache_break", Name: "provider", Reason: "provider_cache_miss", InputTokens: usage.InputTokens})
+				}
 				event.Outcome, event.Reason = "pass", string(part.FinishReason)
 			}
 			if part.Type == fantasy.StreamPartTypeError {
@@ -316,7 +338,7 @@ func modelTraceCost(model Model, u fantasy.Usage, metadata fantasy.ProviderMetad
 	if u.TotalTokens > 0 && u.InputTokens == 0 && u.OutputTokens == 0 && u.CacheReadTokens == 0 && u.CacheCreationTokens == 0 {
 		return 0, "unavailable"
 	}
-	return max(0, (p.CostPer1MIn*float64(u.InputTokens)+p.CostPer1MOut*float64(u.OutputTokens)+p.CostPer1MInCached*float64(u.CacheCreationTokens)+p.CostPer1MOutCached*float64(u.CacheReadTokens))/1e6), "catalog_estimate"
+	return max(0, (p.CostPer1MIn*float64(u.InputTokens)+p.CostPer1MOut*float64(u.OutputTokens)+p.CostPer1MInCached*float64(u.CacheCreationTokens)+p.CostPer1MOutCached*float64(u.CacheReadTokens))/1e6+longCacheSurcharge(p, u)), "catalog_estimate"
 }
 
 func recordModelTrace(ctx context.Context, event harnessmetrics.TraceEvent) {

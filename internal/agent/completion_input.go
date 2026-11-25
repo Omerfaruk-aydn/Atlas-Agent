@@ -117,6 +117,10 @@ func (a *sessionAgent) completionInput(ctx context.Context, sessionID string, ev
 	// its former gap rather than preserving it as a permanent blocker.
 	input.Checkpoint.ContractGaps = slices.Clone(input.ContractGaps)
 	input.ContractGaps = append(input.ContractGaps, deliveryGapLines(state)...)
+	// 3D evidence is recomputed from the live ledger like the stage gaps: a
+	// report or screenshot taken without a file change must clear it, and a
+	// persisted copy would outlive the evidence that answered it.
+	input.ContractGaps = append(input.ContractGaps, a.sceneGapLines(sessionID)...)
 	for _, failure := range []error{stampErr, boardErr, taskErr, sourceErr, reqErr} {
 		if failure != nil {
 			input.ContractGaps = append(input.ContractGaps, "completion evidence could not be read: "+failure.Error())

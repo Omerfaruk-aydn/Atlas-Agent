@@ -256,3 +256,27 @@ func TestRegisteredDeliveryStageBlocksOtherwiseVerifiedCompletion(t *testing.T) 
 	require.Empty(t, e.Unverified, "a completed stage must clear its former gap")
 	require.Empty(t, e.Continue)
 }
+
+// A 3D evidence gap is answered by a report and screenshots, not by a file
+// change, so it must not outlive them as a persisted obligation.
+func TestSceneEvidenceGapClearsWithoutAFileChange(t *testing.T) {
+	t.Parallel()
+	a, id := verifiedWorkSession(t)
+	a.evaluatorLedgers.Set(id, &evaluatorLedger{noImages: true})
+	ledger, _ := a.evaluatorLedgers.Get(id)
+	ledger.scene.active = true
+	ledger.record([]fantasy.StepResult{sceneStep(writeCall("index.html"))})
+
+	e, _ := a.decideTurnCompletion(t.Context(), id, evaluatorDecision{Review: reviewPassed})
+	require.Contains(t, e.Continue, "3D evidence")
+
+	// The review round resets "changed"; the evidence then arrives without
+	// another edit.
+	ledger.mu.Lock()
+	ledger.changed = false
+	ledger.mu.Unlock()
+	ledger.record([]fantasy.StepResult{sceneStep(evalCall(passingSceneReport), shotCall(), shotCall())})
+	e, _ = a.decideTurnCompletion(t.Context(), id, evaluatorDecision{Review: reviewPassed})
+	require.NotContains(t, e.Continue, "3D evidence")
+	require.NotContains(t, e.Unverified, "3D evidence")
+}

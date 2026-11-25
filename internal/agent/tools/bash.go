@@ -6,10 +6,10 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
-	"html/template"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"text/template"
 	"time"
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-ansi"
@@ -25,7 +25,7 @@ import (
 )
 
 type BashParams struct {
-	Description         string   `json:"description" description:"A brief description of what the command does, try to keep it under 30 characters or so"`
+	Description         string   `json:"description,omitempty" description:"Optional short label for what the command does (about 30 characters)"`
 	Command             string   `json:"command,omitempty" description:"Shell source to execute; mutually exclusive with argv"`
 	Argv                []string `json:"argv,omitempty" description:"Literal executable and arguments, without shell expansion; mutually exclusive with command; foreground only"`
 	WorkingDir          string   `json:"working_dir,omitempty" description:"The working directory to execute the command in (defaults to current directory)"`
@@ -429,6 +429,7 @@ func NewBashTool(permissions permission.Service, workingDir string, attribution 
 		BashToolName,
 		string(bashDescription(attribution, modelID, policy, limits)),
 		func(ctx context.Context, params BashParams, call fantasy.ToolCall) (fantasy.ToolResponse, error) {
+			params.Description = cmp.Or(strings.TrimSpace(params.Description), defaultBashDescription(params))
 			watchRoot := cmp.Or(params.WorkingDir, workingDir)
 			before := snapshotWatched(watchRoot)
 			resp, err := run(ctx, params, call)
@@ -524,4 +525,14 @@ func normalizeWorkingDir(path string) string {
 		path = strings.ReplaceAll(path, fsext.WindowsWorkingDirDrive(), "")
 	}
 	return filepath.ToSlash(path)
+}
+
+// defaultBashDescription labels a call that came without a description, so
+// a missing label never costs the model a failed step.
+func defaultBashDescription(params BashParams) string {
+	text := strings.Join(strings.Fields(cmp.Or(params.Command, strings.Join(params.Argv, " "))), " ")
+	if r := []rune(text); len(r) > 40 {
+		text = string(r[:40]) + "…"
+	}
+	return text
 }

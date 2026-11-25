@@ -95,7 +95,7 @@ type BrowserParams struct {
 	Account      string          `json:"account,omitempty" description:"For credential_request/vault_fill: the account identifier (email or username) the password belongs to, when known. Never a password."`
 	Advanced     browser.Request `json:"advanced,omitempty" description:"Parameters for semantic targets/scope, document/tab/origin guards, conditions, tabs/popups/dialogs, frames, upload/download. Action is taken from the outer action field."`
 	SecretEnv    string          `json:"secret_env,omitempty" description:"For auth_code: environment variable containing an authorized TOTP seed; never supply the seed itself."`
-	Action       string          `json:"action" description:"Browser action: navigate/back/forward/click/type/key/scroll/eval/text/html/snapshot/images/console/dialog/cdp/screenshot/url/close, find/assert/wait_for/semantic_click/semantic_type, tabs/tab_new/tab_select/tab_close/popup_wait/dialog_wait/dialog_handle/frames/network/capture_region/upload/download_start/download_wait, handoff/status/trace/trace_start/trace_stop/auth_code/vault_list/vault_fill, captcha_detect/captcha_solve/captcha_fill, pointer_move/pointer_click/pointer_drag/css_drag/key_combo/insert_text. See tool description."`
+	Action       string          `json:"action" description:"One of the actions the tool description lists."`
 	// URL is required for navigate.
 	URL string `json:"url,omitempty" description:"Destination for the navigate action. Must start with http:// or https://."`
 	// Selector is an alternative to Ref for click, type, text, and html.
@@ -129,7 +129,7 @@ type BrowserParams struct {
 	CDPMethod string           `json:"cdp_method,omitempty" description:"For the cdp action: the Chrome DevTools Protocol method name, e.g. \"Network.getCookies\"."`
 	CDPParams BrowserCDPParams `json:"cdp_params,omitempty" description:"For the cdp action: a JSON object (not a quoted JSON string) of parameters for the method, e.g. {\"urls\":[\"https://example.com\"]}. Omit for a method that takes none."`
 	// Task carries completion-contract updates for task_plan/task_update.
-	Task *BrowserTaskParams `json:"task,omitempty" description:"For task_plan/task_update: the completion contract of a multi-part browser deliverable."`
+	Task *BrowserTaskParams `json:"task,omitempty" description:"For task_plan/task_update: the completion contract of a multi-part browser deliverable; field rules in reference.md, \"Completion contract\"."`
 }
 
 type BrowserPermissionsParams struct {
@@ -353,6 +353,13 @@ func newBrowserTool(permissions permission.Service, workingDir string, sessions 
 				return fantasy.NewTextResponse("Browser session closed."), nil
 			}
 
+			if action == "navigate" && params.URL != "" {
+				target, err := navigableURL(params.URL, workingDir)
+				if err != nil {
+					return fantasy.NewTextErrorResponse(err.Error()), nil
+				}
+				params.URL = target
+			}
 			var sess browser.Session
 			bootstrap, canBootstrap := sessions.(interface {
 				SessionContextURL(context.Context, string, string) (browser.Session, error)
@@ -361,7 +368,7 @@ func newBrowserTool(permissions permission.Service, workingDir string, sessions 
 			manager, hasContext := sessions.(interface {
 				SessionContext(context.Context, string) (browser.Session, error)
 			})
-			if canBootstrap && action == "navigate" && unguarded && !interaction.Default.Snapshot(controlID).RecordImages && !loopbackRefused(ctx, params.URL) {
+			if canBootstrap && action == "navigate" && !strings.HasPrefix(params.URL, "file:") && unguarded && !interaction.Default.Snapshot(controlID).RecordImages && !loopbackRefused(ctx, params.URL) {
 				sess, err = bootstrap.SessionContextURL(ctx, sessionID, params.URL)
 				if err != nil && hasContext && ctx.Err() == nil {
 					// Starting on the destination failed, often because the
@@ -743,8 +750,8 @@ func runBrowserAction(ctx context.Context, sess browser.Session, action string, 
 		if params.URL == "" {
 			return fantasy.NewTextErrorResponse("url is required for the navigate action"), nil
 		}
-		if !strings.HasPrefix(params.URL, "http://") && !strings.HasPrefix(params.URL, "https://") {
-			return fantasy.NewTextErrorResponse("url must start with http:// or https://"), nil
+		if !strings.HasPrefix(params.URL, "http://") && !strings.HasPrefix(params.URL, "https://") && !strings.HasPrefix(params.URL, "file:///") {
+			return fantasy.NewTextErrorResponse("url must be http(s), or a file in the project folder"), nil
 		}
 		if err := sess.Navigate(params.URL); err != nil {
 			return fantasy.NewTextErrorResponse(dialogBlockAppends(sess, "navigate failed: "+err.Error())), nil

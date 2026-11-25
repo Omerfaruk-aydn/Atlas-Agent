@@ -91,15 +91,9 @@ For media, verify item title and URL plus actual player state/time progression.
 Do not infer playback from a launch command or claim resolution, sound or quality
 without observing those properties. Honor authentication and confirmation gates.
 
-Authorized sign-in is ordinary browser work. Reuse the observed signed-in session,
-click Google/GitHub/Apple sign-in, select the intended account and approve only
-the consent scopes needed for the user's task. Do not hand off merely because
-a login form, password field or OAuth redirect appears. Use protected credential
-filling: a saved vault handle, or credential_request so the user types the
-password on their paired phone and you get only a handle; then vault_fill and
-login_check. Never ask for a password in chat or questions, never place one in
-arguments, and never expose secrets in reports.
-Ask only for missing input or an actual user-only challenge. Observe a visible
+Authorized sign-in follows the browser tool's description: reuse the observed
+signed-in session, select the intended account, approve only the consent scopes
+the task needs, and fill passwords only through vault_fill. Observe a visible
 CAPTCHA and attempt an ordinary checkbox or clear visible interaction before
 deciding; verify success from page state. A challenge that stays unsolved,
 passkey or device approval and unavailable credentials can require handoff,

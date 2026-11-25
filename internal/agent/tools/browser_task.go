@@ -59,14 +59,14 @@ var pageBlockers = map[string]bool{
 
 // BrowserTaskParams carries completion-contract updates.
 type BrowserTaskParams struct {
-	TaskID       string                    `json:"task_id,omitempty" description:"Contract identity. For task_plan: a short id for this user task (e.g. \"landing-hero\"). A different id than the active task's starts a new task; the same id extends it. For task_update: optional check that the update targets the active task."`
-	Mode         string                    `json:"mode,omitempty" description:"For task_plan: new (start a separate task; the previous one is archived and nothing carries over) or extend (add or revise requirements of the active task). Required when another task is active and no task_id decides it."`
+	TaskID       string                    `json:"task_id,omitempty" description:"Contract id. For task_plan: a short id for this user task; another id starts a new task, the same id extends it."`
+	Mode         string                    `json:"mode,omitempty" description:"For task_plan: new or extend; required when another task is active and no task_id decides it."`
 	Goal         string                    `json:"goal,omitempty" description:"For task_plan: the user's requested outcome in one sentence."`
-	Requirements []BrowserRequirementInput `json:"requirements,omitempty" description:"For task_plan: 1-40 checkable requirements. With extend, new ids are added and an existing id with changed text or verify is revised back to pending (its old evidence no longer counts)."`
+	Requirements []BrowserRequirementInput `json:"requirements,omitempty" description:"For task_plan: 1-40 checkable requirements."`
 	ID           string                    `json:"id,omitempty" description:"For task_update: requirement id."`
 	Status       string                    `json:"status,omitempty" description:"For task_update: pending, in_progress, verified or blocked."`
-	Evidence     []string                  `json:"evidence,omitempty" description:"For task_update: op_id values from this process. verified needs successful verifying calls (assert, wait_for, set_field, read_field, observe, screenshot) made after the last change to their target; blocked on a page blocker needs the op that showed it."`
-	Note         string                    `json:"note,omitempty" description:"Short non-secret note. Required for blockers that come from the conversation (needs_user_input, needs_user_approval, user_canceled, out_of_scope): say what the user must do or decided."`
+	Evidence     []string                  `json:"evidence,omitempty" description:"For task_update: op_ids of verifying calls made after the last change to their target."`
+	Note         string                    `json:"note,omitempty" description:"Short non-secret note; required for blockers that come from the conversation."`
 	Blocker      string                    `json:"blocker,omitempty" description:"For status=blocked: needs_user_input, needs_user_approval, permission_denied, account_or_plan_limit, payment_required, captcha_or_2fa, site_error, tool_unavailable, user_canceled or out_of_scope."`
 }
 
@@ -74,10 +74,10 @@ type BrowserTaskParams struct {
 type BrowserRequirementInput struct {
 	ID      string `json:"id"`
 	Text    string `json:"text"`
-	Verify  string `json:"verify,omitempty" description:"structural (current DOM/value evidence), visual (current screenshot), either (default), observation (historical source-scoped research), delivery (saved final response only) or design (the saved design file; subject is the file name, expect lists terms joined by ';', \"A > B\" meaning layer B inside layer A; it closes by itself, no evidence)."`
-	Expect  string `json:"expect,omitempty" description:"Optional text a structural evidence call must have returned, e.g. a panel label that exists only when the property is real (\"Main component\", \"Remove auto layout\", \"Navigate to\"). Evidence without it is refused."`
-	Subject string `json:"subject,omitempty" description:"For observation: explicit entity whose claim is being checked; it must occur in the source's returned text."`
-	Source  string `json:"source,omitempty" description:"For observation: exact HTTP(S) source URL returned by the evidence call. Observation requires source, subject and expect; delivery requires expect text in the final response."`
+	Verify  string `json:"verify,omitempty" description:"structural, visual, either (default), observation, delivery or design."`
+	Expect  string `json:"expect,omitempty" description:"Optional text the evidence call must have returned."`
+	Subject string `json:"subject,omitempty" description:"For observation: the entity whose claim is checked."`
+	Source  string `json:"source,omitempty" description:"For observation: exact HTTP(S) source URL of the evidence call."`
 }
 
 // browserEvidence ties a verification to where it was made: the process,
@@ -599,6 +599,25 @@ func planTask(file *browserTaskFile, p BrowserTaskParams) error {
 	return nil
 }
 
+// recentEvidenceHint names the latest successful calls that could verify a
+// requirement of the given kind, so a rejected update can be corrected at
+// once instead of repeated.
+func recentEvidenceHint(ledger *browserLedger, verify string) string {
+	ledger.mu.Lock()
+	defer ledger.mu.Unlock()
+	var found []string
+	for i := len(ledger.ops) - 1; i >= 0 && len(found) < 3; i-- {
+		op := ledger.ops[i]
+		if op.OK && evidenceMatches(verify, op.Verification) {
+			found = append(found, fmt.Sprintf("%s (%s)", op.ID, op.Action))
+		}
+	}
+	if len(found) == 0 {
+		return "; none yet, so make a verifying call such as an assert or screenshot first"
+	}
+	return "; latest candidates: " + strings.Join(found, ", ")
+}
+
 // updateTask applies task_update to the active task.
 func updateTask(task *browserTask, stateID string, p BrowserTaskParams) error {
 	if p.TaskID != "" && p.TaskID != task.ID {
@@ -621,7 +640,7 @@ func updateTask(task *browserTask, stateID string, p BrowserTaskParams) error {
 			return errors.New("delivery can only be verified by the saved final response; browser observations and model notes are not delivery")
 		}
 		if len(p.Evidence) == 0 {
-			return errors.New("verified requires evidence: op_id values of successful verifying calls")
+			return fmt.Errorf("verified requires evidence: add \"evidence\":[\"<op_id>\"] to this task_update, using the op_id of a successful verifying browser call%s", recentEvidenceHint(ledger, req.Verify))
 		}
 		var evidence []browserEvidence
 		expectSeen := false

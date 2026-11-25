@@ -55,6 +55,9 @@ type Operation struct {
 	StartedAt       int64  `json:"started_at"`
 	FinishedAt      int64  `json:"finished_at,omitempty"`
 	BackgroundID    string `json:"background_id,omitempty"`
+	// SourceAtDispatch is the project fingerprint right after a background
+	// job started, so stopping it can tell whether it changed the tree.
+	SourceAtDispatch string `json:"source_at_dispatch,omitempty"`
 	// Generation is the source generation after the operation finished.
 	// A check observed at an older generation does not verify current
 	// source.
@@ -532,10 +535,20 @@ func (s *Store) SourceMarked(ctx context.Context, session string) (SourceMark, b
 // tracked tool reported, so the source generation advances and every earlier
 // check becomes stale. It reports whether it did.
 func (s *Store) NoteSourceDrift(ctx context.Context, session, current string) (bool, error) {
-	drifted := false
-	err := s.Update(ctx, session, func(st *State) error {
+	stale := func(st *State) bool {
 		mark := st.VerifiedSource
-		if mark == nil || mark.Generation != st.Generation || mark.Fingerprint == current {
+		return mark != nil && mark.Generation == st.Generation && mark.Fingerprint != current
+	}
+	// Every write bumps the revision, and a completion is committed only
+	// against the revision it was decided on, so a check that finds no
+	// drift must not write.
+	st, err := s.Read(ctx, session)
+	if err != nil || !stale(&st) {
+		return false, err
+	}
+	drifted := false
+	err = s.Update(ctx, session, func(st *State) error {
+		if !stale(st) {
 			return nil
 		}
 		st.Generation++

@@ -180,6 +180,14 @@ func (t *guardedTool) Run(ctx context.Context, call fantasy.ToolCall) (response 
 			}
 		}
 	}
+	if call.Name == tools.JobKillToolName && runErr == nil && !resp.IsError {
+		var meta tools.JobKillResponseMetadata
+		if json.Unmarshal([]byte(resp.Metadata), &meta) == nil && meta.ShellID != "" {
+			if err := t.finishKilledJob(cleanup, scope, meta.ShellID); err != nil {
+				return resp, err
+			}
+		}
+	}
 	if call.Name == tools.BashToolName && runErr == nil && !resp.IsError {
 		var meta tools.BashResponseMetadata
 		if json.Unmarshal([]byte(resp.Metadata), &meta) == nil && meta.Background && meta.ShellID != "" {
@@ -187,6 +195,9 @@ func (t *guardedTool) Run(ctx context.Context, call fantasy.ToolCall) (response 
 				for i := range st.Operations {
 					if st.Operations[i].ID == id {
 						st.Operations[i].BackgroundID = meta.ShellID
+						if tracked && !changed {
+							st.Operations[i].SourceAtDispatch = after
+						}
 						st.Outcomes.Record(outcome.Record{OpID: id, Tool: call.Name, Phase: outcome.PhaseDispatched, Mutation: true, Subjects: outcomeSubjects(call), Fingerprint: outcomeFingerprint(call)})
 					}
 				}
@@ -295,6 +306,52 @@ func (t *guardedTool) sourceChanged(ctx context.Context, scope engineering.Scope
 	return beforeErr != nil || err != nil || before != after, after
 }
 
+// finishKilledJob closes the background operation the model stopped with
+// job_kill. A stopped job never reports an exit code through job_output, so
+// without this its dispatched mutation stays open and blocks completion
+// forever (a local preview server is the common case). When the tree is as
+// it was right after the job started, the job changed nothing and the
+// record is verified; otherwise its effects are applied but unverified, and
+// earlier checks are invalidated.
+func (t *guardedTool) finishKilledJob(ctx context.Context, scope engineering.Scope, shellID string) error {
+	state, err := t.store.Read(ctx, scope.SessionID)
+	if err != nil {
+		return err
+	}
+	for _, op := range state.Operations {
+		if op.Status != "running" || op.BackgroundID != shellID {
+			continue
+		}
+		unchanged := false
+		if op.SourceAtDispatch != "" {
+			now, err := t.fingerprint(ctx, scope)
+			unchanged = err == nil && now == op.SourceAtDispatch
+		}
+		phase := outcome.PhaseVerified
+		if !unchanged {
+			// Finishing it as a mutation below advances the generation.
+			phase = outcome.PhaseApplied
+		}
+		if err := t.store.Update(ctx, scope.SessionID, func(st *engineering.State) error {
+			for _, record := range st.Outcomes.Records {
+				if record.OpID == op.ID {
+					record.Phase = phase
+					record.At = time.Now().UnixMilli()
+					st.Outcomes.Record(record)
+					break
+				}
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		if err := t.store.FinishObserved(ctx, scope.SessionID, op.ID, true, !unchanged, "", false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (t *guardedTool) fingerprint(ctx context.Context, scope engineering.Scope) (string, error) {
 	root := scope.WriteRoot
 	if root == "" {
@@ -395,6 +452,7 @@ func (a *sessionAgent) chargeEngineeringStep(ctx context.Context, sessionID stri
 	u := step.Usage
 	p := model.CatwalkCfg
 	cost := (p.CostPer1MIn*float64(u.InputTokens) + p.CostPer1MOut*float64(u.OutputTokens) + p.CostPer1MInCached*float64(u.CacheCreationTokens) + p.CostPer1MOutCached*float64(u.CacheReadTokens)) / 1e6
+	cost += longCacheSurcharge(p, u)
 	if override := a.openrouterCost(step.ProviderMetadata); override != nil {
 		cost = *override
 	}

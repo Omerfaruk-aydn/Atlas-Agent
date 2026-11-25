@@ -11,6 +11,7 @@ import (
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/agent/tools"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-llm"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/engineering"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/outcome"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/subagents"
 	"github.com/stretchr/testify/require"
 )
@@ -144,6 +145,50 @@ func TestBackgroundJournalClosesOnlyOnObservedJobExit(t *testing.T) {
 	state, err = s.Read(ctx, "s")
 	require.NoError(t, err)
 	require.Equal(t, "failed", state.Operations[0].Status)
+}
+
+// A background job the model stops with job_kill (a local preview server)
+// never reports an exit code, so the kill itself closes its operation:
+// verified when the tree did not change while it ran, applied otherwise.
+func TestKilledBackgroundJobClosesItsOperation(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		writes bool
+		phase  outcome.Phase
+	}{{"server", false, outcome.PhaseVerified}, {"writer", true, outcome.PhaseApplied}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			require.NoError(t, os.WriteFile(filepath.Join(root, "index.html"), []byte("<html>"), 0o644))
+			s := engineering.NewStore(t.TempDir())
+			ctx := engineering.WithScope(t.Context(), "s", "task")
+			bash := fantasy.NewAgentTool("bash", "test", func(context.Context, struct{}, fantasy.ToolCall) (fantasy.ToolResponse, error) {
+				return fantasy.WithResponseMetadata(fantasy.NewTextResponse("started"), tools.BashResponseMetadata{Background: true, ShellID: "001"}), nil
+			})
+			_, err := (&guardedTool{AgentTool: bash, store: s, root: root}).Run(ctx, fantasy.ToolCall{ID: "b", Name: "bash", Input: `{"command":"python -m http.server 8765","run_in_background":true}`})
+			require.NoError(t, err)
+			if tc.writes {
+				require.NoError(t, os.WriteFile(filepath.Join(root, "index.html"), []byte("<html>changed"), 0o644))
+			}
+			kill := fantasy.NewAgentTool(tools.JobKillToolName, "test", func(context.Context, struct{}, fantasy.ToolCall) (fantasy.ToolResponse, error) {
+				return fantasy.WithResponseMetadata(fantasy.NewTextResponse("terminated"), tools.JobKillResponseMetadata{ShellID: "001"}), nil
+			})
+			_, err = (&guardedTool{AgentTool: kill, store: s, root: root}).Run(ctx, fantasy.ToolCall{ID: "k", Name: tools.JobKillToolName, Input: `{"shell_id":"001"}`})
+			require.NoError(t, err)
+			state, err := s.Read(t.Context(), "s")
+			require.NoError(t, err)
+			require.Equal(t, "completed", state.Operations[0].Status)
+			found := false
+			for _, r := range state.Outcomes.Records {
+				if r.OpID == state.Operations[0].ID {
+					require.Equal(t, tc.phase, r.Phase)
+					found = true
+				}
+			}
+			require.True(t, found)
+		})
+	}
 }
 
 type deadlineTitleModel struct {

@@ -19,6 +19,7 @@ func Profiles() []WorkProfile {
 		{"feature", []string{"Map architecture and requirements", "Define contracts", "Implement an integrated vertical slice", "Expand in dependency order", "Review and verify integrated behavior"}},
 		{"migration", []string{"Inspect existing data and coexisting versions", "Record compatibility decision and recovery limits", "Plan resumable stages", "Verify each stage before switching authoritative behavior"}},
 		{"ui", []string{"Record design brief and user flow", "Implement real state and interactions", "Capture narrow and wide evidence", "Critique visual and interaction criteria", "Repair findings and capture fresh evidence"}},
+		{Profile3D, []string{"Write the scene brief and a plan in real units", "Build forms, then materials, light and finish", "Install the QA hook with a check per testable requirement", "Capture every required state and view", "Critique against the brief, fix and recapture"}},
 		{"research", []string{"Define the question and decision", "Inspect primary evidence", "Separate observation and inference", "Report bounded unknowns without implementation"}},
 	}
 }
@@ -34,6 +35,11 @@ func ValidProfile(name string) bool {
 
 // InferProfile is a disclosed deterministic hint, never a scope or permission.
 func InferProfile(prompt string) string {
+	// 3D work usually also names an interface ("kullanıcı arayüzü"), so it
+	// is recognized before the UI profile.
+	if Is3DRequest(prompt) {
+		return Profile3D
+	}
 	p := strings.ToLower(prompt)
 	for _, group := range []struct {
 		name  string

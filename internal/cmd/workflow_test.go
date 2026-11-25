@@ -66,7 +66,7 @@ func TestWorkflowOrientationCLIUsesNoProviderAndDoesNotExecuteScripts(t *testing
 	require.NoError(t, run("profiles"))
 	var profiles []engineering.WorkProfile
 	require.NoError(t, json.Unmarshal(output.Bytes(), &profiles))
-	require.Len(t, profiles, 5)
+	require.Len(t, profiles, 6)
 	require.NoError(t, run("prepare"))
 	var brief engineering.ProjectBrief
 	require.NoError(t, json.Unmarshal(output.Bytes(), &brief))

@@ -23,6 +23,8 @@ func workCapabilityNames(st engineering.State, palette []fantasy.AgentTool) []st
 	switch st.Profile {
 	case "ui":
 		names = append(names, "design_search", "design_system", "ui_verify", "a11y_audit", "interaction_audit")
+	case engineering.Profile3D:
+		names = append(names, "browser", "ui_verify")
 	case "research":
 		names = append(names, "web_search", "web_fetch", "source_memory")
 	default:

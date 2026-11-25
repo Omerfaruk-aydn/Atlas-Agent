@@ -507,6 +507,10 @@ func (c *coordinator) buildSubagentSessionAgent(ctx context.Context, taskCfg con
 		if enabled {
 			modelCfg, ok = measured, true
 		}
+		if !ok && sub.FallbackModel != "" {
+			// Cheap work runs on the cheap model until the user routes it.
+			modelCfg, ok = c.cfg.Config().ResolveRole(sub.FallbackModel)
+		}
 		// An orchestrator's workers run on the session's model when their
 		// role has none: the team would otherwise fail on every specialist
 		// the user has not routed yet.
@@ -568,6 +572,7 @@ func (c *coordinator) buildSubagentSessionAgent(ctx context.Context, taskCfg con
 	largeProviderCfg, _ := c.cfg.Config().Providers.Get(large.ModelCfg.Provider)
 	return NewSessionAgent(SessionAgentOptions{
 		WorkingDir:           c.cfg.WorkingDir(),
+		DomainGuide:          c.domainGuide,
 		Engineering:          c.engineering,
 		TaskContextConfig:    c.cfg,
 		ReadOnlyExecution:    sub.ReadOnly,

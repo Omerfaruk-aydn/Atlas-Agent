@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -388,10 +389,7 @@ func guardedEval(ctx context.Context, sess browser.Session, params BrowserParams
 	if clipboardScript.MatchString(params.Script) {
 		return contractResponse(computer.NewContractError("clipboard_blocked", "script", "clipboard_blocked: eval may not read or write the user's clipboard (it can wait on a permission prompt and overwrite what the user copied). Nothing ran", "Enter text with insert_text or set_field. If the task needs the clipboard, ask the user.", `{"action":"insert_text","text":"Heading"}`)), nil
 	}
-	timeout := 10 * time.Second
-	if params.Advanced.TimeoutMS > 0 && params.Advanced.TimeoutMS <= 30000 {
-		timeout = time.Duration(params.Advanced.TimeoutMS) * time.Millisecond
-	}
+	timeout := evalTimeout(params)
 	var result string
 	var err error
 	if driver, ok := sess.(browser.EvalSession); ok {
@@ -428,4 +426,27 @@ func pressBrowserKey(ctx context.Context, sess browser.Session, raw string) erro
 		}
 	}
 	return browser.ErrUnsupportedKey{Key: raw}
+}
+
+// scriptDelay finds the longest literal setTimeout delay in an eval script.
+var scriptDelay = regexp.MustCompile(`setTimeout\s*\([^;]*?,\s*(\d{1,6})\s*\)`)
+
+// evalTimeout is advanced.timeout_ms when set, else 10s, stretched to cover
+// a deliberate literal setTimeout wait in the script (at most 30s), so a
+// script that waits 12s on purpose is not cut off at 10s.
+func evalTimeout(params BrowserParams) time.Duration {
+	if params.Advanced.TimeoutMS > 0 && params.Advanced.TimeoutMS <= 30000 {
+		return time.Duration(params.Advanced.TimeoutMS) * time.Millisecond
+	}
+	timeout := 10 * time.Second
+	for _, m := range scriptDelay.FindAllStringSubmatch(params.Script, -1) {
+		ms, err := strconv.Atoi(m[1])
+		if err != nil {
+			continue
+		}
+		if wait := time.Duration(ms)*time.Millisecond + 3*time.Second; wait > timeout {
+			timeout = min(wait, 30*time.Second)
+		}
+	}
+	return timeout
 }

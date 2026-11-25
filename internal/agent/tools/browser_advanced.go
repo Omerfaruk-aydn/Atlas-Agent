@@ -42,6 +42,14 @@ func runAdvancedBrowser(ctx context.Context, sess browser.Session, action string
 	if p.Selector == "" {
 		p.Selector = params.Selector
 	}
+	if action == "wait_for" && p.Condition == "" {
+		// A wait with no condition means "until it is there": the element
+		// when one is named, otherwise the page.
+		p.Condition = "ready"
+		if p.Selector != "" || p.Role != "" || p.Name != "" || p.Label != "" {
+			p.Condition = "visible"
+		}
+	}
 	if err := browser.ValidateWorkflowRequest(p); err != nil {
 		example := `{"action":"find","advanced":{"role":"button","name":"Share"}}`
 		next := "Correct the listed field and call again."

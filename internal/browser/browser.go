@@ -785,7 +785,7 @@ func (s *chromedpSession) EvalContext(ctx context.Context, expression string, ti
 	}))
 	if err != nil {
 		if ctx.Err() == nil && evalCtx.Err() != nil {
-			return "", fmt.Errorf("eval_timeout: the expression did not settle within %s (a pending permission prompt or a promise that never resolves). Nothing else was retried; observe the page", timeout)
+			return "", fmt.Errorf("eval_timeout: the expression did not settle within %s (a pending permission prompt or a promise that never resolves). Nothing else was retried; observe the page, or set advanced.timeout_ms (up to 30000) for a deliberate wait", timeout)
 		}
 		return "", err
 	}
@@ -842,7 +842,9 @@ func (s *chromedpSession) Screenshot(fullPage bool) ([]byte, error) {
 func (s *chromedpSession) captureScreenshot(fullPage bool) ([]byte, error) {
 	var buf []byte
 	if fullPage {
-		if err := s.run(chromedp.FullScreenshot(&buf, 90)); err != nil {
+		// Quality 100 keeps the capture a PNG; any lower value makes chromedp
+		// return a JPEG, which callers label and decode as PNG.
+		if err := s.run(chromedp.FullScreenshot(&buf, 100)); err != nil {
 			return nil, err
 		}
 		return buf, nil

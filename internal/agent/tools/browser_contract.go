@@ -433,6 +433,13 @@ func browserErrorCode(text string) (code, recovery string) {
 		return "duplicate_submit_risk", "Check for a confirmation or the created record first; resubmit only with allow_resubmit after verifying the first submission failed."
 	case strings.Contains(lower, "clipboard"):
 		return "clipboard_blocked", "Use insert_text or set_field for text. Ask the user before touching their clipboard."
+	case strings.HasPrefix(lower, "eval failed: exception") && strings.Contains(lower, "syntaxerror"):
+		// The page could not parse the script, so none of it ran.
+		return "script_syntax_error", "Nothing ran. Fix the script's syntax and call again."
+	case strings.HasPrefix(lower, "eval failed: exception"):
+		// The page ran the script and it threw: the browser delivered it, and
+		// whatever ran before the throw has happened.
+		return "script_exception", "The script ran and threw. Statements before the throw took effect; read the page state, fix the script and run only what is still needed."
 	case strings.Contains(lower, "eval_timeout"):
 		return "eval_timeout", "The script awaited something that never settled; observe the page instead of re-running it."
 	case strings.Contains(lower, "password_field"):
@@ -458,7 +465,11 @@ func dispatchState(action string, resp fantasy.ToolResponse, code string) string
 		return "none"
 	}
 	switch code {
-	case "missing_target", "unsupported_selector", "focus_not_editable", "invalid_arguments":
+	case "script_exception":
+		// The browser ran the script and reported its exception: delivery
+		// is known even though the script failed.
+		return "sent"
+	case "missing_target", "unsupported_selector", "focus_not_editable", "invalid_arguments", "script_syntax_error":
 		// Refused by the argument contract before any input.
 		return "none"
 	case "timeout", "outcome_unknown", "driver_error", "input_cleanup_failed", "browser_disconnected", "tab_closed":

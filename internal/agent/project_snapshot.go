@@ -79,7 +79,10 @@ func snapshotProject(ctx context.Context, root string) (map[string]fileBaseline,
 		}
 		b := readBaseline(abs)
 		if b.tooLarge {
-			return nil, fmt.Errorf("source snapshot exceeds per-file read bound")
+			// Large outputs such as .blend or .glb files are tracked by size
+			// and modification time instead of content; failing the whole
+			// snapshot would leave every such task unverifiable.
+			b.stamp = fmt.Sprintf("%d:%d", info.Size(), info.ModTime().UnixNano())
 		}
 		bytes += len(b.content)
 		if bytes > 64<<20 || len(out) >= 20000 {
@@ -136,12 +139,12 @@ func (a *sessionAgent) syncProjectEvidence(ctx context.Context, sessionID string
 	}
 	changed := map[string]bool{}
 	for p, b := range l.projectLatest {
-		if now, ok := data[p]; !ok || now.content != b.content {
+		if now, ok := data[p]; !ok || now.changedFrom(b) {
 			changed[p] = true
 		}
 	}
 	for p, b := range data {
-		if old, ok := l.projectLatest[p]; !ok || old.content != b.content {
+		if old, ok := l.projectLatest[p]; !ok || b.changedFrom(old) {
 			changed[p] = true
 		}
 	}
@@ -156,7 +159,13 @@ func (a *sessionAgent) syncProjectEvidence(ctx context.Context, sessionID string
 			if _, ok := l.baselines[p]; !ok {
 				l.baselines[p] = l.projectBefore[p]
 			}
-			rel, _ := filepath.Rel(a.ledgerRoot(l), p)
+			// A path that cannot be made relative to the root is kept
+			// absolute: an empty name would make the root folder itself
+			// look like a changed file.
+			rel := p
+			if r, err := filepath.Rel(absRoot(a.ledgerRoot(l)), absRoot(p)); err == nil {
+				rel = r
+			}
 			rel = filepath.ToSlash(rel)
 			if !slices.Contains(l.files, rel) {
 				l.files = append(l.files, rel)

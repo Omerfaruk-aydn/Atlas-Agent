@@ -40,6 +40,15 @@ type fileBaseline struct {
 	existed bool
 	// tooLarge marks a file over the size limit, whose content is not kept.
 	tooLarge bool
+	// stamp is the size and modification time of a file too large to keep,
+	// so a project snapshot can still tell when it changed.
+	stamp string
+}
+
+// changedFrom reports whether b differs from an earlier snapshot of the
+// same file.
+func (b fileBaseline) changedFrom(old fileBaseline) bool {
+	return b.content != old.content || b.tooLarge != old.tooLarge || b.stamp != old.stamp
 }
 
 func (a *sessionAgent) harnessOptions() *config.Harness {

@@ -67,6 +67,7 @@ var toolHints = map[string]string{
 	"lint_run":                "Go: run the linter, findings by file",
 	"list_mcp_resources":      "list MCP server resources",
 	"local_app":               "build and run a local web app the user keeps using",
+	"blender":                 "model in a live Blender: bpy, views, QA",
 	"log_tail":                "read the end of a log file, filtered",
 	"lsp_call_hierarchy":      "who calls a function",
 	"lsp_definition":          "jump to a definition",
@@ -146,6 +147,7 @@ var toolAliases = map[string][]string{
 	"agentic_fetch":    {"research", "investigate", "sources", "arastir", "arastirma", "kaynak"},
 	"download":         {"curl", "wget", "save", "file", "kaydet", "indir"},
 	"local_app":        {"server", "dev", "localhost", "serve", "start", "port", "sunucu", "baslat", "calistir"},
+	"blender":          {"blender", "bpy", "3d", "model", "mesh", "render", "blend", "glb", "stl", "modelle", "modelleme", "sahne"},
 	"app_loop":         {"run", "dev", "server", "watch", "reload", "exercise", "flow", "calistir", "izle", "dene"},
 	"attempt":          {"alternatives", "compare", "parallel", "approaches", "best", "judge", "candidates", "alternatif", "karsilastir", "paralel", "yaklasim", "aday"}, //nolint:misspell // Turkish term.
 	"tool_pipeline":    {"chain", "batch", "sequence", "steps", "automate", "zincir", "toplu", "sira", "otomatik"},

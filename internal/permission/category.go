@@ -71,6 +71,7 @@ var toolCategories = map[string]ToolCategory{
 	"screen_mark":        CategoryExecute,
 	"app_loop":           CategoryExecute,
 	"local_app":          CategoryExecute,
+	"blender":            CategoryExecute,
 	"integrations":       CategoryNetwork,
 	"remote_node":        CategoryNetwork,
 	"remote_support":     CategoryExecute,

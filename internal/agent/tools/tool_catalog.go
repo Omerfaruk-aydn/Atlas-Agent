@@ -17,7 +17,7 @@ import (
 // through tool_search.
 var CoreToolNames = []string{
 	ToolSearchToolName, "bash", "view", "edit", "multiedit", "write",
-	"grep", "glob", "ls", "question",
+	"grep", "glob", "ls", "question", RecallToolName,
 }
 
 // toolCategory groups tools for the capability index and tool_search. Terms
@@ -51,6 +51,7 @@ var toolCategories = map[string]toolCategory{
 	"platform": {"platform", []string{"jobs", "board", "vault", "heartbeat", "cron", "schedule", "source", "kasa", "zamanla", "pano"}},
 	"devices":  {"devices", []string{"android", "emulator", "adb", "apk", "sandbox", "isolated", "isolation", "izole", "yalitilmis", "node", "nodes", "remote", "uzak", "cihaz", "telefon", "phone", "mobile", "mobil", "wsl", "vm", "sanal", "mark", "isaret", "isaretle", "devloop", "canli", "live"}},
 	"mcp":      {"mcp", []string{"mcp", "server", "resource", "resources", "integration", "integrations", "connector", "provider", "account", "login", "installed", "dependency", "entegrasyon", "kaynak", "saglayici", "hesap", "bagimlilik", "kurulu"}},
+	"3d":       {"3d modelling", []string{"blender", "3d", "model", "modelling", "modeling", "mesh", "render", "bpy", "scene", "glb", "stl", "print", "asset", "cad", "modelle", "modelleme", "sahne", "baski"}},
 	"apps":     {"local apps", []string{"app", "apps", "application", "build", "create", "tracker", "inventory", "stock", "crm", "database", "backup", "restore", "localhost", "uygulama", "olustur", "takip", "stok", "envanter", "yedek", "geri", "yukle"}},
 }
 
@@ -85,7 +86,7 @@ var toolCategoryByName = map[string]string{
 	"agent_jobs": "platform", "task_board": "platform", "source_memory": "memory", "attempt": "agents",
 	"list_mcp_resources": "mcp", "read_mcp_resource": "mcp",
 	"isolated_desktop": "devices", "android": "devices", "remote_node": "devices", "remote_support": "devices", "screen_mark": "devices", "app_loop": "devices",
-	"integrations": "mcp", "local_app": "apps",
+	"integrations": "mcp", "local_app": "apps", "blender": "3d",
 }
 
 // ToolCategory reports the capability group of a tool by name.
@@ -240,7 +241,11 @@ var toolIntents = []struct {
 	tools []string
 }{
 	{[]string{"browser", "chrome", "chromium", "tarayici", "webpage"}, []string{"browser", "tool_pipeline"}},
-	{[]string{"desktop", "masaustu", "computer", "bilgisayar", "notepad", "calculator", "pencere"}, []string{"computer", "tool_pipeline"}},
+	// "pencere" alone is not here: it is also a building's or a game's
+	// window ("binaların pencereleri"), and a false match sends the two
+	// largest schemas, computer and the desktop pipeline, about 19K tokens.
+	// An action on a window still counts (desktopApp below).
+	{[]string{"desktop", "masaustu", "computer", "bilgisayar", "notepad", "calculator"}, []string{"computer", "tool_pipeline"}},
 	{[]string{"test"}, []string{"test_run"}},
 	{[]string{"lint"}, []string{"lint_run"}},
 	{[]string{"coverage", "kapsam"}, []string{"coverage_report"}},
@@ -294,7 +299,7 @@ func IntentTools(text string) []string {
 	desktopApp := slices.ContainsFunc(words, func(word string) bool {
 		return strings.HasPrefix(word, "uygulamasi") || strings.HasPrefix(word, "uygulamada") || strings.HasPrefix(word, "uygulamay")
 	})
-	for _, phrase := range []string{"desktop app", "masaustu uygulama", "app window", "application window", "in the app", "dosya gezgini", "file explorer", "save dialog", "open dialog", "kaydet penceres", "farkli kaydet"} {
+	for _, phrase := range []string{"desktop app", "masaustu uygulama", "app window", "application window", "in the app", "dosya gezgini", "file explorer", "save dialog", "open dialog", "kaydet penceres", "farkli kaydet", "pencereye tikla", "pencereyi kapat", "pencereyi ac", "pencereyi buyut", "pencereyi kucult", "pencereye gec"} {
 		desktopApp = desktopApp || strings.Contains(folded, phrase)
 	}
 	// Built-in Windows components are often named without the word
@@ -362,6 +367,11 @@ func IntentTools(text string) []string {
 	for _, phrase := range []string{"uygulamasi olustur", "uygulama olustur", "uygulamasi yap", "uygulama yap", "yerel uygulama", "create an app", "build an app", "build me an app", "local app", "atlas-app.json"} {
 		if strings.Contains(folded, phrase) {
 			add("local_app")
+		}
+	}
+	for _, phrase := range []string{"blender", ".blend", "bpy "} {
+		if strings.Contains(folded, phrase) {
+			add("blender")
 		}
 	}
 	for _, phrase := range []string{"entegrasyon", "integrations", "bagli hesap", "connected account", "mcp durum", "mcp status", "provider status", "saglayici durum"} {

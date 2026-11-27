@@ -32,7 +32,7 @@ const (
 // matter what a confirmation says.
 var defaultBlocked = []string{
 	"bash", "job_kill", "computer", "isolated_desktop", "android", "remote_*",
-	"screen_mark", "app_loop", "local_app", "write", "edit", "multiedit",
+	"screen_mark", "app_loop", "local_app", "blender", "write", "edit", "multiedit",
 	"lsp_rename", "lsp_rename_file", "lsp_replace_symbol", "lsp_edit_plan",
 	"atlas_config", "skill_manage", "worktree", "agent_jobs", "call_owner",
 }

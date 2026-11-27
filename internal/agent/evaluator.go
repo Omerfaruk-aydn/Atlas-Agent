@@ -170,6 +170,9 @@ type evaluatorLedger struct {
 	// noImages skips keeping screenshots, for a ledger that only judges
 	// the contract.
 	noImages bool
+	// scene is the 3D evidence of a request under the 3D guide; see
+	// scene_evidence.go.
+	scene sceneEvidence
 
 	// baselines hold each file's content before the request's first edit
 	// of it, keyed by absolute path, for the diff guard and the corpus.
@@ -237,6 +240,10 @@ type evaluatorDecision struct {
 	// stopHook marks a Continue that a Stop hook requested, so the next
 	// turn counts against hooks.MaxStopContinuations.
 	stopHook bool
+	// truncated marks a Continue sent because the reply hit the output
+	// limit, so the next turn counts against maxTruncationContinuations.
+	truncated     bool
+	lightThinking bool
 }
 
 // SetEvaluatorOptions updates the completion gate in place so a
@@ -399,6 +406,17 @@ func (l *evaluatorLedger) record(steps []fantasy.StepResult) {
 				if len(l.edits) < evaluatorMaxEdits {
 					l.edits = append(l.edits, editRecord{seq: l.seq, path: path, summary: editSummary(tc)})
 				}
+			case tc.ToolName == tools.BlenderToolName:
+				// The live Blender session changes the model without a file
+				// tool: an exec or a restore is an edit of the scene.
+				l.seq++
+				if blenderToolChanges(tc.Input, tr.Result, failed) {
+					l.lastEdit = l.seq
+					l.changed = true
+					if len(l.edits) < evaluatorMaxEdits {
+						l.edits = append(l.edits, editRecord{seq: l.seq, path: "(live Blender scene)", summary: clipLine(evaluatorBlenderSummary(tc.Input))})
+					}
+				}
 			case tc.ToolName == "bash":
 				command := evaluatorBashCommand(tc.Input)
 				if command == "" {
@@ -430,6 +448,7 @@ func (l *evaluatorLedger) record(steps []fantasy.StepResult) {
 				}
 			}
 			l.keepImage(tr.Result)
+			l.scene.observe(l, tc, tr.Result, failed)
 		}
 	}
 }
@@ -454,8 +473,8 @@ func (l *evaluatorLedger) keepImage(result fantasy.ToolResultOutputContent) {
 		return
 	}
 	l.images = append(l.images, fantasy.FilePart{Filename: "screenshot", Data: data, MediaType: mediaType})
-	if len(l.images) > evaluatorMaxImages {
-		l.images = l.images[len(l.images)-evaluatorMaxImages:]
+	if limit := l.maxImages(); len(l.images) > limit {
+		l.images = l.images[len(l.images)-limit:]
 	}
 }
 
@@ -612,6 +631,9 @@ func (l *evaluatorLedger) review(report string) string {
 		for _, note := range l.diffNotes[:min(len(l.diffNotes), diffGuardMaxShown)] {
 			sb.WriteString("- " + note + "\n")
 		}
+	}
+	if note := l.scene.summary(); note != "" {
+		sb.WriteString("\n3D evidence: " + note + "\n")
 	}
 	if l.productNote != "" {
 		sb.WriteString("\nProduct verification in the running app: " + l.productNote + "\n")
@@ -797,13 +819,47 @@ func (a *sessionAgent) runEvaluator(ctx context.Context, sessionID, review strin
 	system += structuredReviewFormat
 	if len(images) > 0 && model.CatwalkCfg.SupportsImages {
 		system += "\n\n" + visualReviewRubric
+		switch a.sceneLedgerKind(sessionID) {
+		case sceneKindBlender:
+			system += "\n\n" + blenderReviewRubric
+		case sceneKindWeb:
+			system += "\n\n" + sceneReviewRubric
+		}
 		review += fmt.Sprintf("\n\nThe %d attached image(s) are the latest screenshots the agent took of its work, oldest first.", len(images))
 		a.recordHarness(harnessmetrics.VisualReview, sessionID, map[string]string{"images": fmt.Sprint(len(images))})
 	} else {
 		images = nil
 	}
 	reviewTools := append(a.evaluatorTools.Copy(), newSubmitReviewTool())
-	return a.runReviewer(ctx, sessionID, *model, system, review, images, reviewTools, evaluatorMaxSteps)
+	reply, err := a.runReviewer(ctx, sessionID, *model, system, review, images, reviewTools, evaluatorMaxSteps)
+	if err == nil || ctx.Err() != nil || !reviewerModelRejected(err) {
+		return reply, err
+	}
+	// The configured reviewer's provider refused the model itself (not
+	// this review), so every later review would fail the same way. Review
+	// with the session's model in a fresh context instead, and keep it.
+	session := a.largeModel.Get()
+	if session.ModelCfg.Provider == model.ModelCfg.Provider && session.ModelCfg.Model == model.ModelCfg.Model {
+		return reply, err
+	}
+	slog.Warn("Evaluator model was rejected by its provider; reviewing with the session model", "session_id", sessionID, "model", model.ModelCfg.Model, "error", err)
+	a.evaluatorModel.Set(ptrBox[Model]{v: &session})
+	if !session.CatwalkCfg.SupportsImages {
+		images = nil
+	}
+	return a.runReviewer(ctx, sessionID, session, system, review, images, reviewTools, evaluatorMaxSteps)
+}
+
+// reviewerModelRejected reports a provider error that rejects the model or
+// the account's access to it, as opposed to a transient failure.
+func reviewerModelRejected(err error) bool {
+	text := strings.ToLower(err.Error())
+	for _, marker := range []string{"not supported", "model_not_found", "model not found", "does not exist", "unknown model", "invalid model", "not available", "unauthorized", "forbidden", "no access"} {
+		if strings.Contains(text, marker) {
+			return true
+		}
+	}
+	return false
 }
 
 // runReviewer streams one independent review: a fresh context, the given

@@ -26,7 +26,11 @@ type modelChain struct {
 	// routed, when set, is the model the automatic router picked for the
 	// current step. It applies only while the chain is on its primary
 	// (active == 0): a 429 failover always wins over routing.
-	routed        *Model
+	routed *Model
+	// routeFailed is set once the routed model failed a request: the
+	// rest of the Run stays on the chain's own models, because a fast
+	// model that is out of credits or down fails the same way next step.
+	routeFailed   bool
 	policy        *config.FallbackPolicy
 	transientUsed int
 }
@@ -75,8 +79,12 @@ func (c *modelChain) Current() Model {
 }
 
 // Route sets the model the router chose for the coming step, or clears it
-// when m is nil. It has no effect once the chain has failed over.
+// when m is nil. It has no effect once the chain has failed over, and is
+// ignored for the rest of the Run once a routed model failed.
 func (c *modelChain) Route(m *Model) {
+	if c.routeFailed {
+		m = nil
+	}
 	c.routed = m
 }
 
@@ -128,6 +136,14 @@ func (c *modelChain) HandleRetry(err *fantasy.ProviderError) bool {
 // HandleRetrySafely additionally requires a quiet stream for opt-in transient
 // fallback. HTTP 429 retains the historical behavior for compatibility.
 func (c *modelChain) HandleRetrySafely(err *fantasy.ProviderError, streamStarted bool) bool {
+	// A failing routed model gives the attempt back to the primary first:
+	// the router only chose it to save cost, and the session's own model
+	// is the one the user configured to work.
+	if err != nil && c.routed != nil && c.active == 0 && (!streamStarted || err.StatusCode == http.StatusTooManyRequests) {
+		c.routed = nil
+		c.routeFailed = true
+		return true
+	}
 	if err != nil && err.StatusCode == http.StatusTooManyRequests {
 		if c.active+1 >= len(c.models) {
 			return false

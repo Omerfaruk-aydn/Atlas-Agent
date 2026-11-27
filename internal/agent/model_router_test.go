@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-models/pkg/catwalk"
 	"github.com/stretchr/testify/require"
@@ -58,7 +59,10 @@ func TestRouteStepSwitchesAndFailoverWins(t *testing.T) {
 	a.routeStep("s", "list the files in internal", chain, large, fantasy.PrepareStepFunctionOptions{}, 1000, false)
 	require.Equal(t, "small", chain.Current().ModelCfg.Model)
 
-	// A 429 failover beats routing for the rest of the turn.
+	// A 429 on the routed model goes back to the primary; one on the
+	// primary fails over, which beats routing for the rest of the turn.
+	require.True(t, chain.HandleRetry(&fantasy.ProviderError{StatusCode: http.StatusTooManyRequests}))
+	require.Equal(t, "big", chain.Current().ModelCfg.Model)
 	require.True(t, chain.HandleRetry(&fantasy.ProviderError{StatusCode: http.StatusTooManyRequests}))
 	require.Equal(t, "other", chain.Current().ModelCfg.Model)
 	a.routeStep("s", "list the files in internal", chain, large, fantasy.PrepareStepFunctionOptions{StepNumber: 1}, 1000, false)
@@ -93,6 +97,16 @@ func TestRouteStepDisabledPaths(t *testing.T) {
 	same.SetRouter(&routerRuntime{router: modelrouter.New(modelrouter.Config{}), fast: large})
 	same.routeStep("s", "list files", chain, large, opts, 0, false)
 	require.Equal(t, "big", chain.Current().ModelCfg.Model)
+
+	// The same model at another effort is not a cheaper tier: its fast-tier
+	// guard would only refuse the step's changes.
+	lowEffort := large
+	lowEffort.ModelCfg.ReasoningEffort = "low"
+	effort := &sessionAgent{}
+	effort.SetRouter(&routerRuntime{router: modelrouter.New(modelrouter.Config{}), fast: lowEffort})
+	effort.routeStep("s", "list files", chain, large, opts, 0, false)
+	require.Nil(t, chain.routed)
+	require.False(t, effort.routedFast(chain))
 }
 
 func TestRouteStepStrongRoleAndEscalation(t *testing.T) {
@@ -159,4 +173,42 @@ func TestHasImageParts(t *testing.T) {
 	require.False(t, hasImageParts([]fantasy.Message{fantasy.NewUserMessage("hi")}))
 	img := fantasy.NewUserMessage("look", fantasy.FilePart{MediaType: "image/png", Data: []byte{1}})
 	require.True(t, hasImageParts([]fantasy.Message{img}))
+}
+
+// The router prices a downshift by what the fast model must write again: its
+// whole last request shortly after it ran, then only the stable prefix while
+// that prefix's hour lasts on Anthropic, and nothing once both expired.
+func TestFastCachedTokensFollowCacheLifetimes(t *testing.T) {
+	t.Parallel()
+	a := &sessionAgent{}
+	claude := routerTestModel("anthropic", "claude-haiku-5-5", 1, 5)
+	other := routerTestModel("openai", "gpt-5.6-mini", 1, 5)
+	now := time.Now()
+	require.Zero(t, a.fastCachedTokens("s", claude, now), "a fast model never used has nothing cached")
+
+	a.fastCaches.Store("s", fastCache{at: now.Add(-time.Minute), prompt: 90_000}.after(fastCache{prefix: 58_000}))
+	require.Equal(t, int64(90_000), a.fastCachedTokens("s", claude, now))
+	require.Equal(t, int64(58_000), a.fastCachedTokens("s", claude, now.Add(10*time.Minute)))
+	require.Zero(t, a.fastCachedTokens("s", other, now.Add(10*time.Minute)), "without the long cache the prefix expires with the rest")
+	require.Zero(t, a.fastCachedTokens("s", claude, now.Add(2*time.Hour)))
+}
+
+// A routed fast model that fails (here out of credits) hands the attempt
+// back to the primary, and the router does not pick it again this Run.
+func TestRoutedModelFailureFallsBackToPrimary(t *testing.T) {
+	t.Parallel()
+	large := routerTestModel("p", "big", 10, 50)
+	fast := routerTestModel("q", "small", 1, 5)
+	chain := newModelChain(large, nil, 0)
+	chain.Route(&fast)
+	require.Equal(t, "small", chain.Current().ModelCfg.Model)
+
+	require.True(t, chain.HandleRetrySafely(&fantasy.ProviderError{StatusCode: http.StatusTooManyRequests}, false))
+	require.Equal(t, "big", chain.Current().ModelCfg.Model)
+	require.False(t, chain.Fellback())
+
+	chain.Route(&fast)
+	require.Equal(t, "big", chain.Current().ModelCfg.Model)
+	// With no fallbacks configured, a 429 on the primary has nowhere to go.
+	require.False(t, chain.HandleRetrySafely(&fantasy.ProviderError{StatusCode: http.StatusTooManyRequests}, false))
 }

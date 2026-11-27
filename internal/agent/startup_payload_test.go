@@ -253,6 +253,12 @@ func newPayloadCoordinator(t *testing.T, format wireFormat, options, extra strin
 	if format == wireOpenAI {
 		baseURL += "/v1"
 	}
+	// These harnesses measure the deferred-schema contract, which loads tools
+	// into the list as they are discovered. The stable list, the default,
+	// has its own tests in tool_stable_test.go.
+	if !strings.Contains(options, "stable_tool_array") {
+		options = `, "harness": {"stable_tool_array": false}` + options
+	}
 	atlasJSON := `{
   "options": {"disable_default_providers": true, "disable_provider_auto_update": true` + options + `},
   "providers": {

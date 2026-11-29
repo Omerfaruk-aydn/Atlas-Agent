@@ -3007,6 +3007,12 @@ func (m *UI) handleSelectModel(msg dialog.ActionSelectModel) tea.Cmd {
 		return tea.Batch(cmds...)
 	}
 
+	// A model picked before sign-in may be outside the account's plan.
+	if replacement, ok := accountModelReplacement(m.com.Config(), msg); ok {
+		cmds = append(cmds, util.ReportWarn(fmt.Sprintf(m.com.Text("%s is not available on this account, using %s"), msg.Model.Model, replacement.Model)))
+		msg.Model = replacement
+	}
+
 	if err := m.com.Workspace.UpdatePreferredModel(config.ScopeGlobal, msg.ModelType, msg.Model); err != nil {
 		cmds = append(cmds, util.ReportError(err))
 	} else {
@@ -3063,6 +3069,29 @@ func (m *UI) handleSelectModel(msg dialog.ActionSelectModel) tea.Cmd {
 	}
 
 	return tea.Batch(cmds...)
+}
+
+// accountModelReplacement returns the selection to use instead of one the
+// signed-in account cannot call.
+func accountModelReplacement(cfg *config.Config, msg dialog.ActionSelectModel) (config.SelectedModel, bool) {
+	if cfg == nil || cfg.Providers == nil {
+		return config.SelectedModel{}, false
+	}
+	provider, ok := cfg.Providers.Get(msg.Model.Provider)
+	if !ok || !provider.AccountModels || len(provider.Models) == 0 ||
+		cfg.GetModel(msg.Model.Provider, msg.Model.Model) != nil {
+		return config.SelectedModel{}, false
+	}
+	model := provider.Models[0]
+	if preferred := cfg.GetModel(msg.Model.Provider, msg.Provider.DefaultLargeModelID); preferred != nil {
+		model = *preferred
+	}
+	return config.SelectedModel{
+		Provider:        msg.Model.Provider,
+		Model:           model.ID,
+		MaxTokens:       model.DefaultMaxTokens,
+		ReasoningEffort: model.DefaultReasoningEffort,
+	}, true
 }
 
 func (m *UI) openAuthenticationDialog(provider catwalk.Provider, model config.SelectedModel, modelType config.SelectedModelType) tea.Cmd {

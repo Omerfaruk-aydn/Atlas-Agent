@@ -440,6 +440,10 @@ func (m *Models) setProviderItems() error {
 				displayProvider.Models = append(displayProvider.Models, model)
 				modelIndex[model.ID] = len(displayProvider.Models) - 1
 			}
+			// The account may use only part of the catalog.
+			if providerConfig.AccountModels {
+				displayProvider.Models = providerConfig.Models
+			}
 		}
 
 		name := cmp.Or(displayProvider.Name, providerID)

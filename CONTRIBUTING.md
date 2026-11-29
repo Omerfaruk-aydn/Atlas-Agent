@@ -30,7 +30,6 @@ go test -p 1 ./internal/...
 - One concern per pull request, and a test that fails without the change.
 - Use semantic commit titles: `fix:`, `feat:`, `docs:`, `test:`, `chore:`, `refactor:`.
 - Comments explain why, not what.
-- Contributions are covered by the [Contributor License Agreement](CLA.md); opening a pull request means you agree to it.
 
 ## Reporting bugs
 

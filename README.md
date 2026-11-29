@@ -183,8 +183,7 @@ Other tools move fast; check before deciding. The honest weaknesses are listed t
 Issues and pull requests are welcome: bug reports, provider fixes, new tools, documentation. Keep a change to
 one concern, add a test that fails without it, and run `go build ./...` and `go test ./internal/...`. See
 [CONTRIBUTING.md](CONTRIBUTING.md), the [good first issues](https://github.com/Omerfaruk-aydn/Atlas-Agent/labels/good%20first%20issue)
-and [where help is most useful](docs/guide/troubleshooting.md#known-gaps). Contributions are covered by the
-[CLA](CLA.md).
+and [where help is most useful](docs/guide/troubleshooting.md#known-gaps).
 
 ## License
 

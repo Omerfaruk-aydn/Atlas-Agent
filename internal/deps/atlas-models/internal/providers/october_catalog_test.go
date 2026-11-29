@@ -35,7 +35,7 @@ func TestOctoberModelAvailability(t *testing.T) {
 	for _, m := range all["copilot"].Models {
 		require.NotContains(t, []string{"gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-5-mini", "gemini-3.7-flash"}, m.ID)
 	}
-	require.Equal(t, "gemini-3.8-flash", all["antigravity"].DefaultLargeModelID)
+	require.Equal(t, "gemini-4-hydrogen", all["antigravity"].DefaultLargeModelID)
 	require.Equal(t, "MiniMax-M3.1-Flash", all["minimax-m-plan"].DefaultLargeModelID)
 	require.NotEmpty(t, catwalk.UnavailableProviderReason(catwalk.TypeOpenAICompat, "alibaba-token-plan-team-sgp"))
 }

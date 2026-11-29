@@ -16,12 +16,15 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"runtime"
+	"strconv"
 	"strings"
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-llm"
@@ -217,6 +220,10 @@ type generateContentRequest struct {
 	SystemInstruction *geminiContent    `json:"systemInstruction,omitempty"`
 	GenerationConfig  *generationConfig `json:"generationConfig,omitempty"`
 	Tools             []geminiTool      `json:"tools,omitempty"`
+	// SessionID is stable for one conversation, as the Antigravity client
+	// sends it. The backend keys request affinity on it, which keeps the
+	// conversation on the replica that holds its implicit prompt cache.
+	SessionID string `json:"sessionId,omitempty"`
 }
 
 // envelope wraps a Gemini-shaped request the way Antigravity's Cloud Code
@@ -281,14 +288,14 @@ func resolveModel(modelID, effort string) (string, bool, error) {
 			continue
 		}
 		switch base {
-		case "gemini-4-argon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.1-pro",
+		case "gemini-4-neon", "gemini-4-argon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.1-pro",
 			"claude-sonnet-5-5", "claude-opus-5-5", "gpt-oss-120b":
 			modelID, effort = base, cmp.Or(effort, level)
 		}
 		break
 	}
 	switch modelID {
-	case "gemini-4-argon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash":
+	case "gemini-4-neon", "gemini-4-argon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash":
 		effort = cmp.Or(effort, "medium")
 		if effort != "low" && effort != "medium" && effort != "high" {
 			return "", true, fmt.Errorf("antigravity: %s supports low, medium or high effort", modelID)
@@ -411,6 +418,8 @@ func (m *languageModel) buildEnvelope(call fantasy.Call) (envelope, []fantasy.Ca
 			req.Tools = []geminiTool{{FunctionDeclarations: decls}}
 		}
 	}
+
+	req.SessionID = conversationSessionID(call.Headers["x-session-id"], req.Contents)
 
 	return envelope{
 		Project:     m.options.project,
@@ -598,6 +607,18 @@ func (m *languageModel) do(ctx context.Context, method string, body envelope) (*
 	return client.Do(req) //nolint: bodyclose // caller closes
 }
 
+// statusError reports a failed request. A refused or unknown model usually
+// means the account's plan does not include it, which the backend's own
+// message does not say.
+func (m *languageModel) statusError(status int, body []byte) error {
+	message := string(body)
+	if status == http.StatusForbidden || status == http.StatusNotFound {
+		message += "\nThis Google account's plan may not include " + m.modelID +
+			". Plans differ in the models they offer; Gemini 4 Hydrogen is listed for every plan (see antigravity.google/docs/models)."
+	}
+	return &fantasy.ProviderError{StatusCode: status, Message: message}
+}
+
 // Generate implements fantasy.LanguageModel.
 func (m *languageModel) Generate(ctx context.Context, call fantasy.Call) (*fantasy.Response, error) {
 	env, warnings, err := m.buildEnvelope(call)
@@ -617,7 +638,7 @@ func (m *languageModel) Generate(ctx context.Context, call fantasy.Call) (*fanta
 		if err != nil {
 			return nil, err
 		}
-		return nil, &fantasy.ProviderError{StatusCode: resp.StatusCode, Message: string(body)}
+		return nil, m.statusError(resp.StatusCode, body)
 	}
 
 	var gr generateContentResponse
@@ -757,7 +778,7 @@ func (m *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 	if resp.StatusCode != http.StatusOK {
 		defer resp.Body.Close()
 		body, _ := io.ReadAll(resp.Body)
-		return nil, &fantasy.ProviderError{StatusCode: resp.StatusCode, Message: string(body)}
+		return nil, m.statusError(resp.StatusCode, body)
 	}
 
 	return func(yield func(fantasy.StreamPart) bool) {
@@ -961,4 +982,29 @@ func (m *languageModel) GenerateObject(ctx context.Context, call fantasy.ObjectC
 // tool-call-based fallback.
 func (m *languageModel) StreamObject(ctx context.Context, call fantasy.ObjectCall) (fantasy.ObjectStreamResponse, error) {
 	return object.StreamWithTool(ctx, m, call)
+}
+
+// conversationSessionID returns the session id in the client's format, a
+// negative decimal of 63 bits. It derives from the caller's session key, or
+// from the first user message when there is none, so every request of one
+// conversation carries the same value and nothing identifying is sent.
+func conversationSessionID(sessionKey string, contents []geminiContent) string {
+	seed := sessionKey
+	if seed == "" {
+		for _, c := range contents {
+			if c.Role != "user" {
+				continue
+			}
+			for _, part := range c.Parts {
+				seed += part.Text
+			}
+			break
+		}
+	}
+	if seed == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte("atlas-antigravity-session:" + seed))
+	n := binary.BigEndian.Uint64(sum[:8]) & (1<<63 - 1)
+	return "-" + strconv.FormatUint(n, 10)
 }

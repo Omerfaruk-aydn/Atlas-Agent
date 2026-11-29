@@ -36,15 +36,16 @@ func TestAntigravityAccountCatalog(t *testing.T) {
 		require.Zero(t, model.CostPer1MOut)
 	}
 	// The gpt-oss-120b route retired on 2026-11-18, so the selectable
-	// catalog omits it. Gemini 3.8 Flash is the documented replacement.
+	// catalog omits it.
 	require.NotContains(t, models, "gpt-oss-120b")
-	flash := models["gemini-3.8-flash"]
-	require.Equal(t, int64(1048576), flash.ContextWindow)
-	require.Equal(t, int64(65536), flash.DefaultMaxTokens)
-	require.True(t, flash.SupportsImages)
-	require.True(t, flash.CanReason)
-	require.Equal(t, "gemini-3.8-flash", entry.DefaultLargeModelID)
-	require.Equal(t, "gemini-3.8-flash", entry.DefaultSmallModelID)
+	// The default must be a model every plan offers, free accounts included.
+	hydrogen := models["gemini-4-hydrogen"]
+	require.Equal(t, int64(1048576), hydrogen.ContextWindow)
+	require.Equal(t, int64(65536), hydrogen.DefaultMaxTokens)
+	require.True(t, hydrogen.SupportsImages)
+	require.True(t, hydrogen.CanReason)
+	require.Equal(t, "gemini-4-hydrogen", entry.DefaultLargeModelID)
+	require.Equal(t, "gemini-4-hydrogen", entry.DefaultSmallModelID)
 	require.Contains(t, models, entry.DefaultLargeModelID)
 	require.Contains(t, models, entry.DefaultSmallModelID)
 	// These older routes are not exposed by the verified Pro account.

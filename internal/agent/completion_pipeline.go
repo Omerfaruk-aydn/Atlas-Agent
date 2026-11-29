@@ -25,9 +25,13 @@ import (
 // completeTurn is the sole normal-ending entry point: the ordered gates feed
 // the existing aggregate decision and one continuation, never a second verdict.
 func (a *sessionAgent) completeTurn(ctx context.Context, id, report string) evaluatorDecision {
+	timing := newStepTimer(id)
 	a.syncProjectEvidence(ctx, id)
+	timing.mark("completion_snapshot")
 	decision := a.evaluateTurn(ctx, id, report)
+	timing.mark("completion_checks")
 	decision, _ = a.decideTurnCompletion(ctx, id, decision)
+	timing.mark("completion_decision")
 	return decision
 }
 

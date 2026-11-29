@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,7 +30,6 @@ import (
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/agent/notify"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/agent/tools"
-	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/agent/tools/mcp"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/config"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/csync"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-ansi"
@@ -96,6 +96,13 @@ type SessionAgentCall struct {
 	// stopHookRounds counts how many times Stop hooks have already sent this
 	// request back to work; hooks.MaxStopContinuations bounds it.
 	stopHookRounds int
+	// truncationRounds counts how many times this request was resumed
+	// because a reply hit the output limit; maxTruncationContinuations
+	// bounds it. See truncation_continue.go.
+	truncationRounds int
+	// lightThinking asks the first steps of a resumed request to think one
+	// level less, after a reply whose thinking filled the output limit.
+	lightThinking bool
 	// overflowRetried marks a turn re-queued after compaction because its
 	// request did not fit the model; a second overflow ends it with an error.
 	overflowRetried bool
@@ -208,10 +215,29 @@ type ptrBox[T any] struct{ v *T }
 
 type sessionAgent struct {
 	traceRuns sync.Map
+	// cacheProbes holds the last request fingerprint per session; see
+	// cache_probe.go.
+	cacheProbes sync.Map
+	// cacheAnchors holds the last cache anchor per session; see
+	// context_economy.go.
+	cacheAnchors sync.Map
+	// stableToolLists holds the last stable tool list per session; see
+	// stableTools.
+	stableToolLists sync.Map
+	// fastCaches holds, per session, what the router's fast model last
+	// cached; see fastCachedTokens.
+	fastCaches sync.Map
+	// gitSessions records the sessions that have made a request about git;
+	// see gitSession.
+	gitSessions sync.Map
 	// beforeDriftRecheck lets a test change the tree between a completion
 	// decision and the check that the tree still matches it.
-	beforeDriftRecheck  func()
-	remoteContext       func() string
+	beforeDriftRecheck func()
+	remoteContext      func() string
+	// domainGuide returns an active skill's instructions by name; nil
+	// disables automatic domain guides. skillLoaded reports one loaded.
+	domainGuide         func(name string) (string, bool)
+	skillLoaded         func(name string)
 	workingDir          string
 	engineering         *engineering.Store
 	taskContextConfig   *config.ConfigStore
@@ -434,7 +460,12 @@ type SessionAgentOptions struct {
 	SystemPrompt        string
 	// RemoteContext describes the computer a /support session controls,
 	// re-read every model step; nil or "" when none is connected.
-	RemoteContext        func() string
+	RemoteContext func() string
+	// DomainGuide returns an active skill's instructions by name, so a
+	// request in a recognized domain (3D work) carries its guide without a
+	// load step. Nil disables it. SkillLoaded reports a guide loaded this way.
+	DomainGuide          func(name string) (string, bool)
+	SkillLoaded          func(name string)
 	IsSubAgent           bool
 	DisableAutoSummarize bool
 	// AutoSummarizeAt is the fraction of the context window that may be
@@ -517,6 +548,8 @@ func NewSessionAgent(
 ) SessionAgent {
 	return &sessionAgent{
 		remoteContext:          opts.RemoteContext,
+		domainGuide:            opts.DomainGuide,
+		skillLoaded:            opts.SkillLoaded,
 		workingDir:             opts.WorkingDir,
 		engineering:            opts.Engineering,
 		taskContextConfig:      opts.TaskContextConfig,
@@ -894,8 +927,10 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 		}
 	}
 	acceptedOutcomePrompt := call.Prompt
+	timing := newStepTimer(call.SessionID)
 	a.beginEvaluatorRequest(call)
 	a.beginProjectEvidence(ctx, call.SessionID)
+	timing.mark("project_snapshot")
 	turnStarted := time.Now()
 	// Task scope comes from the accepted request, before hook/advisor additions.
 	ctx = context.WithValue(ctx, tools.SessionIDContextKey, call.SessionID)
@@ -920,6 +955,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 	}
 	prompt = a.fireSessionStart(ctx, call.SessionID, prompt)
 	call.Prompt = a.injectAdvisorNote(call.SessionID, prompt)
+	timing.mark("prompt_hooks")
 
 	if maxSessionCost := a.maxSessionCost.Get(); maxSessionCost > 0 {
 		if sess, err := a.sessions.Get(ctx, call.SessionID); err == nil && sess.Cost >= maxSessionCost {
@@ -1065,25 +1101,21 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 		}
 	}
 	promptPrefix := a.systemPromptPrefix.Get()
-	var instructions strings.Builder
-
-	for _, server := range mcp.GetStates() {
-		if server.State != mcp.StateConnected {
-			continue
+	// With deferred schemas a server's instructions travel with its tools
+	// (see mcpInstructionsFor): a connected server whose tools the turn
+	// never loads costs nothing on each request.
+	mcpInstructions := connectedMCPInstructions()
+	if !a.deferToolSchemas() {
+		if s := joinMCPInstructions(mcpInstructions); s != "" {
+			systemPrompt += "\n\n<mcp-instructions>\n" + s + "\n</mcp-instructions>"
 		}
-		if s := server.Client.InitializeResult().Instructions; s != "" {
-			instructions.WriteString(s)
-			instructions.WriteString("\n\n")
-		}
-	}
-
-	if s := instructions.String(); s != "" {
-		systemPrompt += "\n\n<mcp-instructions>\n" + s + "\n</mcp-instructions>"
+		mcpInstructions = nil
 	}
 
 	// The prompt-cache breakpoint for tools is attached per step in
 	// PrepareStep, to whichever tool is last in that step's palette.
 
+	timing.mark("run_setup")
 	currentSession, err := a.sessions.Get(ctx, call.SessionID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get session: %w", err)
@@ -1124,6 +1156,11 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			return nil, fmt.Errorf("record task turn: %w", err)
 		}
 	}
+	// A recognized domain (3D work) carries its guide from the first
+	// request, and the completion gate asks for that domain's evidence.
+	timing.mark("request_context")
+	guides := a.domainGuidesForTurn(ctx, call.SessionID, acceptedOutcomePrompt)
+	a.markSceneWork(call.SessionID, guideSceneKind(guides))
 	if a.engineering != nil && a.workingDir != "" && !a.isSubAgent {
 		contextText, err := a.deliveryContext(ctx, call.SessionID, call.Prompt, currentSession.Todos)
 		if err != nil {
@@ -1131,6 +1168,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 		}
 		dynamicContext.WriteString(contextText)
 	}
+	timing.mark("delivery_context")
 	var pendingOperations bool
 	if a.engineering != nil {
 		scope := engineering.GetScope(ctx, call.SessionID)
@@ -1155,10 +1193,11 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 	if a.engineering != nil && !a.isSubAgent {
 		pinWorkflow = pinWorkflow || workTier(ctx, a.engineering, engineering.GetScope(ctx, call.SessionID).SessionID) != engineering.TierDirect
 	}
-	deferral := a.beginToolDeferral(ctx, call, currentSession, a.tools.Copy(), pinWorkflow)
+	deferral := a.beginToolDeferral(ctx, call, currentSession, a.tools.Copy(), pendingOperations, pinWorkflow)
 	// The index is fixed for the turn, so it travels with the cached system
 	// prefix rather than being re-billed uncached on every step.
 	capabilityIndex := strings.TrimSpace(deferral.capabilityIndex(tools.ScopeToolsForDesktop(ctx, a.tools.Copy())))
+	timing.mark("tool_setup")
 
 	agent := fantasy.NewAgent(
 		largeModel.Model,
@@ -1286,8 +1325,10 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 		monitor.noProgressLimit = opts.NoProgressSteps
 	}
 	streamStarted := false
+	var currentStep atomic.Int64
+	timing.mark("history")
 	result, err = agent.Stream(genCtx, fantasy.AgentStreamCall{
-		OnStepStart:      func(step int) error { trace.startStep(step); return nil },
+		OnStepStart:      func(step int) error { trace.startStep(step); currentStep.Store(int64(step)); return nil },
 		Prompt:           a.promptWithAttachments(call.Prompt, call.Attachments),
 		Files:            files,
 		Messages:         history,
@@ -1304,6 +1345,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			if stepFinishErr != nil {
 				return callContext, prepared, fmt.Errorf("persist previous model step: %w", stepFinishErr)
 			}
+			timing.reset()
 			a.selectWorkPhase(chain, largeModel, options.Messages, call.SessionID)
 			if denied, reason := a.preInvocationDenied(callContext, call.SessionID); denied {
 				return callContext, prepared, fmt.Errorf("model request blocked by a PreInvocation hook: %s", reason)
@@ -1319,14 +1361,27 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 					return callContext, prepared, syncErr
 				}
 			}
+			timing.mark("step_checks")
 			outcomeBlock, outcomeErr := a.runtimeOutcomeBlock(callContext, call.SessionID)
 			if outcomeErr != nil {
 				return callContext, prepared, outcomeErr
 			}
+			timing.mark("outcome_block")
 			// The router picks this step's model before anything below reads
 			// chain.Current(). See model_router.go.
 			a.routeStep(call.SessionID, call.Prompt, chain, largeModel, options, currentSession.PromptTokens, promptPrefix != "")
+			if a.routedFast(chain) {
+				// Fast steps only read; see fast_tier_guard.go.
+				callContext = withFastTier(callContext)
+			}
+			if a.harnessOptions().RewriteGuardEnabled() {
+				callContext = tools.WithRewriteGuard(callContext)
+			}
 			stepMessagesIn := filterTurnReasoning(options.Messages, reasoningOrigins, originOf(chain.Current()))
+			var cacheAnchor string
+			// Old file reads, logs and screenshots are reduced to markers in
+			// batches, so the cached prefix stays stable. See context_economy.go.
+			stepMessagesIn, cacheAnchor, _ = a.maskObservations(call.SessionID, stepMessagesIn, chain.Current())
 			prepared.Messages = withRuntimeOutcomes(stepMessagesIn, outcomeBlock)
 			prepared.Messages = withRemoteContext(prepared.Messages, a.remoteContextBlock())
 			directives, directiveErr := a.prepareDirectives(callContext, call, options.StepNumber == 0)
@@ -1346,13 +1401,24 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 				prepared.Messages[i].ProviderOptions = nil
 			}
 
+			timing.mark("step_messages")
 			// Use latest tools (updated by SetTools when MCP tools change).
 			// With deferred schemas only core, pinned and discovered tools
 			// are advertised; the live palette is re-read every step, so a
 			// tool disabled mid-turn disappears from the next request.
 			deferral.touchUsed(callContext, options.Steps, stepPalette)
 			authorized := a.tools.Copy()
-			palette, stubs, err := deferral.stepTools(callContext, a, authorized)
+			var palette, stubs []fantasy.AgentTool
+			var advertisedFull []string
+			if deferral != nil && deferral.stable {
+				// The list changes only when its cache has expired; see
+				// stableTools. Retiring idle schemas would change it too.
+				palette, stubs, advertisedFull, err = deferral.stableTools(callContext, a, authorized, a.stablePrefixLifetime(chain.Current()))
+				callContext = tools.WithFullSchemas(callContext, advertisedFull)
+			} else {
+				deferral.retireIdle(callContext, options.Steps, stepPalette)
+				palette, stubs, err = deferral.stepTools(callContext, a, authorized)
+			}
 			if err != nil {
 				return callContext, prepared, err
 			}
@@ -1360,19 +1426,38 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			palette = tools.ScopeToolsForDesktop(callContext, palette)
 			stubs = tools.ScopeToolsForDesktop(callContext, stubs)
 			palette = tools.ScopePipelineForBrowser(palette)
+			palette = tools.ScopeBashForGit(palette, a.gitSession(call.SessionID, call.Prompt))
 			sessionLock.Lock()
 			stepPalette = palette
 			sessionLock.Unlock()
 			executable := nudgeShellTools(palette, authorized, a.shellNudgesGiven, a.observeShell)
 			executable = a.qualityTools(a.recallErrors(a.captureBaselines(executable)))
-			prepared.Tools = observedTools(append(markLastToolForCache(trackSourceRoot(guardTools(executable, a.engineering, a.sessions), a.workingDir), a.getCacheControlOptions()), stubs...))
+			executable = trackSourceRoot(guardTools(executable, a.engineering, a.sessions), a.workingDir)
+			if advertisedFull != nil {
+				// Tools that joined after the stable list was chosen run
+				// like any advertised tool, guards included.
+				stubs = trackSourceRoot(guardTools(a.qualityTools(a.recallErrors(a.captureBaselines(stubs))), a.engineering, a.sessions), a.workingDir)
+			}
+			prepared.Tools = observedTools(append(markLastToolForCache(executable, a.stablePrefixCacheOptions(chain.Current())), stubs...))
+			if a.router.Load() != nil {
+				prepared.Tools = fastTierTools(prepared.Tools)
+			}
 			if len(stubs) > 0 && len(palette) > 0 {
 				// Stubs are executable but never advertised.
 				prepared.ActiveTools = paletteNames(palette)
 			}
-			prepared.Messages = withToolProtocols(prepared.Messages, paletteNames(palette))
+			// Procedures follow the tools advertised in full, so a stable list
+			// keeps the system region stable too.
+			protocolNames := paletteNames(palette)
+			if advertisedFull != nil {
+				protocolNames = advertisedFull
+			}
+			prepared.Messages = withToolProtocols(prepared.Messages, protocolNames)
+			prepared.Messages = withMCPInstructions(prepared.Messages, mcpInstructionsFor(mcpInstructions, protocolNames))
 			prepared.Messages = withCapabilityIndex(prepared.Messages, capabilityIndex)
+			prepared.Messages = withDomainGuides(prepared.Messages, guides)
 
+			timing.mark("step_tools")
 			// Drain queued follow-up prompts for this step. Calls covered
 			// by a cancel recorded while they sat in the queue are dropped:
 			// a cancel that arrived after a prompt was queued must not let
@@ -1423,14 +1508,13 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 				if msg.Role == fantasy.MessageRoleSystem {
 					lastSystemRoleInx = i
 				} else if !systemMessageUpdated {
-					prepared.Messages[lastSystemRoleInx].ProviderOptions = a.getCacheControlOptions()
+					prepared.Messages[lastSystemRoleInx].ProviderOptions = a.stablePrefixCacheOptions(chain.Current())
 					systemMessageUpdated = true
 				}
-				// Than add cache control to the last 2 messages.
-				if i > len(prepared.Messages)-3 {
-					prepared.Messages[i].ProviderOptions = a.getCacheControlOptions()
-				}
 			}
+			// The history's two breakpoints: its end, and where masking
+			// stopped changing it (see placeHistoryBreakpoints).
+			placeHistoryBreakpoints(prepared.Messages, cacheAnchor, a.getCacheControlOptions())
 
 			// Runtime state follows the cached prefix and changes without
 			// altering the provider system prompt or persisted history.
@@ -1440,6 +1524,10 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 				// After the cache breakpoints: the line changes every step.
 				line := budgetLine(activeContextWindow(chain.Current()), currentSession.PromptTokens+currentSession.CompletionTokens, a.autoSummarizeAt.Get(), options.StepNumber)
 				prepared.Messages = withBudgetLine(prepared.Messages, line)
+			}
+			if a.harnessOptions().BatchingHintEnabled() {
+				// After the cache breakpoints, like the budget line.
+				prepared.Messages = withBatchingHint(prepared.Messages, batchingHint(options.Steps))
 			}
 
 			if promptPrefix != "" {
@@ -1454,6 +1542,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			stepMessages = cloneFantasyMessages(prepared.Messages)
 			sessionLock.Unlock()
 
+			timing.mark("step_context")
 			var assistantMsg message.Message
 			assistantMsg, err = a.messages.Create(callContext, call.SessionID, message.CreateMessageParams{
 				Role:     message.Assistant,
@@ -1468,6 +1557,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			callContext = context.WithValue(callContext, tools.SupportsImagesContextKey, chain.Current().CatwalkCfg.SupportsImages)
 			callContext = context.WithValue(callContext, tools.ModelNameContextKey, chain.Current().CatwalkCfg.Name)
 			currentAssistant = &assistantMsg
+			timing.mark("assistant_message")
 			return callContext, prepared, err
 		},
 		OnReasoningStart: func(id string, reasoning fantasy.ReasoningContent) error {
@@ -1530,16 +1620,17 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			return a.messages.Update(ctx, *currentAssistant)
 		},
 		OnRetry: func(err *fantasy.ProviderError, delay time.Duration) {
+			failed := chain.Current()
 			if chain.HandleRetrySafely(err, streamStarted) {
 				next := chain.Current()
-				if cooldown := a.fallbackCooldown.Get(); cooldown > 0 {
+				if cooldown := a.fallbackCooldown.Get(); cooldown > 0 && chain.Fellback() {
 					a.fallbackSticky.Set(stickyFallback{
 						index: chain.active,
 						until: time.Now().Add(cooldown),
 					})
 				}
 				slog.Warn("Model request failed, failing over",
-					"from_provider", largeModel.ModelCfg.Provider, "from_model", largeModel.ModelCfg.Model,
+					"from_provider", failed.ModelCfg.Provider, "from_model", failed.ModelCfg.Model,
 					"to_provider", next.ModelCfg.Provider, "to_model", next.ModelCfg.Model)
 			} else if isRateLimited(err) && a.onProviderExhausted != nil {
 				// The chain has nowhere further to go: this provider's
@@ -1566,8 +1657,12 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			slog.Info("ModelProvider called",
 				"provider", m.ModelCfg.Provider,
 				"model", m.ModelCfg.Model)
-			return &attemptModel{LanguageModel: observedModel(genCtx, m), prepare: func(request fantasy.Call) fantasy.Call {
-				return a.prepareAttempt(request, m, turnOrigin, reasoningOrigins)
+			return &attemptModel{LanguageModel: observedTurnModel(genCtx, m, a.cacheProbeFor(call.SessionID), call.SessionID), prepare: func(request fantasy.Call) fantasy.Call {
+				prepared := a.prepareAttempt(request, m, turnOrigin, reasoningOrigins)
+				if call.lightThinking && currentStep.Load() < lightThinkingSteps {
+					prepared = a.lighterThinking(prepared, m)
+				}
+				return prepared
 			}, beforeCall: func(ctx context.Context) error {
 				if err := ctx.Err(); err != nil {
 					return err
@@ -2008,6 +2103,12 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			}
 		}
 	}
+	if prompt, ok := truncationContinuation(result, call, a.isSubAgent, evaluation.Continue != "", shouldSummarize, monitor.stoppedReason() != "", genCtx.Err() != nil); ok {
+		evaluation.Continue, evaluation.truncated = prompt, true
+		evaluation.lightThinking = prompt == truncationThinkingPrompt
+		trace.record(harnessmetrics.TraceEvent{Kind: "steering", Reason: "output_truncated"})
+		a.markRequestOpen(call.SessionID, true)
+	}
 	if evaluation.Unresolved != "" && currentAssistant != nil {
 		currentAssistant.AddFinish(message.FinishReasonEndTurn, "Evaluator findings unresolved", evaluation.Unresolved)
 		if updateErr := a.messages.Update(context.WithoutCancel(ctx), *currentAssistant); updateErr != nil {
@@ -2078,6 +2179,10 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 		next.internalContinuation = true
 		if evaluation.stopHook {
 			next.stopHookRounds = call.stopHookRounds + 1
+		}
+		if evaluation.truncated {
+			next.truncationRounds = call.truncationRounds + 1
+			next.lightThinking = evaluation.lightThinking
 		}
 		queuedMessages = append(queuedMessages, next)
 		a.messageQueue.Set(call.SessionID, queuedMessages)
@@ -2467,6 +2572,66 @@ func (a *sessionAgent) summarizeAttempt(ctx context.Context, sessionID string, s
 	return qErr
 }
 
+// stablePrefixCacheOptions marks the breakpoints of the tool list and the
+// system prompt. They change only when the tool list does, so on Anthropic
+// they are cached for an hour: a step that generates for longer than five
+// minutes, or a user who pauses between turns, otherwise lets the whole
+// prefix expire. Measured on a Haiku turn, two such steps of six and seven
+// minutes each rewrote 159K tokens with nothing read from the cache. The
+// hour costs 2x the base input price to write instead of 1.25x, once per
+// hour for a prefix that is read on every step.
+func (a *sessionAgent) stablePrefixCacheOptions(model Model) fantasy.ProviderOptions {
+	options := a.getCacheControlOptions()
+	if len(options) == 0 || !longCacheEnabled(model) {
+		return options
+	}
+	options[anthropic.Name] = &anthropic.ProviderCacheControlOptions{
+		CacheControl: anthropic.CacheControl{Type: "ephemeral", TTL: anthropic.CacheTTLHour},
+	}
+	return options
+}
+
+// longCacheSurcharge is what one-hour cache writes cost beyond the
+// five-minute write price the catalog lists: Anthropic bills them at twice
+// the base input price.
+func longCacheSurcharge(p catwalk.Model, u fantasy.Usage) float64 {
+	if u.CacheCreationLongTokens <= 0 {
+		return 0
+	}
+	return max(0, 2*p.CostPer1MIn-p.CostPer1MInCached) / 1e6 * float64(u.CacheCreationLongTokens)
+}
+
+// longCacheEnabled reports whether the stable prefix is cached for an hour.
+func longCacheEnabled(model Model) bool {
+	if !longCacheSupported(model) {
+		return false
+	}
+	disabled, _ := strconv.ParseBool(appenv.Get("DISABLE_ANTHROPIC_LONG_CACHE"))
+	return !disabled
+}
+
+// stablePrefixLifetime is how long a provider keeps the cached stable prefix
+// after its last use: an hour with the long cache, otherwise five minutes,
+// the shortest default among the providers that cache prefixes.
+func (a *sessionAgent) stablePrefixLifetime(model Model) time.Duration {
+	if longCacheEnabled(model) {
+		return time.Hour
+	}
+	return 5 * time.Minute
+}
+
+// longCacheSupported reports whether the model is served by Anthropic
+// itself, directly or through a Claude subscription. Gateways that speak
+// the Anthropic protocol are left on the default lifetime, since not all of
+// them accept a one-hour breakpoint.
+func longCacheSupported(model Model) bool {
+	switch model.ModelCfg.Provider {
+	case string(catwalk.InferenceProviderAnthropic), string(catwalk.InferenceProviderClaude):
+		return strings.HasPrefix(model.CatwalkCfg.ID, "claude-")
+	}
+	return false
+}
+
 func (a *sessionAgent) getCacheControlOptions() fantasy.ProviderOptions {
 	if t, _ := strconv.ParseBool(appenv.Get("DISABLE_ANTHROPIC_CACHE")); t {
 		return fantasy.ProviderOptions{}
@@ -2590,7 +2755,7 @@ When you're done presenting the plan and believe it's ready to implement, call t
 		}
 		if m.Role == message.Tool {
 			if msg, ok := filterOrphanedToolResults(m, knownToolCallIDs); ok {
-				history = append(history, msg)
+				history = appendToolResults(history, msg)
 			}
 			continue
 		}
@@ -2632,6 +2797,23 @@ When you're done presenting the plan and believe it's ready to implement, call t
 	}
 
 	return history, files
+}
+
+// appendToolResults adds a stored tool message to history. Each tool result
+// is stored as a message of its own, while a running turn sends all results
+// of a step as one tool message, in call order. Consecutive stored results
+// are therefore joined back into one message, so a reloaded step has the
+// shape it had when it was cached: a step with two calls became two messages
+// at the start of every later turn, which providers that map messages one to
+// one see as a rewritten history.
+func appendToolResults(history []fantasy.Message, msg fantasy.Message) []fantasy.Message {
+	if n := len(history); n > 0 && history[n-1].Role == fantasy.MessageRoleTool {
+		last := history[n-1]
+		last.Content = append(slices.Clone(last.Content), msg.Content...)
+		history[n-1] = last
+		return history
+	}
+	return append(history, msg)
 }
 
 // filterFileParts removes fantasy.FilePart entries from a slice of message
@@ -2889,7 +3071,8 @@ func (a *sessionAgent) GenerateTitle(ctx context.Context, sessionID string, user
 	cost := modelConfig.CostPer1MInCached/1e6*float64(resp.TotalUsage.CacheCreationTokens) +
 		modelConfig.CostPer1MOutCached/1e6*float64(resp.TotalUsage.CacheReadTokens) +
 		modelConfig.CostPer1MIn/1e6*float64(resp.TotalUsage.InputTokens) +
-		modelConfig.CostPer1MOut/1e6*float64(resp.TotalUsage.OutputTokens)
+		modelConfig.CostPer1MOut/1e6*float64(resp.TotalUsage.OutputTokens) +
+		longCacheSurcharge(modelConfig, resp.TotalUsage)
 
 	// Use override cost if available (e.g., from OpenRouter).
 	if openrouterCost != nil {
@@ -2940,7 +3123,8 @@ func (a *sessionAgent) updateSessionUsage(model Model, session *session.Session,
 	cost := modelConfig.CostPer1MInCached/1e6*float64(usage.CacheCreationTokens) +
 		modelConfig.CostPer1MOutCached/1e6*float64(usage.CacheReadTokens) +
 		modelConfig.CostPer1MIn/1e6*float64(usage.InputTokens) +
-		modelConfig.CostPer1MOut/1e6*float64(usage.OutputTokens)
+		modelConfig.CostPer1MOut/1e6*float64(usage.OutputTokens) +
+		longCacheSurcharge(modelConfig, usage)
 
 	if !estimated {
 		a.eventTokensUsed(session.ID, model, usage, cost)
@@ -3281,8 +3465,19 @@ func (a *sessionAgent) workaroundProviderMediaLimitations(messages []fantasy.Mes
 
 	convertedMessages := make([]fantasy.Message, 0, len(messages))
 
+	// Media from tool results travels in a synthetic user message. OpenAI
+	// compatible servers need every tool result of one assistant turn to
+	// follow it back to back, so the media waits until the run of tool
+	// messages ends instead of landing between two results.
+	var pendingMedia []fantasy.Message
+	flushMedia := func() {
+		convertedMessages = append(convertedMessages, pendingMedia...)
+		pendingMedia = nil
+	}
+
 	for _, msg := range messages {
 		if msg.Role != fantasy.MessageRoleTool {
+			flushMedia()
 			if !supportsImages {
 				parts := make([]fantasy.MessagePart, 0, len(msg.Content))
 				removed := false
@@ -3365,12 +3560,13 @@ func (a *sessionAgent) workaroundProviderMediaLimitations(messages []fantasy.Mes
 		})
 
 		if len(mediaFiles) > 0 {
-			convertedMessages = append(convertedMessages, fantasy.NewUserMessage(
+			pendingMedia = append(pendingMedia, fantasy.NewUserMessage(
 				"Here is the media content from the tool result:",
 				mediaFiles...,
 			))
 		}
 	}
+	flushMedia()
 
 	return convertedMessages
 }

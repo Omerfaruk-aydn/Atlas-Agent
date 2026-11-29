@@ -442,6 +442,11 @@
           "description": "Tell the model how full its context is and how many steps the turn has taken.",
           "default": true
         },
+        "batching_hint": {
+          "type": "boolean",
+          "description": "Remind the model to send independent reads or known browser actions together after a run of single-call steps.",
+          "default": true
+        },
         "attachment_reference_bytes": {
           "type": "integer",
           "maximum": 10485760,
@@ -471,6 +476,65 @@
         "strategy_hints": {
           "type": "boolean",
           "description": "Suggest the checks that verified similar projects before.",
+          "default": true
+        },
+        "observation_masking": {
+          "type": "boolean",
+          "description": "Replace the bulk of old tool outputs and screenshots in each request with a short marker naming the call, so long sessions stop re-sending stale file reads and logs. Stored history is untouched.",
+          "default": true
+        },
+        "observation_keep_recent": {
+          "type": "integer",
+          "maximum": 200,
+          "minimum": 0,
+          "description": "Most recent tool results always sent in full when observation masking is on; zero selects 10.",
+          "default": 10
+        },
+        "screenshot_keep": {
+          "type": "integer",
+          "maximum": 50,
+          "minimum": 0,
+          "description": "Most recent tool screenshots sent as images when observation masking is on; older ones become a text marker. Zero selects 2.",
+          "default": 2
+        },
+        "reasoning_masking": {
+          "type": "boolean",
+          "description": "With observation masking on, send old reasoning text as a short marker where the provider replays it as plain text (Antigravity Gemini, OpenAI-compatible, OpenRouter and Vercel non-Claude models). Signatures are kept; Anthropic thinking is never changed.",
+          "default": true
+        },
+        "screenshot_downscale": {
+          "type": "boolean",
+          "description": "With observation masking on, send screenshots inside the already masked part of the history as a 768 px copy (JPEG or PNG, whichever is smaller). The newest capture and stored history are untouched.",
+          "default": true
+        },
+        "cache_report": {
+          "type": "boolean",
+          "description": "Record in the turn trace each step whose request prefix changed (tools, system prompt or rewritten history) and so could not reuse the provider prompt cache.",
+          "default": true
+        },
+        "stable_tool_array": {
+          "type": "boolean",
+          "description": "With deferred tool schemas, advertise every allowed tool from the first step of a turn (tools not yet loaded with a short schema) and keep the tool list unchanged until the turn ends or the history is condensed, so loading a tool mid-turn does not invalidate the provider prompt cache. tool_search returns the full instructions instead.",
+          "default": true
+        },
+        "context_epochs": {
+          "type": "boolean",
+          "description": "With observation masking on, keep recent steps whole and condense older ones into a compact record only when the uncondensed part has grown past a size threshold, instead of masking a batch every few results. Each condensation is one planned prompt cache rewrite; between them the history only grows at its end. Condensed tool output stays retrievable with the recall tool.",
+          "default": true
+        },
+        "polish_limit": {
+          "type": "boolean",
+          "description": "Stop counting further edits as progress once the work plan is complete and every check passes, so an agent that keeps polishing finished work is asked to finish instead of running on.",
+          "default": true
+        },
+        "adaptive_reasoning": {
+          "type": "boolean",
+          "description": "Lower the reasoning effort one level during runs of successful read-only steps and restore it on the first edit, failure or new instruction. Never applied where an effort change would discard the provider prompt cache.",
+          "default": true
+        },
+        "rewrite_guard": {
+          "type": "boolean",
+          "description": "Refuse to rewrite a large existing file in full when most of it would stay the same, and ask for targeted edits instead.",
           "default": true
         }
       },
@@ -1741,8 +1805,8 @@
       "properties": {
         "enabled": {
           "type": "boolean",
-          "description": "Turn the model router on.",
-          "default": false
+          "description": "Turn the model router on. The fast model only runs read-only steps; any change it attempts is handed to the strong model.",
+          "default": true
         },
         "fast_role": {
           "type": "string",

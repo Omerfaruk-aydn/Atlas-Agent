@@ -181,6 +181,11 @@ type ProviderConfig struct {
 
 	// The provider models
 	Models []catwalk.Model `json:"models,omitempty" jsonschema:"description=List of models available from this provider"`
+
+	// AccountModels reports that Models was narrowed to what the signed-in
+	// account may use, so pickers must not add catalog models back. It is
+	// set at load time and never read from a config file.
+	AccountModels bool `json:"account_models,omitempty" jsonschema:"-"`
 }
 
 // ToProvider converts the [ProviderConfig] to a [catwalk.Provider].
@@ -983,12 +988,82 @@ type Harness struct {
 	Environment              *bool    `json:"environment,omitempty" jsonschema:"description=Detect the installed toolchains and their versions once and tell the model.,default=true"`
 	DiffHygiene              *bool    `json:"diff_hygiene,omitempty" jsonschema:"description=Before a turn ends\\, flag leftover debug statements\\, conflict markers\\, new TODOs\\, commented-out code\\, likely secrets and large files in the change.,default=true"`
 	BudgetLine               *bool    `json:"budget_line,omitempty" jsonschema:"description=Tell the model how full its context is and how many steps the turn has taken.,default=true"`
+	BatchingHint             *bool    `json:"batching_hint,omitempty" jsonschema:"description=Remind the model to send independent reads or known browser actions together after a run of single-call steps.,default=true"`
 	AttachmentReferenceBytes int      `json:"attachment_reference_bytes,omitempty" jsonschema:"description=Send large on-disk text attachments as path and size with a short preview; zero selects 16384 and -1 disables references.,default=16384,minimum=-1,maximum=10485760"`
 	IdleCompactMinutes       int      `json:"idle_compact_minutes,omitempty" jsonschema:"description=Compact large idle sessions after this many minutes; zero disables background compaction.,default=0,minimum=0,maximum=10080"`
 	IdleCompactTokens        int64    `json:"idle_compact_tokens,omitempty" jsonschema:"description=Minimum observed prompt and completion tokens before idle compaction; zero selects 32000.,default=32000,minimum=0,maximum=10000000"`
 	FailureCorpus            *bool    `json:"failure_corpus,omitempty" jsonschema:"description=Save requests that ended with unmet checks or findings so atlas eval corpus can replay them.,default=true"`
 	StrategyHints            *bool    `json:"strategy_hints,omitempty" jsonschema:"description=Suggest the checks that verified similar projects before.,default=true"`
+	ObservationMasking       *bool    `json:"observation_masking,omitempty" jsonschema:"description=Replace the bulk of old tool outputs and screenshots in each request with a short marker naming the call\\, so long sessions stop re-sending stale file reads and logs. Stored history is untouched.,default=true"`
+	ObservationKeepRecent    int      `json:"observation_keep_recent,omitempty" jsonschema:"description=Most recent tool results always sent in full when observation masking is on; zero selects 10.,default=10,minimum=0,maximum=200"`
+	ScreenshotKeep           int      `json:"screenshot_keep,omitempty" jsonschema:"description=Most recent tool screenshots sent as images when observation masking is on; older ones become a text marker. Zero selects 2.,default=2,minimum=0,maximum=50"`
+	ReasoningMasking         *bool    `json:"reasoning_masking,omitempty" jsonschema:"description=With observation masking on\\, send old reasoning text as a short marker where the provider replays it as plain text (Antigravity Gemini\\, OpenAI-compatible\\, OpenRouter and Vercel non-Claude models). Signatures are kept; Anthropic thinking is never changed.,default=true"`
+	ScreenshotDownscale      *bool    `json:"screenshot_downscale,omitempty" jsonschema:"description=With observation masking on\\, send screenshots inside the already masked part of the history as a 768 px copy (JPEG or PNG\\, whichever is smaller). The newest capture and stored history are untouched.,default=true"`
+	CacheReport              *bool    `json:"cache_report,omitempty" jsonschema:"description=Record in the turn trace each step whose request prefix changed (tools\\, system prompt or rewritten history) and so could not reuse the provider prompt cache.,default=true"`
+	StableToolArray          *bool    `json:"stable_tool_array,omitempty" jsonschema:"description=With deferred tool schemas\\, advertise every allowed tool from the first step of a turn (tools not yet loaded with a short schema) and keep the tool list unchanged until the turn ends or the history is condensed\\, so loading a tool mid-turn does not invalidate the provider prompt cache. tool_search returns the full instructions instead.,default=true"`
+	ContextEpochs            *bool    `json:"context_epochs,omitempty" jsonschema:"description=With observation masking on\\, keep recent steps whole and condense older ones into a compact record only when the uncondensed part has grown past a size threshold\\, instead of masking a batch every few results. Each condensation is one planned prompt cache rewrite; between them the history only grows at its end. Condensed tool output stays retrievable with the recall tool.,default=true"`
+	PolishLimit              *bool    `json:"polish_limit,omitempty" jsonschema:"description=Stop counting further edits as progress once the work plan is complete and every check passes\\, so an agent that keeps polishing finished work is asked to finish instead of running on.,default=true"`
+	AdaptiveReasoning        *bool    `json:"adaptive_reasoning,omitempty" jsonschema:"description=Lower the reasoning effort one level during runs of successful read-only steps and restore it on the first edit\\, failure or new instruction. Never applied where an effort change would discard the provider prompt cache.,default=true"`
+	RewriteGuard             *bool    `json:"rewrite_guard,omitempty" jsonschema:"description=Refuse to rewrite a large existing file in full when most of it would stay the same\\, and ask for targeted edits instead.,default=true"`
 }
+
+// ObservationMaskingEnabled reports whether stale tool outputs are masked.
+func (h *Harness) ObservationMaskingEnabled() bool {
+	return h == nil || defaultOn(h.ObservationMasking)
+}
+
+// ObservationRecent returns how many recent tool results stay unmasked.
+func (h *Harness) ObservationRecent() int {
+	if h == nil || h.ObservationKeepRecent <= 0 {
+		return 10
+	}
+	return h.ObservationKeepRecent
+}
+
+// ScreenshotsKept returns how many recent tool images stay images.
+func (h *Harness) ScreenshotsKept() int {
+	if h == nil || h.ScreenshotKeep <= 0 {
+		return 2
+	}
+	return h.ScreenshotKeep
+}
+
+// ReasoningMaskingEnabled reports whether old reasoning text may be masked.
+func (h *Harness) ReasoningMaskingEnabled() bool {
+	return h.ObservationMaskingEnabled() && (h == nil || defaultOn(h.ReasoningMasking))
+}
+
+// ScreenshotDownscaleEnabled reports whether older kept screenshots are
+// sent as smaller copies.
+func (h *Harness) ScreenshotDownscaleEnabled() bool {
+	return h.ObservationMaskingEnabled() && (h == nil || defaultOn(h.ScreenshotDownscale))
+}
+
+// CacheReportEnabled reports whether prompt cache breaks are traced.
+func (h *Harness) CacheReportEnabled() bool { return h == nil || defaultOn(h.CacheReport) }
+
+// StableToolArrayEnabled reports whether the advertised tool list stays
+// fixed between planned refresh points.
+func (h *Harness) StableToolArrayEnabled() bool { return h == nil || defaultOn(h.StableToolArray) }
+
+// ContextEpochsEnabled reports whether older steps are condensed at size
+// thresholds instead of masked in small batches.
+func (h *Harness) ContextEpochsEnabled() bool {
+	return h.ObservationMaskingEnabled() && (h == nil || defaultOn(h.ContextEpochs))
+}
+
+// PolishLimitEnabled reports whether edits after verified completion stop
+// counting as progress.
+func (h *Harness) PolishLimitEnabled() bool { return h == nil || defaultOn(h.PolishLimit) }
+
+// AdaptiveReasoningEnabled reports whether effort follows the step kind.
+func (h *Harness) AdaptiveReasoningEnabled() bool {
+	return h == nil || defaultOn(h.AdaptiveReasoning)
+}
+
+// RewriteGuardEnabled reports whether large near-identical rewrites are
+// refused in favour of edits.
+func (h *Harness) RewriteGuardEnabled() bool { return h == nil || defaultOn(h.RewriteGuard) }
 
 // CompletionTimeout returns a bounded per-command verification budget.
 func (h *Harness) CompletionTimeout() time.Duration {
@@ -1028,6 +1103,10 @@ func (h *Harness) DiffHygieneEnabled() bool { return h == nil || defaultOn(h.Dif
 
 // BudgetLineEnabled reports whether the model is told its context use.
 func (h *Harness) BudgetLineEnabled() bool { return h == nil || defaultOn(h.BudgetLine) }
+
+// BatchingHintEnabled reports whether runs of single-call steps get a hint
+// to batch independent calls.
+func (h *Harness) BatchingHintEnabled() bool { return h == nil || defaultOn(h.BatchingHint) }
 
 // AttachmentReferenceLimit returns the text attachment size above which a
 // path and preview replace full prompt content. Negative disables references.
@@ -1070,7 +1149,10 @@ type Evaluator struct {
 // Router holds settings for the automatic model router. See Options.Router
 // and docs/model-router.md.
 type Router struct {
-	Enabled bool `json:"enabled,omitempty" jsonschema:"description=Turn the model router on.,default=false"`
+	// Enabled is on unless set to false. The fast model only ever runs
+	// read-only steps: a change it attempts is handed to the strong model,
+	// so routing lowers cost without letting the cheap model edit.
+	Enabled *bool `json:"enabled,omitempty" jsonschema:"description=Turn the model router on. The fast model only runs read-only steps; any change it attempts is handed to the strong model.,default=true"`
 	// FastRole names the model role cheap steps run on. It may be any
 	// model_roles entry or "small"; with no such role the small model is
 	// used.
@@ -1097,7 +1179,7 @@ func (r *Router) FastRoleName() string {
 }
 
 // IsEnabled reports whether the router is on.
-func (r *Router) IsEnabled() bool { return r != nil && r.Enabled }
+func (r *Router) IsEnabled() bool { return r == nil || defaultOn(r.Enabled) }
 
 // UnmarshalJSON makes a configured evaluator block enabled unless it says
 // otherwise, so setting only max_rounds tunes the gate instead of turning it
@@ -1956,7 +2038,42 @@ func (c *Config) ResolveRole(name string) (SelectedModel, bool) {
 		return SelectedModel{}, false
 	}
 	model, ok := c.Options.ModelRoles[name]
+	if ok {
+		model = c.canonicalSelection(model)
+	}
 	return model, ok
+}
+
+// canonicalSelection maps a role's provider and model to their catalog IDs
+// when they were saved as display names or in another letter case, such as
+// "Chatgpt" and "GPT-6 Luna" for chatgpt and gpt-6-luna. Anything that does
+// not match is returned unchanged.
+func (c *Config) canonicalSelection(sel SelectedModel) SelectedModel {
+	if c.Providers == nil {
+		return sel
+	}
+	provider, ok := c.Providers.Get(sel.Provider)
+	if !ok {
+		for id, p := range c.Providers.Seq2() {
+			if strings.EqualFold(id, sel.Provider) || strings.EqualFold(p.Name, sel.Provider) {
+				provider, ok, sel.Provider = p, true, id
+				break
+			}
+		}
+	}
+	if !ok {
+		return sel
+	}
+	if slices.ContainsFunc(provider.Models, func(m catwalk.Model) bool { return m.ID == sel.Model }) {
+		return sel
+	}
+	for _, m := range provider.Models {
+		if strings.EqualFold(m.ID, sel.Model) || strings.EqualFold(m.Name, sel.Model) {
+			sel.Model = m.ID
+			break
+		}
+	}
+	return sel
 }
 
 func (c *Config) LargeModel() *catwalk.Model {
@@ -2026,6 +2143,7 @@ func allToolNames() []string {
 		"question",
 		"request_permission",
 		"session_read",
+		"recall",
 		"session_search",
 		"issues",
 		"knowledge",
@@ -2103,6 +2221,7 @@ func allToolNames() []string {
 		// Integrations hub and local apps.
 		"integrations",
 		"local_app",
+		"blender",
 		"agent_jobs",
 		"task_board",
 		"source_memory",
@@ -2171,7 +2290,7 @@ func resolveAllowedTools(allTools []string, disabledTools []string) []string {
 }
 
 func resolveReadOnlyTools(tools []string) []string {
-	readOnlyTools := []string{"glob", "grep", "ls", "lsp_call_hierarchy", "lsp_definition", "lsp_symbols", "session_read", "session_search", "sourcegraph", "usage", "view", "video", "design_search"}
+	readOnlyTools := []string{"glob", "grep", "ls", "lsp_call_hierarchy", "lsp_definition", "lsp_symbols", "recall", "session_read", "session_search", "sourcegraph", "usage", "view", "video", "design_search"}
 	// filter to only include tools that are in allowedtools (include mode)
 	return filterSlice(tools, readOnlyTools, true)
 }

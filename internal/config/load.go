@@ -78,6 +78,7 @@ func load(workingDir, dataDir string, debug, safeMode bool) (*ConfigStore, error
 		globalDataPath: GlobalConfigData(),
 		workspacePath:  filepath.Join(cfg.Options.DataDirectory, fmt.Sprintf("%s.json", appName)),
 		loadedPaths:    loadedPaths,
+		accountModels:  fetchAccountModels,
 	}
 
 	if debug {
@@ -487,6 +488,12 @@ func (c *Config) configureProviders(ctx context.Context, store *ConfigStore, env
 				}
 				continue
 			}
+		}
+		// A custom endpoint is not the account's own service, so its model
+		// list is left alone.
+		prepared.AccountModels = false
+		if prepared.BaseURL == builtInEndpoint {
+			store.restrictToAccount(ctx, &prepared, config.Models)
 		}
 		c.Providers.Set(string(p.ID), prepared)
 	}

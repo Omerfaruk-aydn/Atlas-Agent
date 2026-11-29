@@ -129,6 +129,11 @@ type ConfigStore struct {
 	// back to the real provider clients.
 	exchangeToken func(ctx context.Context, providerID, refreshToken string) (*oauth.Token, error)
 
+	// accountModels asks a signed-in account which models it may use. Load
+	// sets it; a store without it leaves catalogs untouched.
+	accountModels accountModelsFetcher
+	accountCache  accountModelsCache
+
 	// authSignalMu guards authSignals, which maps provider IDs to
 	// channels that WaitForTokenChange blocks on. SignalAuthComplete
 	// closes the channel to unblock waiters; a new channel is created

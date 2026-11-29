@@ -196,6 +196,8 @@ type coordinator struct {
 	automationCancel context.CancelFunc
 	automationDone   chan struct{}
 	engineering      *engineering.Store
+	// copilotAuto reuses Copilot Auto sessions across rebuilt providers.
+	copilotAuto copilot.AutoRouter
 	// codeMap keeps each project's code map between calls.
 	codeMap  *codemap.Builder
 	cfg      *config.ConfigStore
@@ -996,6 +998,8 @@ func (c *coordinator) buildAgent(ctx context.Context, prompt *prompt.Prompt, age
 		SystemPromptPrefix:     largeProviderCfg.SystemPromptPrefix,
 		SystemPrompt:           "",
 		RemoteContext:          func() string { return c.support.ActiveController().RemoteContext() },
+		DomainGuide:            c.domainGuide,
+		SkillLoaded:            c.skillTracker.MarkLoaded,
 		IsSubAgent:             isSubAgent,
 		DisableAutoSummarize:   c.cfg.Config().Options.DisableAutoSummarize,
 		CompactModel:           compactModel,
@@ -1253,6 +1257,7 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 		tools.NewInspectFileTool(c.cfg.WorkingDir()),
 		tools.NewSessionSearchTool(c.messages),
 		tools.NewSessionReadTool(c.sessions, c.messages, tools.GetSessionFromContext),
+		tools.NewRecallTool(c.messages, tools.GetSessionFromContext),
 		tools.NewSkillManageTool(skillDirs(c.cfg), c.allSkills, c.permissions),
 		tools.NewUsageTool(c.sessions, c.cfg.Config().Options.MaxSessionCost, c.engineering),
 		tools.NewSourcegraphTool(nil),
@@ -1261,6 +1266,7 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 		fantasy.RejectUnknownInput(tools.NewDesignCanvasTool(c.cfg.WorkingDir(), c.imageGenerator())),
 		tools.NewViewTool(c.lspManager, c.permissions, c.filetracker, c.skillTracker, c.cfg.WorkingDir(), tools.NewViewLimits(c.cfg.Config()), c.cfg.Config().Options.SkillsPaths...),
 		tools.NewVideoTool(c.cfg.WorkingDir(), c.permissions, c.cfg.Config().Options.Voice),
+		tools.NewBlenderTool(c.permissions, c.cfg.WorkingDir()),
 		fantasy.RejectUnknownInput(tools.NewWriteTool(c.lspManager, c.permissions, c.history, c.filetracker, c.cfg.WorkingDir(), pathPolicy)),
 	)
 
@@ -1535,7 +1541,8 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 		Load: func(ctx context.Context, names []string) error {
 			return tools.DiscoverTools(ctx, c.engineering, tools.GetSessionFromContext(ctx), names)
 		},
-		Observe: observeToolSearch(harnessmetrics.New(harnessDataDir(c.cfg, c.cfg.WorkingDir())), isSubAgent),
+		Observe:  observeToolSearch(harnessmetrics.New(harnessDataDir(c.cfg, c.cfg.WorkingDir())), isSubAgent),
+		Protocol: toolProtocol,
 	}))
 	if c.stateStore() != nil {
 		allTools = append(allTools, tools.NewPlatformTools(c.stateStore(), c.cfg.WorkingDir(), c.platformScope(), c.permissions)...)
@@ -1608,6 +1615,9 @@ func (c *coordinator) filterTools(allTools []fantasy.AgentTool, agent config.Age
 	}
 	filteredTools = wrapToolsWithHooks(filteredTools, preRunner, postRunner, isSubAgent)
 	for i, tool := range filteredTools {
+		// Outside the hooks, so each step of a browser batch is hooked,
+		// permission-checked and filtered like a separate call.
+		tool = tools.WithBrowserBatch(tool)
 		filteredTools[i] = tools.WithExecution(tool, c.cfg, c.engineering)
 	}
 
@@ -2115,7 +2125,27 @@ func (c *coordinator) buildOpenaiCompatProvider(baseURL, apiKey string, headers 
 		opts = append(opts, openaicompat.WithSDKOptions(openaisdk.WithJSONSet(extraKey, extraValue)))
 	}
 
-	return openaicompat.New(opts...)
+	provider, err := openaicompat.New(opts...)
+	if err != nil || providerID != string(catwalk.InferenceProviderCopilot) {
+		return provider, err
+	}
+	return &copilotAutoProvider{
+		Provider: provider,
+		baseURL:  baseURL,
+		token:    apiKey,
+		client:   httpClient,
+		router:   &c.copilotAuto,
+		build: func(route copilot.AutoRoute) (fantasy.Provider, error) {
+			routed := append(
+				slices.Clip(opts),
+				openaicompat.WithHeaders(withRouteHeaders(headers, route)),
+				openaicompat.WithResponsesAPIFunc(func(modelID string) bool {
+					return route.ResponsesOnly || copilotResponsesModels[modelID]
+				}),
+			)
+			return openaicompat.New(routed...)
+		},
+	}, nil
 }
 
 func (c *coordinator) buildAzureProvider(baseURL, apiKey string, headers map[string]string, options map[string]string) (fantasy.Provider, error) {
@@ -3248,4 +3278,15 @@ func logDiscoveryStats(
 		"prompt_tok_est", skills.ApproxTokenCount(xml),
 		"active_names", activeNames,
 	)
+}
+
+// domainGuide returns an active, model-invocable skill's instructions for an
+// automatically loaded domain guide. A skill the configuration disabled is
+// not active and is never loaded this way.
+func (c *coordinator) domainGuide(name string) (string, bool) {
+	s, ok := skills.Find(c.activeSkills, name)
+	if !ok || s.DisableModelInvocation {
+		return "", false
+	}
+	return s.Instructions, true
 }

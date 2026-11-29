@@ -1,6 +1,6 @@
 {
   "name": "@atlas-coder/atlas-agent",
-  "version": "0.20.6",
+  "version": "0.21.0",
   "description": "One agent for your code, your browser and your desktop. Bring any model, or the ChatGPT, Claude and Copilot plans you already pay for.",
   "license": "MIT",
   "private": false,

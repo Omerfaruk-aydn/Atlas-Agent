@@ -157,6 +157,34 @@ func (b *Backend) SetProviderAPIKey(workspaceID string, scope config.Scope, prov
 	return nil
 }
 
+// AddProviderAccount saves a credential as a further account of a
+// provider, keeping the accounts already signed in.
+func (b *Backend) AddProviderAccount(workspaceID string, scope config.Scope, providerID string, apiKey any) error {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return err
+	}
+	if _, err := ws.Cfg.AddProviderAccount(scope, providerID, apiKey); err != nil {
+		return err
+	}
+	publishConfigChanged(ws)
+	return nil
+}
+
+// ChangeProviderAccount makes a saved account of a provider the first
+// one, removes it, or disables or enables it.
+func (b *Backend) ChangeProviderAccount(workspaceID string, scope config.Scope, providerID, slot, action string) error {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return err
+	}
+	if err := ws.Cfg.ChangeProviderAccount(scope, providerID, slot, action); err != nil {
+		return err
+	}
+	publishConfigChanged(ws)
+	return nil
+}
+
 // ImportCopilot attempts to import a GitHub Copilot token from disk.
 func (b *Backend) ImportCopilot(workspaceID string) (*oauth.Token, bool, error) {
 	ws, err := b.GetWorkspace(workspaceID)

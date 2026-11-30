@@ -152,7 +152,44 @@ func (c *controllerV1) handlePostWorkspaceConfigProviderKey(w http.ResponseWrite
 		return
 	}
 
-	if err := c.backend.SetProviderAPIKey(id, req.Scope, req.ProviderID, apiKey); err != nil {
+	if req.AddAccount {
+		err = c.backend.AddProviderAccount(id, req.Scope, req.ProviderID, apiKey)
+	} else {
+		err = c.backend.SetProviderAPIKey(id, req.Scope, req.ProviderID, apiKey)
+	}
+	if err != nil {
+		c.handleError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
+// handlePostWorkspaceConfigProviderAccount changes one saved account of a
+// provider.
+//
+//	@Summary		Change a provider account
+//	@Tags			config
+//	@Accept			json
+//	@Param			id		path	string								true	"Workspace ID"
+//	@Param			request	body	proto.ConfigProviderAccountRequest	true	"Account change"
+//	@Success		200
+//	@Failure		400	{object}	proto.Error
+//	@Failure		404	{object}	proto.Error
+//	@Failure		500	{object}	proto.Error
+//	@Router			/workspaces/{id}/config/provider-account [post]
+func (c *controllerV1) handlePostWorkspaceConfigProviderAccount(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var req proto.ConfigProviderAccountRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		c.server.logError(r, "Failed to decode request", "error", err)
+		jsonError(w, http.StatusBadRequest, "failed to decode request")
+		return
+	}
+	if req.ProviderID == "" || req.Slot == "" {
+		jsonError(w, http.StatusBadRequest, "provider_id and slot are required")
+		return
+	}
+	if err := c.backend.ChangeProviderAccount(id, req.Scope, req.ProviderID, req.Slot, req.Action); err != nil {
 		c.handleError(w, r, err)
 		return
 	}

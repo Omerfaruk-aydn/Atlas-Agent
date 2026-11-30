@@ -56,6 +56,19 @@ type ConfigProviderKeyRequest struct {
 	ProviderID string          `json:"provider_id"`
 	Kind       APIKeyKind      `json:"kind"`
 	APIKey     json.RawMessage `json:"api_key"`
+	// AddAccount saves the credential as a further account of the
+	// provider instead of replacing the signed-in one.
+	AddAccount bool `json:"add_account,omitempty"`
+}
+
+// ConfigProviderAccountRequest changes one saved account of a provider.
+// Action is "primary" (make it the first account), "remove", "disable" or
+// "enable".
+type ConfigProviderAccountRequest struct {
+	Scope      config.Scope `json:"scope"`
+	ProviderID string       `json:"provider_id"`
+	Slot       string       `json:"slot"`
+	Action     string       `json:"action"`
 }
 
 // DecodeAPIKey decodes APIKey into the Go type indicated by Kind. It

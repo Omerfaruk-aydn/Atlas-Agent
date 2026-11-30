@@ -433,7 +433,9 @@ func ShouldRenderAssistantMessage(msg *message.Message) bool {
 	thinking := strings.TrimSpace(msg.ReasoningContent().Thinking)
 	isCancelled := msg.FinishReason() == message.FinishReasonCanceled
 	hasToolCalls := len(msg.ToolCalls()) > 0
-	return !hasToolCalls || content != "" || thinking != "" || msg.IsThinking() || msg.IsErrorLike() || isCancelled
+	// A step that moved to a plan fallback shows its note.
+	fellBack := msg.FinishPart() != nil && msg.FinishPart().Fallback != nil
+	return !hasToolCalls || content != "" || thinking != "" || msg.IsThinking() || msg.IsErrorLike() || isCancelled || fellBack
 }
 
 // BuildToolResultMap creates a map of tool call IDs to their results from a list of messages.

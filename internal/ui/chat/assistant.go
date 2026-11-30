@@ -467,7 +467,26 @@ func (a *AssistantMessageItem) compositionKey() uint64 {
 	}
 	// Length-prefixed framing keeps the finished flag and the reason
 	// string from blending into one another.
-	return fnvFields([]byte{finishedFlag}, []byte(reason))
+	return fnvFields([]byte{finishedFlag}, []byte(reason), []byte(a.fallbackNote()))
+}
+
+// fallbackNote is the one-line note of a step that moved to a plan
+// fallback model, or "".
+func (a *AssistantMessageItem) fallbackNote() string {
+	finish := a.message.FinishPart()
+	if finish == nil || finish.Fallback == nil {
+		return ""
+	}
+	f := finish.Fallback
+	if f.Until == 0 {
+		return fmt.Sprintf(a.sty.Text("%s quota is used up on every account; continuing with %s"), f.From, f.To)
+	}
+	until := time.Unix(f.Until, 0)
+	layout := "15:04"
+	if y, m, d := until.Date(); y != time.Now().Year() || m != time.Now().Month() || d != time.Now().Day() {
+		layout = "Jan 2 15:04"
+	}
+	return fmt.Sprintf(a.sty.Text("%s quota is used up on every account; continuing with %s until it resets at %s"), f.From, f.To, until.Format(layout))
 }
 
 // renderMessageContent renders the message content including thinking, main
@@ -491,6 +510,12 @@ func (a *AssistantMessageItem) renderMessageContent(width int) (string, int) {
 	}
 
 	if a.message.IsFinished() {
+		if note := a.fallbackNote(); note != "" {
+			if len(messageParts) > 0 {
+				messageParts = append(messageParts, "")
+			}
+			messageParts = append(messageParts, a.sty.Messages.AssistantCanceled.Width(width).Render(note))
+		}
 		switch {
 		case a.message.FinishReason() == message.FinishReasonCanceled:
 			messageParts = append(messageParts, a.sty.Messages.AssistantCanceled.Render(a.sty.Text("Canceled")))

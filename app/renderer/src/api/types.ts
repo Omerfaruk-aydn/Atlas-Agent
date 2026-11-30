@@ -23,6 +23,8 @@ export interface Finish {
   time: number;
   message?: string;
   details?: string;
+  /** Set on the step that moved to another model because every account was out. */
+  fallback?: { from: string; to: string; until?: number };
 }
 
 export type Part =

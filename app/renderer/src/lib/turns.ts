@@ -32,11 +32,20 @@ export interface Turn {
   startedAt: number;
   endedAt: number;
   finish?: { reason: string; message?: string; details?: string };
+  /** Set when the turn moved to another model of the same provider because every account was out. */
+  fallback?: PlanFallback;
   summary: boolean;
   changes: ChangedFile[];
   sources: Source[];
   tools: number;
   model: string;
+}
+
+export interface PlanFallback {
+  from: string;
+  to: string;
+  /** Unix seconds when the first account is back; absent when unknown. */
+  until?: number;
 }
 
 export function userText(m: Message): string {
@@ -194,12 +203,14 @@ export function buildTurns(messages: Message[]): Turn[] {
     const first = group[0];
     const steps = groupParallel(buildSteps(group));
     let finish: Turn["finish"];
+    let fallback: PlanFallback | undefined;
     let endedAt = toMs(first.created_at);
     for (const m of group) {
       endedAt = Math.max(endedAt, toMs(m.updated_at));
       for (const p of m.parts) {
         if (p.type === "finish") {
           finish = p.data;
+          fallback = p.data.fallback ?? fallback;
           endedAt = Math.max(endedAt, toMs(p.data.time));
         }
       }
@@ -212,6 +223,7 @@ export function buildTurns(messages: Message[]): Turn[] {
       startedAt: toMs(first.created_at),
       endedAt,
       finish,
+      fallback,
       summary: group.some((m) => m.is_summary_message),
       changes: changesOf(steps),
       sources: sourcesOf(steps),

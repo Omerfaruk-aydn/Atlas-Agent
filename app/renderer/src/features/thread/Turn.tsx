@@ -8,7 +8,7 @@ import { clock, duration } from "../../lib/format";
 import { lang, t } from "../../lib/i18n";
 import { SideScope } from "../../lib/scope";
 import { category } from "../../lib/tools";
-import { finalTextStart, toolCalls, userAttachments, userFiles, userText, type Step, type Turn, type UserFile } from "../../lib/turns";
+import { finalTextStart, toolCalls, userAttachments, userFiles, userText, type PlanFallback, type Step, type Turn, type UserFile } from "../../lib/turns";
 import { IconAlert, IconChevron, IconFile, IconPencil, IconRewind } from "../../primitives/icons";
 import { Collapse, Shimmer, ThinkingDots, useElapsed } from "../../primitives/motion";
 import { Pop, Tip } from "../../primitives/ui";
@@ -377,6 +377,18 @@ interface TurnProps {
   unfoldAll: boolean;
 }
 
+/** The one-line note of a turn that went on with another model. */
+function fallbackNote(f: PlanFallback): string {
+  const base = f.until ? t("thread.planFallbackUntil") : t("thread.planFallback");
+  let time = "";
+  if (f.until) {
+    const at = new Date(f.until * 1000);
+    const sameDay = at.toDateString() === new Date().toDateString();
+    time = at.toLocaleString(lang === "tr" ? "tr-TR" : "en-US", sameDay ? { hour: "2-digit", minute: "2-digit" } : { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+  return base.replace("{from}", f.from).replace("{to}", f.to).replace("{time}", time);
+}
+
 function TurnBase({ turn, index, active, last, waiting, unfoldAll }: TurnProps) {
   const foldTurns = useApp((s) => s.ui.foldTurns);
   const showThinking = useApp((s) => s.ui.showThinking);
@@ -413,6 +425,7 @@ function TurnBase({ turn, index, active, last, waiting, unfoldAll }: TurnProps) 
         ) : (
           renderSteps(turn.steps)
         )}
+        {turn.fallback && <div className="note-inline">{fallbackNote(turn.fallback)}</div>}
         {active && <Working from={turn.startedAt} />}
         {!active && stopped && <div className="note-inline">{t("thread.stopped")}</div>}
         {!active && failed && (

@@ -139,9 +139,34 @@ type Finish struct {
 	Time    int64        `json:"time"`
 	Message string       `json:"message,omitempty"`
 	Details string       `json:"details,omitempty"`
+	// Fallback is set on the step where the turn moved to another model
+	// of the same provider because every account able to serve the
+	// selected one was out.
+	Fallback *ModelFallback `json:"fallback,omitempty"`
 }
 
 func (Finish) isPart() {}
+
+// ModelFallback describes a move to a plan fallback model.
+type ModelFallback struct {
+	// From and To are the display names of the two models.
+	From string `json:"from"`
+	To   string `json:"to"`
+	// Until is when the first account of From is expected back, as a Unix
+	// time; zero when unknown.
+	Until int64 `json:"until,omitempty"`
+}
+
+// SetFallback records a plan fallback on the message's finish part.
+func (m *Message) SetFallback(f *ModelFallback) {
+	for i, part := range m.Parts {
+		if c, ok := part.(Finish); ok {
+			c.Fallback = f
+			m.Parts[i] = c
+			return
+		}
+	}
+}
 
 // ShellCommand stores a bang-mode shell command and its output as a
 // distinct content part so it can be reconstructed on session restore.

@@ -170,9 +170,18 @@ type Finish struct {
 	Time    int64        `json:"time"`
 	Message string       `json:"message,omitempty"`
 	Details string       `json:"details,omitempty"`
+	// Fallback is set on the step that moved to a plan fallback model.
+	Fallback *ModelFallback `json:"fallback,omitempty"`
 }
 
 func (Finish) isPart() {}
+
+// ModelFallback describes a move to a plan fallback model.
+type ModelFallback struct {
+	From  string `json:"from"`
+	To    string `json:"to"`
+	Until int64  `json:"until,omitempty"`
+}
 
 // ShellCommand stores a bang-mode shell command and its output.
 type ShellCommand struct {

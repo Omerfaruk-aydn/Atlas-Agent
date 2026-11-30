@@ -1535,12 +1535,16 @@ func protoToMessage(m proto.Message) message.Message {
 				IsError:    v.IsError,
 			})
 		case proto.Finish:
-			msg.Parts = append(msg.Parts, message.Finish{
+			finish := message.Finish{
 				Reason:  message.FinishReason(v.Reason),
 				Time:    v.Time,
 				Message: v.Message,
 				Details: v.Details,
-			})
+			}
+			if v.Fallback != nil {
+				finish.Fallback = &message.ModelFallback{From: v.Fallback.From, To: v.Fallback.To, Until: v.Fallback.Until}
+			}
+			msg.Parts = append(msg.Parts, finish)
 		case proto.ImageURLContent:
 			msg.Parts = append(msg.Parts, message.ImageURLContent{URL: v.URL, Detail: v.Detail})
 		case proto.BinaryContent:

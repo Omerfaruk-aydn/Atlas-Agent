@@ -321,12 +321,16 @@ func messageToProto(m message.Message) proto.Message {
 				IsError:    v.IsError,
 			})
 		case message.Finish:
-			msg.Parts = append(msg.Parts, proto.Finish{
+			finish := proto.Finish{
 				Reason:  proto.FinishReason(v.Reason),
 				Time:    v.Time,
 				Message: v.Message,
 				Details: v.Details,
-			})
+			}
+			if v.Fallback != nil {
+				finish.Fallback = &proto.ModelFallback{From: v.Fallback.From, To: v.Fallback.To, Until: v.Fallback.Until}
+			}
+			msg.Parts = append(msg.Parts, finish)
 		case message.ImageURLContent:
 			msg.Parts = append(msg.Parts, proto.ImageURLContent{URL: v.URL, Detail: v.Detail})
 		case message.BinaryContent:

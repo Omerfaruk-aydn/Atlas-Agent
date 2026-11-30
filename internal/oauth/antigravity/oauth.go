@@ -258,6 +258,12 @@ func (s *AuthSession) WaitWithProgress(ctx context.Context, progress func(string
 		}
 		tok.AccountID = project
 		tok.PlanType = tier
+		// The email tells accounts apart: free accounts share one managed
+		// project id, so the project cannot. A failed lookup only leaves
+		// the account unlabeled.
+		if email, err := FetchEmail(ctx, tok.AccessToken); err == nil {
+			tok.Email = email
+		}
 		return tok, nil
 	case <-ctx.Done():
 		return nil, ctx.Err()
@@ -356,6 +362,40 @@ func doTokenRequest(ctx context.Context, form url.Values) (*oauth.Token, error) 
 	}
 	tok.SetExpiresAt()
 	return tok, nil
+}
+
+// userInfoURL is Google's OpenID userinfo endpoint; a variable so tests
+// can point it at a local server.
+var userInfoURL = "https://openidconnect.googleapis.com/v1/userinfo"
+
+// FetchEmail returns the signed-in Google account's email, which the
+// userinfo.email scope of the login grants.
+func FetchEmail(ctx context.Context, accessToken string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, userInfoURL, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("userinfo: status %d", resp.StatusCode)
+	}
+	var info struct {
+		Email string `json:"email"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&info); err != nil {
+		return "", err
+	}
+	if info.Email == "" {
+		return "", errors.New("userinfo: no email")
+	}
+	return info.Email, nil
 }
 
 type loadCodeAssistRequest struct {

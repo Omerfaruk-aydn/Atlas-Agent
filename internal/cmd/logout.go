@@ -125,6 +125,7 @@ func logoutHyper(c *client.Client, wsID string) error {
 	if err := cmp.Or(
 		c.RemoveConfigField(ctx, wsID, config.ScopeGlobal, "providers.hyper.api_key"),
 		c.RemoveConfigField(ctx, wsID, config.ScopeGlobal, "providers.hyper.oauth"),
+		c.RemoveConfigField(ctx, wsID, config.ScopeGlobal, "providers.hyper.accounts"),
 	); err != nil {
 		return err
 	}
@@ -139,6 +140,7 @@ func logoutCopilot(c *client.Client, wsID string) error {
 	if err := cmp.Or(
 		c.RemoveConfigField(ctx, wsID, config.ScopeGlobal, "providers.copilot.api_key"),
 		c.RemoveConfigField(ctx, wsID, config.ScopeGlobal, "providers.copilot.oauth"),
+		c.RemoveConfigField(ctx, wsID, config.ScopeGlobal, "providers.copilot.accounts"),
 	); err != nil {
 		return err
 	}
@@ -153,6 +155,7 @@ func logoutChatGPT(c *client.Client, wsID string) error {
 	if err := cmp.Or(
 		c.RemoveConfigField(ctx, wsID, config.ScopeGlobal, "providers.chatgpt.api_key"),
 		c.RemoveConfigField(ctx, wsID, config.ScopeGlobal, "providers.chatgpt.oauth"),
+		c.RemoveConfigField(ctx, wsID, config.ScopeGlobal, "providers.chatgpt.accounts"),
 	); err != nil {
 		return err
 	}
@@ -167,6 +170,7 @@ func logoutKimi(c *client.Client, wsID string) error {
 	if err := cmp.Or(
 		c.RemoveConfigField(ctx, wsID, config.ScopeGlobal, "providers.kimi-code.api_key"),
 		c.RemoveConfigField(ctx, wsID, config.ScopeGlobal, "providers.kimi-code.oauth"),
+		c.RemoveConfigField(ctx, wsID, config.ScopeGlobal, "providers.kimi-code.accounts"),
 	); err != nil {
 		return err
 	}
@@ -181,6 +185,7 @@ func logoutAccount(c *client.Client, wsID, providerID, label string) error {
 	if err := cmp.Or(
 		c.RemoveConfigField(ctx, wsID, config.ScopeGlobal, "providers."+providerID+".api_key"),
 		c.RemoveConfigField(ctx, wsID, config.ScopeGlobal, "providers."+providerID+".oauth"),
+		c.RemoveConfigField(ctx, wsID, config.ScopeGlobal, "providers."+providerID+".accounts"),
 	); err != nil {
 		return err
 	}
@@ -195,6 +200,7 @@ func logoutAntigravity(c *client.Client, wsID string) error {
 	if err := cmp.Or(
 		c.RemoveConfigField(ctx, wsID, config.ScopeGlobal, "providers.antigravity.api_key"),
 		c.RemoveConfigField(ctx, wsID, config.ScopeGlobal, "providers.antigravity.oauth"),
+		c.RemoveConfigField(ctx, wsID, config.ScopeGlobal, "providers.antigravity.accounts"),
 	); err != nil {
 		return err
 	}

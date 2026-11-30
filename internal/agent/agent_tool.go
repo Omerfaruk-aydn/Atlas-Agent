@@ -495,7 +495,7 @@ func (c *coordinator) buildSubagentSessionAgent(ctx context.Context, taskCfg con
 		// ("reviewer", "explorer") routes it, so assigning a model to a
 		// kind of work needs no edit to every subagent definition.
 		if routed, ok := c.roleModelFor(ctx, sub.Name); ok {
-			large, largeFallbacks = routed, nil
+			large, largeFallbacks = routed, c.withPlanFallbacks(ctx, routed, nil, true)
 		}
 	}
 	if sub.Model != "" {
@@ -527,7 +527,8 @@ func (c *coordinator) buildSubagentSessionAgent(ctx context.Context, taskCfg con
 			// The role override's own fallback chain, if any, is not modeled
 			// here: Options.ModelFallbacks is keyed by "large"/"small", not by
 			// custom role name, so there is nothing to look up for it yet.
-			largeFallbacks = nil
+			// The provider's own plan fallbacks still back it up.
+			largeFallbacks = c.withPlanFallbacks(ctx, large, nil, true)
 		}
 	}
 

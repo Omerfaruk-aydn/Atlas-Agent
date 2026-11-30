@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"errors"
 	"net/http"
 	"time"
 
@@ -144,18 +145,35 @@ func (c *modelChain) HandleRetrySafely(err *fantasy.ProviderError, streamStarted
 		c.routeFailed = true
 		return true
 	}
-	if err != nil && err.StatusCode == http.StatusTooManyRequests {
-		if c.active+1 >= len(c.models) {
-			return false
+	// Every account able to serve the model is out: move to the
+	// provider's plan fallback, the strongest model its other accounts
+	// still have.
+	var exhausted *accountsExhaustedError
+	if err != nil && errors.As(err, &exhausted) {
+		for i := c.active + 1; i < len(c.models); i++ {
+			if c.models[i].planFallback && c.models[i].ModelCfg.Provider == exhausted.provider {
+				c.active = i
+				return true
+			}
 		}
-		c.active++
-		return true
+	}
+	if err != nil && err.StatusCode == http.StatusTooManyRequests {
+		for i := c.active + 1; i < len(c.models); i++ {
+			// An ordinary rate limit lasts seconds; it is no reason to
+			// drop to a weaker model for the rest of the turn.
+			if c.models[i].planFallback {
+				continue
+			}
+			c.active = i
+			return true
+		}
+		return false
 	}
 	if streamStarted || !c.transientFallbackEligible(err) {
 		return false
 	}
 	for i := c.active + 1; i < len(c.models); i++ {
-		if c.models[i].ModelCfg.Provider == c.models[c.active].ModelCfg.Provider || !fallbackCompatible(c.models[0], c.models[i]) {
+		if c.models[i].planFallback || c.models[i].ModelCfg.Provider == c.models[c.active].ModelCfg.Provider || !fallbackCompatible(c.models[0], c.models[i]) {
 			continue
 		}
 		c.active = i

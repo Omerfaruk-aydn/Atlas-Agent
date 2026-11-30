@@ -1759,6 +1759,10 @@ func (c *coordinator) buildAgentModels(ctx context.Context, isSubAgent bool) (Mo
 			largeFallbacks = nil
 		}
 	}
+	// A run that must stay on the chosen model gets no plan fallback.
+	if isSubAgent || !c.cfg.Overrides().PreserveSelectedModel {
+		largeFallbacks = c.withPlanFallbacks(ctx, large, largeFallbacks, isSubAgent)
+	}
 
 	return large, small, largeFallbacks, smallFallbacks, nil
 }

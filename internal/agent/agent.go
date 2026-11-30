@@ -195,6 +195,10 @@ type Model struct {
 	CatwalkCfg catwalk.Model
 	ModelCfg   config.SelectedModel
 	FlatRate   bool
+	// planFallback marks a model of the same provider that the chain
+	// moves to only when every account able to serve the model before it
+	// is out (see withPlanFallbacks), never on an ordinary rate limit.
+	planFallback bool
 }
 
 // activeCancel wraps a context.CancelFunc with a unique pointer identity.
@@ -1093,6 +1097,10 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 	// a.largeModelFallbacks for the rest of this turn. See modelChain.
 	chain := newModelChainWithPolicy(largeModel, a.largeModelFallbacks.Copy(),
 		a.fallbackSticky.Get().activeIndex(time.Now()), a.fallbackPolicy)
+	// pendingFallback is the plan fallback note the current step carries
+	// once it finishes; planFallbackFrom remembers the selected model the
+	// turn first moved away from.
+	var pendingFallback, planFallbackFrom *message.ModelFallback
 	systemPrompt := cmp.Or(call.SystemPrompt, a.systemPrompt.Get())
 	if a.taskContextConfig != nil {
 		cfg := a.taskContextConfig.Config()
@@ -1623,7 +1631,21 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			failed := chain.Current()
 			if chain.HandleRetrySafely(err, streamStarted) {
 				next := chain.Current()
-				if cooldown := a.fallbackCooldown.Get(); cooldown > 0 && chain.Fellback() {
+				if next.planFallback {
+					// Say once in the conversation that the turn goes on
+					// with another model, and on which.
+					// The note names the selected model and when its first
+					// account is back, even after a second fallback.
+					if planFallbackFrom == nil {
+						planFallbackFrom = &message.ModelFallback{From: failed.CatwalkCfg.Name}
+						var exhausted *accountsExhaustedError
+						if errors.As(err, &exhausted) && !exhausted.until.IsZero() {
+							planFallbackFrom.Until = exhausted.until.Unix()
+						}
+					}
+					pendingFallback = &message.ModelFallback{From: planFallbackFrom.From, To: next.CatwalkCfg.Name, Until: planFallbackFrom.Until}
+				}
+				if cooldown := a.fallbackCooldown.Get(); cooldown > 0 && chain.Fellback() && !next.planFallback {
 					a.fallbackSticky.Set(stickyFallback{
 						index: chain.active,
 						until: time.Now().Add(cooldown),
@@ -1767,6 +1789,10 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 				}
 			}
 			currentAssistant.AddFinish(finishReason, "", "")
+			if pendingFallback != nil {
+				currentAssistant.SetFallback(pendingFallback)
+				pendingFallback = nil
+			}
 			sessionLock.Lock()
 			defer sessionLock.Unlock()
 

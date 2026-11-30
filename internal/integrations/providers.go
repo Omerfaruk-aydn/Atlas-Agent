@@ -161,6 +161,12 @@ func (a *ProviderAdapter) item(id string, pc config.ProviderConfig, kp catwalk.P
 	if a.Secrets != nil {
 		a.Secrets.Add(pc.APIKey)
 		a.Secrets.Add(pc.APIKeys...)
+		for _, acct := range pc.Accounts {
+			a.Secrets.Add(acct.APIKey)
+			if acct.OAuthToken != nil {
+				a.Secrets.Add(acct.OAuthToken.AccessToken, acct.OAuthToken.RefreshToken)
+			}
+		}
 	}
 	it.Source = files.locate("providers." + escapeKey(id))
 	if it.Source.Origin == "" {
@@ -230,7 +236,7 @@ func (a *ProviderAdapter) item(id string, pc config.ProviderConfig, kp catwalk.P
 	if t := pc.OAuthToken; t != nil {
 		tokenShape = []any{t.AccessToken, t.RefreshToken, t.ExpiresAt}
 	}
-	it.fingerprint = fp.Fingerprint("provider", id, pc.Disable, pc.APIKey, pc.APIKeys, pc.BaseURL, pc.Type, tokenShape)
+	it.fingerprint = fp.Fingerprint("provider", id, pc.Disable, pc.APIKey, pc.APIKeys, pc.BaseURL, pc.Type, tokenShape, len(pc.Credentials()))
 	return it
 }
 
@@ -326,7 +332,7 @@ func (a *ProviderAdapter) Do(_ context.Context, item Item, action Action) (i18n.
 			return i18n.Message{}, errors.New("this provider is defined outside the files Atlas edits")
 		}
 		var removed []string
-		for _, k := range []string{"api_key", "api_keys", "oauth"} {
+		for _, k := range []string{"api_key", "api_keys", "oauth", "accounts"} {
 			if err := a.Backend.RemoveConfigField(scope, base+"."+k); err != nil {
 				return i18n.Message{}, fmt.Errorf("remove %s from %s: %w", k, item.Source.Path, err)
 			}

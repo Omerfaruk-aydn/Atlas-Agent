@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { http } from "../../api/http";
-import type { Catalog, ProviderChoice } from "../../api/types";
+import type { Catalog, ProviderAccount, ProviderChoice } from "../../api/types";
 import { t, type Key } from "../../lib/i18n";
 import { IconCheck, IconChevron, IconKey, IconSearch } from "../../primitives/icons";
 import { Collapse } from "../../primitives/motion";
@@ -39,7 +39,7 @@ function useProviders() {
   return { providers, load };
 }
 
-function KeyForm({ provider, onSaved }: { provider: ProviderChoice; onSaved(): void }) {
+function KeyForm({ provider, add, onSaved }: { provider: ProviderChoice; add?: boolean; onSaved(): void }) {
   const workspaceId = useApp((s) => s.workspace?.id ?? "");
   const toast = useApp((s) => s.toast);
   const [key, setKey] = useState("");
@@ -48,10 +48,10 @@ function KeyForm({ provider, onSaved }: { provider: ProviderChoice; onSaved(): v
   const save = async () => {
     setSaving(true);
     try {
-      const catalog = await http.post<Catalog>(`/api/workspaces/${encodeURIComponent(workspaceId)}/providers/${encodeURIComponent(provider.id)}/key`, { api_key: key });
+      const catalog = await http.post<Catalog>(`/api/workspaces/${encodeURIComponent(workspaceId)}/providers/${encodeURIComponent(provider.id)}/key`, { api_key: key, add: Boolean(add) });
       useApp.setState({ catalog });
       setKey("");
-      toast(`${provider.name}: ${t("providers.connected")}`);
+      toast(`${provider.name}: ${t(add ? "providers.accountAdded" : "providers.connected")}`);
       onSaved();
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), "danger");
@@ -77,10 +77,89 @@ function KeyForm({ provider, onSaved }: { provider: ProviderChoice; onSaved(): v
   );
 }
 
-function ProviderRow({ provider, onChanged, onSignIn }: { provider: ProviderChoice; onChanged(): void; onSignIn(p: ProviderChoice): void }) {
+/** Tone of a plan tag: paid tiers stand out, the top tiers most. */
+export function planTone(plan: string): "info" | "warning" | undefined {
+  const p = plan.toLowerCase();
+  if (/ultra|max/.test(p)) return "warning";
+  if (/pro|plus|standard|team|business|enterprise|edu|student/.test(p)) return "info";
+  return undefined;
+}
+
+type AccountAction = "primary" | "remove" | "disable" | "enable";
+
+function AccountList({ provider, onChanged }: { provider: ProviderChoice; onChanged(): void }) {
+  const workspaceId = useApp((s) => s.workspace?.id ?? "");
+  const toast = useApp((s) => s.toast);
+  const [busy, setBusy] = useState<string | null>(null);
+  const list = provider.account_list ?? [];
+  if (list.length === 0 || (list.length === 1 && !list[0].label && !list[0].plan)) return null;
+
+  const name = (a: ProviderAccount, i: number) => a.label || t(a.kind === "key" ? "providers.keyN" : "providers.accountN").replace("{n}", String(i + 1));
+
+  const change = async (a: ProviderAccount, i: number, action: AccountAction) => {
+    if (action === "remove" && !window.confirm(t("providers.removeConfirm").replace("{name}", name(a, i)))) return;
+    setBusy(a.slot);
+    try {
+      await http.post(`/api/workspaces/${encodeURIComponent(workspaceId)}/providers/${encodeURIComponent(provider.id)}/accounts/${encodeURIComponent(a.slot)}`, { action });
+      if (action === "primary") {
+        const catalog = await http.get<Catalog>(`/api/workspaces/${encodeURIComponent(workspaceId)}/models`).catch(() => null);
+        if (catalog) useApp.setState({ catalog });
+        toast(t("providers.primaryDone").replace("{name}", name(a, i)));
+      }
+      onChanged();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "danger");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <ul className="provider-accounts" aria-label={t("providers.accountsTitle")}>
+      {list.map((a, i) => (
+        <li key={a.slot} className="provider-account" data-disabled={a.disabled || undefined}>
+          <span className="provider-account-name" title={a.label}>
+            {name(a, i)}
+          </span>
+          {a.plan && (
+            <span className="chip" data-tone={planTone(a.plan)}>
+              {a.plan}
+            </span>
+          )}
+          {a.primary && (
+            <span className="chip" data-tone="success" title={t("providers.primaryHint")}>
+              {t("providers.primary")}
+            </span>
+          )}
+          {a.disabled && <span className="chip">{t("providers.disabled")}</span>}
+          <span className="provider-account-actions">
+            {!a.primary && !a.disabled && (
+              <button type="button" className="button" data-variant="ghost" disabled={busy !== null} title={t("providers.primaryHint")} onClick={() => void change(a, i, "primary")}>
+                {t("providers.makePrimary")}
+              </button>
+            )}
+            {!a.primary && (
+              <button type="button" className="button" data-variant="ghost" disabled={busy !== null} onClick={() => void change(a, i, a.disabled ? "enable" : "disable")}>
+                {t(a.disabled ? "providers.enable" : "providers.disable")}
+              </button>
+            )}
+            {!a.primary && (
+              <button type="button" className="button" data-variant="ghost" disabled={busy !== null} onClick={() => void change(a, i, "remove")}>
+                {t("providers.remove")}
+              </button>
+            )}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ProviderRow({ provider, onChanged, onSignIn }: { provider: ProviderChoice; onChanged(): void; onSignIn(p: ProviderChoice, add?: boolean): void }) {
   const workspaceId = useApp((s) => s.workspace?.id ?? "");
   const toast = useApp((s) => s.toast);
   const [editing, setEditing] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [testing, setTesting] = useState(false);
 
   const test = async () => {
@@ -107,9 +186,9 @@ function ProviderRow({ provider, onChanged, onSignIn }: { provider: ProviderChoi
           </span>
         </span>
         {provider.configured && (
-          <span className="chip" data-tone="success">
+          <span className="chip" data-tone="success" title={(provider.accounts ?? 0) > 1 ? t("providers.accountsHint") : undefined}>
             <IconCheck />
-            {t("providers.connected")}
+            {(provider.accounts ?? 0) > 1 ? t("providers.accountsCount").replace("{n}", String(provider.accounts)) : t("providers.connected")}
           </span>
         )}
         {provider.configured && !provider.account && (
@@ -117,16 +196,41 @@ function ProviderRow({ provider, onChanged, onSignIn }: { provider: ProviderChoi
             {t("providers.test")}
           </button>
         )}
+        {provider.configured && provider.account && (
+          <button type="button" className="button" title={t("providers.accountsHint")} onClick={() => onSignIn(provider, true)}>
+            {t("providers.addAccount")}
+          </button>
+        )}
+        {provider.configured && !provider.account && (
+          <button type="button" className="button" title={t("providers.accountsHint")} aria-expanded={adding} onClick={() => { setAdding(!adding); setEditing(false); }}>
+            {t("providers.addKey")}
+          </button>
+        )}
         {provider.account ? (
           <button type="button" className="button" data-variant={provider.configured ? undefined : "primary"} onClick={() => onSignIn(provider)}>
             {t(provider.configured ? "providers.signInAgain" : "providers.signIn")}
           </button>
         ) : (
-          <button type="button" className="button" aria-expanded={editing} onClick={() => setEditing(!editing)}>
+          <button type="button" className="button" aria-expanded={editing} onClick={() => { setEditing(!editing); setAdding(false); }}>
             {t(provider.configured ? "providers.change" : "providers.connect")}
           </button>
         )}
       </div>
+      {provider.configured && <AccountList provider={provider} onChanged={onChanged} />}
+      {!provider.account && (
+        <Collapse open={adding}>
+          {adding && (
+            <KeyForm
+              provider={provider}
+              add
+              onSaved={() => {
+                setAdding(false);
+                onChanged();
+              }}
+            />
+          )}
+        </Collapse>
+      )}
       {!provider.account && (
         <Collapse open={editing}>
           {editing && (
@@ -144,15 +248,17 @@ function ProviderRow({ provider, onChanged, onSignIn }: { provider: ProviderChoi
   );
 }
 
-function SignIn({ provider, onClose, onDone }: { provider: ProviderChoice | null; onClose(): void; onDone(): void }) {
-  return provider ? <AccountLogin key={provider.id} provider={provider} onClose={onClose} onDone={onDone} /> : null;
+type SigningIn = { provider: ProviderChoice; add?: boolean };
+
+function SignIn({ signingIn, onClose, onDone }: { signingIn: SigningIn | null; onClose(): void; onDone(): void }) {
+  return signingIn ? <AccountLogin key={`${signingIn.provider.id}:${signingIn.add ? "add" : "replace"}`} provider={signingIn.provider} add={signingIn.add} onClose={onClose} onDone={onDone} /> : null;
 }
 
 /** Every provider, grouped by how it connects. */
 export function Providers() {
   const { providers, load } = useProviders();
   const [query, setQuery] = useState("");
-  const [signingIn, setSigningIn] = useState<ProviderChoice | null>(null);
+  const [signingIn, setSigningIn] = useState<SigningIn | null>(null);
 
   const groups = useMemo(() => {
     const q = query.trim().toLocaleLowerCase();
@@ -174,12 +280,12 @@ export function Providers() {
             <span className="setting-hint">{t(group.hint)}</span>
           </div>
           {group.items.map((p) => (
-            <ProviderRow key={p.id} provider={p} onChanged={load} onSignIn={setSigningIn} />
+            <ProviderRow key={p.id} provider={p} onChanged={load} onSignIn={(provider, add) => setSigningIn({ provider, add })} />
           ))}
         </section>
       ))}
       {providers !== null && groups.length === 0 && <div className="sidebar-empty">{t("sidebar.noResults")}</div>}
-      <SignIn provider={signingIn} onClose={() => setSigningIn(null)} onDone={load} />
+      <SignIn signingIn={signingIn} onClose={() => setSigningIn(null)} onDone={load} />
     </div>
   );
 }
@@ -187,7 +293,7 @@ export function Providers() {
 /** The first run: subscriptions as tiles, with keys a step further. */
 export function ProviderTiles() {
   const { providers, load } = useProviders();
-  const [signingIn, setSigningIn] = useState<ProviderChoice | null>(null);
+  const [signingIn, setSigningIn] = useState<SigningIn | null>(null);
   const [keys, setKeys] = useState(false);
   const accounts = (providers ?? []).filter((p) => p.account);
 
@@ -195,7 +301,7 @@ export function ProviderTiles() {
     <div className="provider-tiles-wrap">
       <div className="provider-tiles">
         {accounts.map((p) => (
-          <button key={p.id} type="button" className="provider-tile" data-on={p.configured || undefined} onClick={() => setSigningIn(p)}>
+          <button key={p.id} type="button" className="provider-tile" data-on={p.configured || undefined} onClick={() => setSigningIn({ provider: p })}>
             <ProviderLogo id={p.id} size={24} />
             <span className="provider-tile-name">{p.name}</span>
             {p.configured && <IconCheck />}
@@ -213,7 +319,7 @@ export function ProviderTiles() {
           </div>
         )}
       </Collapse>
-      <SignIn provider={signingIn} onClose={() => setSigningIn(null)} onDone={load} />
+      <SignIn signingIn={signingIn} onClose={() => setSigningIn(null)} onDone={load} />
     </div>
   );
 }

@@ -241,6 +241,22 @@ export interface ProviderChoice {
   configured: boolean;
   /** Signs in through a browser instead of with a key. */
   account?: boolean;
+  /** Signed-in accounts or keys; the next one takes over when one runs out of quota. */
+  accounts?: number;
+  /** Each saved account, the first account first; no secrets. */
+  account_list?: ProviderAccount[];
+}
+
+export interface ProviderAccount {
+  slot: string;
+  /** Email of a sign-in, or the name given to a key. */
+  label?: string;
+  /** Plan tag such as "Free", "Pro", "Plus", "Max" or "Ultra". */
+  plan?: string;
+  kind: "sign-in" | "key";
+  /** The first account: its plan decides the model list, new sessions start on it. */
+  primary?: boolean;
+  disabled?: boolean;
 }
 
 export interface LoginView {

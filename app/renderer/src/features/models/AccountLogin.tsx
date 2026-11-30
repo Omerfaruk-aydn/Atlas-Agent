@@ -14,7 +14,7 @@ import { ProviderLogo } from "./ProviderLogo";
 const POLL_MS = 1000;
 const CLOSE_AFTER_MS = 900;
 
-export function AccountLogin({ provider, onClose, onDone }: { provider: ProviderChoice; onClose(): void; onDone(): void }) {
+export function AccountLogin({ provider, add, onClose, onDone }: { provider: ProviderChoice; add?: boolean; onClose(): void; onDone(): void }) {
   const workspaceId = useApp((s) => s.workspace?.id ?? "");
   const reloadCatalog = useApp((s) => s.reloadCatalog);
   const toast = useApp((s) => s.toast);
@@ -37,7 +37,7 @@ export function AccountLogin({ provider, onClose, onDone }: { provider: Provider
     setView(null);
     setOpened(false);
     http
-      .post<LoginView>(path)
+      .post<LoginView>(add ? `${path}?add=1` : path)
       .then((started) => {
         if (!live) return;
         setView(started);
@@ -50,7 +50,7 @@ export function AccountLogin({ provider, onClose, onDone }: { provider: Provider
     return () => {
       live = false;
     };
-  }, [path, attempt, openPage]);
+  }, [path, add, attempt, openPage]);
 
   const waiting = view?.state === "waiting";
   useEffect(() => {
@@ -68,11 +68,11 @@ export function AccountLogin({ provider, onClose, onDone }: { provider: Provider
   useEffect(() => {
     if (!done) return;
     void reloadCatalog().catch(() => {});
-    toast(`${provider.name}: ${t("providers.connected")}`);
+    toast(`${provider.name}: ${t(add ? "providers.accountAdded" : "providers.connected")}`);
     finish.current.onDone();
     const timer = setTimeout(() => finish.current.onClose(), CLOSE_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [done, provider.name, reloadCatalog, toast]);
+  }, [done, add, provider.name, reloadCatalog, toast]);
 
   const cancel = () => {
     if (waiting) void http.del(path).catch(() => {});
@@ -85,11 +85,12 @@ export function AccountLogin({ provider, onClose, onDone }: { provider: Provider
   };
 
   return (
-    <Modal open onClose={cancel} title={t("login.title").replace("{name}", provider.name)} hideTitle className="login">
+    <Modal open onClose={cancel} title={t(add ? "login.addTitle" : "login.title").replace("{name}", provider.name)} hideTitle className="login">
       <div className="login-head">
         <ProviderLogo id={provider.id} size={36} />
-        <h2>{t("login.title").replace("{name}", provider.name)}</h2>
+        <h2>{t(add ? "login.addTitle" : "login.title").replace("{name}", provider.name)}</h2>
       </div>
+      {add && !done && <p className="modal-text">{t("login.addBody")}</p>}
 
       {!view && <p className="login-status"><span className="spinner" />{t("login.starting")}</p>}
 

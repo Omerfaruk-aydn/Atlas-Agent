@@ -72,6 +72,10 @@ atlas login antigravity
 # Authenticate with a Claude Pro/Max/Team account
 atlas login claude
 
+# Add a second Antigravity account; when one runs out of quota,
+# requests move to the next one
+atlas login antigravity --add
+
 # Authenticate with a Meta Muse Code subscription
 atlas login muse
 
@@ -153,6 +157,14 @@ atlas login -f copilot
 		defer cleanup()
 
 		force, _ := cmd.Flags().GetBool("force")
+		if add, _ := cmd.Flags().GetBool("add"); add {
+			adder := &accountAddingWorkspace{Workspace: ws}
+			ws = adder
+			force = true
+			defer func() {
+				describeSavedAccount(adder)
+			}()
+		}
 		if !usesKey || oauth.IsCodingPlanProvider(string(keyProvider.ID)) {
 			printAccountRiskWarning(cmd.ErrOrStderr())
 		}
@@ -196,6 +208,7 @@ atlas login -f copilot
 
 func init() {
 	loginCmd.Flags().BoolP("force", "f", false, "Force re-authentication even if already logged in")
+	loginCmd.Flags().Bool("add", false, "Add another account of the same platform; Atlas moves to the next account when one runs out of quota")
 	loginCmd.Flags().Bool("api-key-stdin", false, "Read an API or Token Plan key from standard input")
 	loginCmd.Flags().String("region", "", "MiniMax subscription region: global (default) or cn")
 	loginCmd.Flags().Bool("list", false, "List API-key providers and account sign-in platforms")

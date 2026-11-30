@@ -113,6 +113,43 @@ func TestRestrictToAccount(t *testing.T) {
 	}
 }
 
+// TestRestrictToAccountCombinesTheAccounts: a free main account next to a
+// Pro one still lists the Pro models, and each account's own list is kept
+// so requests go only to accounts whose plan has the model.
+func TestRestrictToAccountCombinesTheAccounts(t *testing.T) {
+	t.Parallel()
+	catalog := []string{"gemini-4-neon", "gemini-4-carbon", "gemini-4-hydrogen", "gpt-oss-120b"}
+	store := &ConfigStore{
+		globalDataPath: filepath.Join(t.TempDir(), "atlas.json"),
+		accountModels: func(_ context.Context, _, _ string, token oauth.Token, _ string) (accountModels, error) {
+			switch token.RefreshToken {
+			case "pro":
+				return accountModels{Models: catalog, Tier: "g1-pro-tier"}, nil
+			case "free":
+				return accountModels{Models: catalog, Tier: "free-tier"}, nil
+			}
+			return accountModels{}, errors.New("offline")
+		},
+	}
+	provider := accountProvider("antigravity", catalog...)
+	provider.OAuthToken = &oauth.Token{AccessToken: "a", RefreshToken: "free", PlanType: "free-tier"}
+	provider.Accounts = map[string]ProviderAccount{
+		"account-2": {OAuthToken: &oauth.Token{AccessToken: "b", RefreshToken: "pro", PlanType: "g1-pro-tier"}},
+		"account-3": {OAuthToken: &oauth.Token{AccessToken: "c", RefreshToken: "unknown"}, Disable: true},
+	}
+	store.restrictToAccount(t.Context(), &provider, nil)
+
+	require.Equal(t, catalog, modelIDs(provider.Models), "the Pro account's models stay listed, in catalog order")
+	require.True(t, provider.AccountModels)
+	require.Equal(t, map[string][]string{
+		PrimaryAccountSlot: {"gemini-4-hydrogen", "gpt-oss-120b"},
+		"account-2":        catalog,
+	}, provider.AccountModelIDs)
+	require.False(t, provider.AccountAllows(PrimaryAccountSlot, "gemini-4-carbon"))
+	require.True(t, provider.AccountAllows("account-2", "gemini-4-carbon"))
+	require.True(t, provider.AccountAllows("account-9", "gemini-4-carbon"), "an unknown account may use every model")
+}
+
 func TestRestrictToAccountKeepsDeclaredModelsAndCaches(t *testing.T) {
 	t.Parallel()
 	store, calls := accountStore(t, accountModels{AutoOnly: true}, nil)

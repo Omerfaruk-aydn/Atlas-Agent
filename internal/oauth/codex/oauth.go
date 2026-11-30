@@ -244,7 +244,7 @@ func doTokenRequest(ctx context.Context, form url.Values) (*oauth.Token, error) 
 		return nil, errors.New("token response missing access_token")
 	}
 
-	accountID, planType := parseAccountClaims(tr.IDToken)
+	accountID, planType, email := parseAccountClaims(tr.IDToken)
 
 	tok := &oauth.Token{
 		AccessToken:  tr.AccessToken,
@@ -252,32 +252,35 @@ func doTokenRequest(ctx context.Context, form url.Values) (*oauth.Token, error) 
 		ExpiresIn:    tr.ExpiresIn,
 		AccountID:    accountID,
 		PlanType:     planType,
+		Email:        email,
 	}
 	tok.SetExpiresAt()
 	return tok, nil
 }
 
 // parseAccountClaims decodes the ChatGPT account id and plan type out of
-// the id_token's payload segment. Not signature-verified: the token was
-// handed to us directly by auth.openai.com over TLS in the token exchange
-// response, so there is no untrusted party in a position to forge it here.
-func parseAccountClaims(idToken string) (accountID, planType string) {
+// the id_token's payload segment, with the account's email. Not
+// signature-verified: the token was handed to us directly by
+// auth.openai.com over TLS in the token exchange response, so there is no
+// untrusted party in a position to forge it here.
+func parseAccountClaims(idToken string) (accountID, planType, email string) {
 	parts := strings.Split(idToken, ".")
 	if len(parts) != 3 {
-		return "", ""
+		return "", "", ""
 	}
 	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
 	if err != nil {
-		return "", ""
+		return "", "", ""
 	}
 	var claims struct {
-		Auth struct {
+		Email string `json:"email"`
+		Auth  struct {
 			ChatGPTAccountID string `json:"chatgpt_account_id"`
 			ChatGPTPlanType  string `json:"chatgpt_plan_type"`
 		} `json:"https://api.openai.com/auth"`
 	}
 	if err := json.Unmarshal(payload, &claims); err != nil {
-		return "", ""
+		return "", "", ""
 	}
-	return claims.Auth.ChatGPTAccountID, claims.Auth.ChatGPTPlanType
+	return claims.Auth.ChatGPTAccountID, claims.Auth.ChatGPTPlanType, claims.Email
 }

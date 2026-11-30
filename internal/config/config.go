@@ -128,6 +128,16 @@ type ProviderConfig struct {
 	// session or turn against this provider tries the next key in line
 	// instead of the one that just got rate-limited.
 	APIKeys []string `json:"api_keys,omitempty" jsonschema:"description=Additional API keys for this provider (separate accounts/subscriptions)\\, rotated round-robin across sessions,example=[\"$OPENAI_API_KEY_2\"\\,\"$OPENAI_API_KEY_3\"]"`
+	// Accounts holds further signed-in accounts or keys for this same
+	// provider, keyed by a stable slot id (see AccountSlot). The top-level
+	// api_key/oauth pair stays the first account. When the account in use
+	// runs out of quota, requests move to the next one without the user
+	// noticing; see internal/agent/account_pool.go.
+	Accounts map[string]ProviderAccount `json:"accounts,omitempty" jsonschema:"description=Additional accounts for this provider (separate subscriptions or OAuth sign-ins)\\, used in order when the current one runs out of quota"`
+	// AccountStrategy picks how accounts share the load: "sticky" (the
+	// default) stays on one account until it runs out, "round_robin"
+	// starts each new session on the next account.
+	AccountStrategy string `json:"account_strategy,omitempty" jsonschema:"enum=sticky,enum=round_robin,description=How additional accounts share the load,default=sticky"`
 	// The original API key template before resolution (for re-resolution on auth errors).
 	APIKeyTemplate string `json:"-"`
 	// OAuthToken for providers that use OAuth2 authentication.

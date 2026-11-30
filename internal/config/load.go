@@ -79,6 +79,7 @@ func load(workingDir, dataDir string, debug, safeMode bool) (*ConfigStore, error
 		workspacePath:  filepath.Join(cfg.Options.DataDirectory, fmt.Sprintf("%s.json", appName)),
 		loadedPaths:    loadedPaths,
 		accountModels:  fetchAccountModels,
+		accountEmail:   fetchAccountEmail,
 	}
 
 	if debug {
@@ -413,28 +414,8 @@ func (c *Config) configureProviders(ctx context.Context, store *ConfigStore, env
 			store.RemoveConfigField(ScopeGlobal, "providers.anthropic")
 			c.Providers.Del(string(p.ID))
 			continue
-		case p.ID == catwalk.InferenceProviderCopilot && config.OAuthToken != nil:
-			prepared.SetupGitHubCopilot()
-		case p.ID == catwalk.InferenceProviderChatGPT && config.OAuthToken != nil:
-			prepared.SetupChatGPT()
-		case p.ID == catwalk.InferenceProviderKimiCode && config.OAuthToken != nil:
-			prepared.SetupKimiCode()
-		case p.ID == catwalk.InferenceProviderAntigravity && config.OAuthToken != nil:
-			prepared.SetupAntigravity()
-		case p.ID == catwalk.InferenceProviderClaude && config.OAuthToken != nil:
-			prepared.SetupClaude()
-		case p.ID == catwalk.InferenceProviderWindsurf && config.OAuthToken != nil:
-			prepared.SetupWindsurf()
-		case p.ID == catwalk.InferenceProviderJetBrains && config.OAuthToken != nil:
-			prepared.SetupJetBrains()
-		case p.ID == catwalk.InferenceProviderAugment && config.OAuthToken != nil:
-			prepared.SetupAugment()
-		case p.ID == catwalk.InferenceProviderFactory && config.OAuthToken != nil:
-			prepared.SetupFactory()
-		case p.ID == catwalk.InferenceProviderCodeRabbit && config.OAuthToken != nil:
-			prepared.SetupCodeRabbit()
-		case p.ID == catwalk.InferenceProviderZed && config.OAuthToken != nil:
-			prepared.SetupZed()
+		case config.OAuthToken != nil:
+			prepared.SetupOAuth()
 		}
 
 		switch p.ID {

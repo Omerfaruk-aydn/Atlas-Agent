@@ -133,6 +133,9 @@ type ConfigStore struct {
 	// sets it; a store without it leaves catalogs untouched.
 	accountModels accountModelsFetcher
 	accountCache  accountModelsCache
+	// accountEmail looks up the email of a signed-in account whose token
+	// lacks one. Load sets it; a store without it never looks.
+	accountEmail func(ctx context.Context, providerID, accessToken string) (string, error)
 
 	// authSignalMu guards authSignals, which maps provider IDs to
 	// channels that WaitForTokenChange blocks on. SignalAuthComplete
@@ -608,30 +611,7 @@ func (s *ConfigStore) SetProviderAPIKey(scope Scope, providerID string, apiKey a
 		setKeyOrToken = func() {
 			providerConfig.APIKey = v.AccessToken
 			providerConfig.OAuthToken = v
-			switch providerID {
-			case string(catwalk.InferenceProviderCopilot):
-				providerConfig.SetupGitHubCopilot()
-			case string(catwalk.InferenceProviderChatGPT):
-				providerConfig.SetupChatGPT()
-			case string(catwalk.InferenceProviderKimiCode):
-				providerConfig.SetupKimiCode()
-			case string(catwalk.InferenceProviderAntigravity):
-				providerConfig.SetupAntigravity()
-			case string(catwalk.InferenceProviderClaude):
-				providerConfig.SetupClaude()
-			case string(catwalk.InferenceProviderWindsurf):
-				providerConfig.SetupWindsurf()
-			case string(catwalk.InferenceProviderJetBrains):
-				providerConfig.SetupJetBrains()
-			case string(catwalk.InferenceProviderAugment):
-				providerConfig.SetupAugment()
-			case string(catwalk.InferenceProviderFactory):
-				providerConfig.SetupFactory()
-			case string(catwalk.InferenceProviderCodeRabbit):
-				providerConfig.SetupCodeRabbit()
-			case string(catwalk.InferenceProviderZed):
-				providerConfig.SetupZed()
-			}
+			providerConfig.SetupOAuth()
 		}
 	}
 
@@ -690,9 +670,20 @@ func (s *ConfigStore) SetProviderAPIKey(scope Scope, providerID string, apiKey a
 //     time. A process that acquires the lock after a peer rotated finds the
 //     peer's fresh token on disk and adopts it instead of exchanging.
 func (s *ConfigStore) RefreshOAuthToken(ctx context.Context, scope Scope, providerID string) error {
-	key := fmt.Sprintf("%d\x00%s", scope, providerID)
+	return s.RefreshAccountToken(ctx, scope, providerID, PrimaryAccountSlot)
+}
+
+// RefreshAccountToken refreshes the OAuth token of one account of a
+// provider: PrimaryAccountSlot for the top-level one, or a slot of
+// ProviderConfig.Accounts. It is single-flighted per account the same way
+// RefreshOAuthToken is, so separate accounts refresh independently.
+func (s *ConfigStore) RefreshAccountToken(ctx context.Context, scope Scope, providerID, slot string) error {
+	if slot == "" {
+		slot = PrimaryAccountSlot
+	}
+	key := fmt.Sprintf("%d\x00%s\x00%s", scope, providerID, slot)
 	_, err, _ := s.refreshSF.Do(key, func() (any, error) {
-		return nil, s.refreshOAuthTokenLocked(ctx, scope, providerID)
+		return nil, s.refreshOAuthTokenLocked(ctx, scope, providerID, slot)
 	})
 	return err
 }
@@ -700,16 +691,26 @@ func (s *ConfigStore) RefreshOAuthToken(ctx context.Context, scope Scope, provid
 // refreshOAuthTokenLocked performs the cross-process single-flighted
 // refresh. It is invoked through refreshSF, so at most one goroutine per
 // provider runs it at a time within this process.
-func (s *ConfigStore) refreshOAuthTokenLocked(ctx context.Context, scope Scope, providerID string) error {
+func (s *ConfigStore) refreshOAuthTokenLocked(ctx context.Context, scope Scope, providerID, slot string) error {
 	cfg := s.Config()
 	providerConfig, exists := cfg.Providers.Get(providerID)
 	if !exists {
 		return fmt.Errorf("provider %s not found", providerID)
 	}
-	if providerConfig.OAuthToken == nil {
-		return fmt.Errorf("provider %s does not have an OAuth token", providerID)
-	}
 	entryToken := providerConfig.OAuthToken
+	if slot != PrimaryAccountSlot {
+		entryToken = providerConfig.Accounts[slot].OAuthToken
+	}
+	if entryToken == nil {
+		if slot == PrimaryAccountSlot {
+			return fmt.Errorf("provider %s does not have an OAuth token", providerID)
+		}
+		return fmt.Errorf("provider %s account %s does not have an OAuth token", providerID, slot)
+	}
+	lockName := providerID
+	if slot != PrimaryAccountSlot {
+		lockName = providerID + "." + slot
+	}
 
 	// Acquire the per-provider cross-process refresh lock. This is a
 	// dedicated lock file, not the config-write lock, and it does not take
@@ -720,14 +721,14 @@ func (s *ConfigStore) refreshOAuthTokenLocked(ctx context.Context, scope Scope, 
 	// SetConfigFields), never the reverse, so no deadlock is possible.
 	lockCtx, cancel := context.WithTimeout(ctx, refreshLockDeadline)
 	defer cancel()
-	release, lockErr := lock.File(lockCtx, s.refreshLockPath(providerID))
+	release, lockErr := lock.File(lockCtx, s.refreshLockPath(lockName))
 	if lockErr != nil {
 		// Could not acquire the lock (peer wedged or deadline hit). Prefer a
 		// usable token already on disk over forcing our own exchange, which
 		// would risk reusing a rotated refresh token.
-		if diskToken := s.usableDiskToken(scope, providerID, entryToken); diskToken != nil {
+		if diskToken := s.usableDiskToken(scope, providerID, slot, entryToken); diskToken != nil {
 			slog.Warn("Refresh lock unavailable; adopting token from disk", "provider", providerID, "error", lockErr)
-			return s.applyToken(providerConfig, diskToken, providerID)
+			return s.applyAccountToken(providerConfig, diskToken, providerID, slot)
 		}
 		return fmt.Errorf("acquire refresh lock for provider %s: %w", providerID, lockErr)
 	}
@@ -739,10 +740,10 @@ func (s *ConfigStore) refreshOAuthTokenLocked(ctx context.Context, scope Scope, 
 	// to its refresh token for the exchange below. Presenting our own
 	// already-rotated refresh token would trip the provider's reuse
 	// detection and revoke the whole family, forcing an interactive login.
-	if diskToken := s.newerDiskToken(scope, providerID, entryToken); diskToken != nil {
+	if diskToken := s.newerDiskToken(scope, providerID, slot, entryToken); diskToken != nil {
 		if !diskToken.IsExpired() {
 			slog.Info("Adopting token refreshed by another session", "provider", providerID)
-			return s.applyToken(providerConfig, diskToken, providerID)
+			return s.applyAccountToken(providerConfig, diskToken, providerID, slot)
 		}
 		slog.Info("Exchanging with refresh token rotated by another session", "provider", providerID)
 		entryToken = diskToken
@@ -755,10 +756,10 @@ func (s *ConfigStore) refreshOAuthTokenLocked(ctx context.Context, scope Scope, 
 		// The exchange may have failed because a peer rotated the refresh
 		// token in a window we did not cover. Re-check disk: adopt a usable
 		// token, or retry once with the peer's newer refresh token.
-		if diskToken := s.newerDiskToken(scope, providerID, entryToken); diskToken != nil {
+		if diskToken := s.newerDiskToken(scope, providerID, slot, entryToken); diskToken != nil {
 			if !diskToken.IsExpired() {
 				slog.Info("Adopting token refreshed by another session after exchange failure", "provider", providerID)
-				return s.applyToken(providerConfig, diskToken, providerID)
+				return s.applyAccountToken(providerConfig, diskToken, providerID, slot)
 			}
 			slog.Info("Retrying exchange with refresh token rotated by another session", "provider", providerID)
 			entryToken = diskToken
@@ -774,13 +775,20 @@ func (s *ConfigStore) refreshOAuthTokenLocked(ctx context.Context, scope Scope, 
 
 	slog.Info("Successfully refreshed OAuth token", "provider", providerID)
 	refreshedToken = preserveRefreshMetadata(refreshedToken, entryToken)
-	if err := s.applyToken(providerConfig, refreshedToken, providerID); err != nil {
+	if refreshedToken.Email == "" && s.accountEmail != nil {
+		// Accounts saved before sign-in recorded the email learn it here,
+		// so they can be told apart in the account list.
+		if email, err := s.accountEmail(ctx, providerID, refreshedToken.AccessToken); err == nil {
+			refreshedToken.Email = email
+		}
+	}
+	if err := s.applyAccountToken(providerConfig, refreshedToken, providerID, slot); err != nil {
 		return err
 	}
 
 	if err := s.SetConfigFields(scope, map[string]any{
-		fmt.Sprintf("providers.%s.api_key", providerID): refreshedToken.AccessToken,
-		fmt.Sprintf("providers.%s.oauth", providerID):   refreshedToken,
+		AccountConfigKey(providerID, slot, "api_key"): refreshedToken.AccessToken,
+		AccountConfigKey(providerID, slot, "oauth"):   refreshedToken,
 	}); err != nil {
 		return fmt.Errorf("failed to persist refreshed token: %w", err)
 	}
@@ -891,8 +899,8 @@ func (s *ConfigStore) SignalAuthComplete(providerID string) {
 // the provider will still accept even after its access token ages out.
 // Callers decide whether to adopt the token wholesale or merely borrow its
 // refresh token.
-func (s *ConfigStore) newerDiskToken(scope Scope, providerID string, entryToken *oauth.Token) *oauth.Token {
-	diskToken, err := s.loadTokenFromDisk(scope, providerID)
+func (s *ConfigStore) newerDiskToken(scope Scope, providerID, slot string, entryToken *oauth.Token) *oauth.Token {
+	diskToken, err := s.loadAccountTokenFromDisk(scope, providerID, slot)
 	if err != nil {
 		slog.Warn("Failed to read token from config file", "provider", providerID, "error", err)
 		return nil
@@ -919,8 +927,8 @@ func (s *ConfigStore) newerDiskToken(scope Scope, providerID string, entryToken 
 // usableDiskToken returns the on-disk token only when it is both newer
 // than entryToken and still valid, meaning it can be adopted as-is with
 // no exchange at all.
-func (s *ConfigStore) usableDiskToken(scope Scope, providerID string, entryToken *oauth.Token) *oauth.Token {
-	diskToken := s.newerDiskToken(scope, providerID, entryToken)
+func (s *ConfigStore) usableDiskToken(scope Scope, providerID, slot string, entryToken *oauth.Token) *oauth.Token {
+	diskToken := s.newerDiskToken(scope, providerID, slot, entryToken)
 	if diskToken == nil || diskToken.IsExpired() {
 		return nil
 	}
@@ -986,34 +994,25 @@ func (s *ConfigStore) refreshLockPath(providerID string) string {
 	return filepath.Join(dir, fmt.Sprintf("%s.refresh.lock", providerID))
 }
 
-// applyToken updates the in-memory provider config with the given token.
-func (s *ConfigStore) applyToken(providerConfig ProviderConfig, token *oauth.Token, providerID string) error {
+// applyAccountToken updates the in-memory provider config with the given
+// token for one account.
+func (s *ConfigStore) applyAccountToken(providerConfig ProviderConfig, token *oauth.Token, providerID, slot string) error {
+	if slot != PrimaryAccountSlot {
+		accounts := maps.Clone(providerConfig.Accounts)
+		if accounts == nil {
+			accounts = map[string]ProviderAccount{}
+		}
+		account := accounts[slot]
+		account.OAuthToken = token
+		account.APIKey = token.AccessToken
+		accounts[slot] = account
+		providerConfig.Accounts = accounts
+		s.Config().Providers.Set(providerID, providerConfig)
+		return nil
+	}
 	providerConfig.OAuthToken = token
 	providerConfig.APIKey = token.AccessToken
-	switch providerID {
-	case string(catwalk.InferenceProviderCopilot):
-		providerConfig.SetupGitHubCopilot()
-	case string(catwalk.InferenceProviderChatGPT):
-		providerConfig.SetupChatGPT()
-	case string(catwalk.InferenceProviderKimiCode):
-		providerConfig.SetupKimiCode()
-	case string(catwalk.InferenceProviderAntigravity):
-		providerConfig.SetupAntigravity()
-	case string(catwalk.InferenceProviderClaude):
-		providerConfig.SetupClaude()
-	case string(catwalk.InferenceProviderWindsurf):
-		providerConfig.SetupWindsurf()
-	case string(catwalk.InferenceProviderJetBrains):
-		providerConfig.SetupJetBrains()
-	case string(catwalk.InferenceProviderAugment):
-		providerConfig.SetupAugment()
-	case string(catwalk.InferenceProviderFactory):
-		providerConfig.SetupFactory()
-	case string(catwalk.InferenceProviderCodeRabbit):
-		providerConfig.SetupCodeRabbit()
-	case string(catwalk.InferenceProviderZed):
-		providerConfig.SetupZed()
-	}
+	providerConfig.SetupOAuth()
 	s.Config().Providers.Set(providerID, providerConfig)
 	return nil
 }
@@ -1022,6 +1021,12 @@ func (s *ConfigStore) applyToken(providerConfig ProviderConfig, token *oauth.Tok
 // config file on disk. Returns nil if the token is not found or matches the
 // current in-memory token.
 func (s *ConfigStore) loadTokenFromDisk(scope Scope, providerID string) (*oauth.Token, error) {
+	return s.loadAccountTokenFromDisk(scope, providerID, PrimaryAccountSlot)
+}
+
+// loadAccountTokenFromDisk reads one account's OAuth token from the config
+// file on disk.
+func (s *ConfigStore) loadAccountTokenFromDisk(scope Scope, providerID, slot string) (*oauth.Token, error) {
 	path, err := s.configPath(scope)
 	if err != nil {
 		return nil, err
@@ -1035,7 +1040,7 @@ func (s *ConfigStore) loadTokenFromDisk(scope Scope, providerID string) (*oauth.
 		return nil, err
 	}
 
-	oauthKey := fmt.Sprintf("providers.%s.oauth", providerID)
+	oauthKey := AccountConfigKey(providerID, slot, "oauth")
 	oauthResult := gjson.Get(string(data), oauthKey)
 	if !oauthResult.Exists() {
 		return nil, nil

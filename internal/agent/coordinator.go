@@ -2384,7 +2384,9 @@ func (c *coordinator) pickAPIKey(providerCfg config.ProviderConfig) string {
 	return c.credentials.Pick(providerCfg.ID, credentials.CandidateAPIKeys(providerCfg.APIKey, providerCfg.APIKeys))
 }
 
-func (c *coordinator) buildProvider(providerCfg config.ProviderConfig, model config.SelectedModel, isSubAgent bool) (fantasy.Provider, error) {
+// buildSingleProvider builds the provider for the one account providerCfg
+// authenticates as.
+func (c *coordinator) buildSingleProvider(providerCfg config.ProviderConfig, model config.SelectedModel, isSubAgent bool) (fantasy.Provider, error) {
 	if reason := catwalk.UnavailableProviderReason(providerCfg.Type, catwalk.InferenceProvider(providerCfg.ID)); reason != "" {
 		return nil, fmt.Errorf("provider %s is unavailable: %s", providerCfg.ID, reason)
 	}

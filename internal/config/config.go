@@ -196,6 +196,19 @@ type ProviderConfig struct {
 	// account may use, so pickers must not add catalog models back. It is
 	// set at load time and never read from a config file.
 	AccountModels bool `json:"account_models,omitempty" jsonschema:"-"`
+
+	// AccountModelIDs lists, per account slot, the models that account's
+	// plan may use, for the accounts whose list is known. A provider with
+	// several accounts lists in Models every model at least one of them
+	// may use. It is set at load time and never read from a config file.
+	AccountModelIDs map[string][]string `json:"account_model_ids,omitempty" jsonschema:"-"`
+}
+
+// AccountAllows reports whether the account in slot may use modelID. An
+// account whose model list is unknown may use every model.
+func (c ProviderConfig) AccountAllows(slot, modelID string) bool {
+	ids, known := c.AccountModelIDs[slot]
+	return !known || slices.Contains(ids, modelID)
 }
 
 // ToProvider converts the [ProviderConfig] to a [catwalk.Provider].

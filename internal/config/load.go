@@ -473,6 +473,7 @@ func (c *Config) configureProviders(ctx context.Context, store *ConfigStore, env
 		// A custom endpoint is not the account's own service, so its model
 		// list is left alone.
 		prepared.AccountModels = false
+		prepared.AccountModelIDs = nil
 		if prepared.BaseURL == builtInEndpoint {
 			store.restrictToAccount(ctx, &prepared, config.Models)
 		}

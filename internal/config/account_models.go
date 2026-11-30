@@ -141,43 +141,107 @@ func (s *ConfigStore) lookupAccountModels(ctx context.Context, providerID, baseU
 	return fresh, true
 }
 
-// restrictToAccount narrows a signed-in provider's models to what the
-// account may use. Models the user declared themselves are always kept.
+// restrictToAccount narrows a signed-in provider's models to what its
+// accounts may use. With several signed-in accounts the provider keeps
+// every model at least one account may use, and AccountModelIDs records
+// each account's own list, so a request for a model goes only to the
+// accounts whose plan has it. Models the user declared themselves are
+// always kept.
 func (s *ConfigStore) restrictToAccount(ctx context.Context, provider *ProviderConfig, declared []catwalk.Model) {
 	id := provider.ID
-	if s == nil || s.accountModels == nil || provider.OAuthToken == nil ||
+	if s == nil || s.accountModels == nil ||
 		(id != string(catwalk.InferenceProviderCopilot) && id != string(catwalk.InferenceProviderAntigravity)) {
 		return
 	}
-	account, ok := s.lookupAccountModels(ctx, id, provider.BaseURL, *provider.OAuthToken, provider.ExtraParams["project"])
-	if !ok {
+	catalog := provider.Models
+	perAccount := map[string][]catwalk.Model{}
+	for _, cred := range provider.Credentials() {
+		if cred.OAuthToken == nil {
+			continue
+		}
+		project := provider.ExtraParams["project"]
+		if cred.Slot != PrimaryAccountSlot {
+			project = provider.ForCredential(cred).ExtraParams["project"]
+		}
+		account, ok := s.lookupAccountModels(ctx, id, provider.BaseURL, *cred.OAuthToken, project)
+		if !ok {
+			continue
+		}
+		allowed := allowedForAccount(id, catalog, account)
+		if len(allowed) == 0 {
+			slog.Warn("The account's model list matched nothing in the catalog, keeping all models", "provider", id, "account", cred.Slot)
+			continue
+		}
+		perAccount[cred.Slot] = allowed
+	}
+	if len(perAccount) == 0 {
 		return
 	}
 
-	var allowed []catwalk.Model
+	// An account whose list is unknown may use the whole catalog.
+	var union []catwalk.Model
+	for _, cred := range provider.Credentials() {
+		allowed, known := perAccount[cred.Slot]
+		if !known {
+			allowed = catalog
+		}
+		for _, m := range allowed {
+			if !slices.ContainsFunc(union, func(u catwalk.Model) bool { return u.ID == m.ID }) {
+				union = append(union, m)
+			}
+		}
+	}
+	union = catalogOrder(union, catalog)
+	for _, m := range catalog {
+		isDeclared := slices.ContainsFunc(declared, func(d catwalk.Model) bool { return d.ID == m.ID })
+		if isDeclared && !slices.ContainsFunc(union, func(a catwalk.Model) bool { return a.ID == m.ID }) {
+			union = append(union, m)
+		}
+	}
+	ids := make(map[string][]string, len(perAccount))
+	for slot, allowed := range perAccount {
+		ids[slot] = modelIDList(allowed)
+	}
+	provider.Models = union
+	provider.AccountModels = true
+	provider.AccountModelIDs = ids
+}
+
+// allowedForAccount is the part of catalog one account may use.
+func allowedForAccount(providerID string, catalog []catwalk.Model, account accountModels) []catwalk.Model {
 	switch {
 	case account.AutoOnly:
-		allowed = []catwalk.Model{copilotAutoModel()}
-	case id == string(catwalk.InferenceProviderCopilot):
+		return []catwalk.Model{copilotAutoModel()}
+	case providerID == string(catwalk.InferenceProviderCopilot):
 		if len(account.Models) == 0 {
-			return
+			return nil
 		}
-		allowed = filterModels(provider.Models, func(m catwalk.Model) bool { return slices.Contains(account.Models, m.ID) })
+		return filterModels(catalog, func(m catwalk.Model) bool { return slices.Contains(account.Models, m.ID) })
 	default:
-		allowed = antigravityModels(provider.Models, account)
+		return antigravityModels(catalog, account)
 	}
-	if len(allowed) == 0 {
-		slog.Warn("The account's model list matched nothing in the catalog, keeping all models", "provider", id)
-		return
-	}
-	for _, m := range provider.Models {
-		isDeclared := slices.ContainsFunc(declared, func(d catwalk.Model) bool { return d.ID == m.ID })
-		if isDeclared && !slices.ContainsFunc(allowed, func(a catwalk.Model) bool { return a.ID == m.ID }) {
-			allowed = append(allowed, m)
+}
+
+// catalogOrder sorts models into the order of catalog, which lists a
+// provider's strongest models first; models not in catalog go last.
+func catalogOrder(models, catalog []catwalk.Model) []catwalk.Model {
+	rank := func(m catwalk.Model) int {
+		if i := slices.IndexFunc(catalog, func(c catwalk.Model) bool { return c.ID == m.ID }); i >= 0 {
+			return i
 		}
+		return len(catalog)
 	}
-	provider.Models = allowed
-	provider.AccountModels = true
+	out := slices.Clone(models)
+	slices.SortStableFunc(out, func(a, b catwalk.Model) int { return rank(a) - rank(b) })
+	return out
+}
+
+func modelIDList(models []catwalk.Model) []string {
+	ids := make([]string, len(models))
+	for i, m := range models {
+		ids[i] = m.ID
+	}
+	return ids
 }
 
 func filterModels(models []catwalk.Model, keep func(catwalk.Model) bool) []catwalk.Model {

@@ -42,6 +42,7 @@ func (g *Gateway) registerAppActions(api *http.ServeMux) {
 	api.HandleFunc("GET /api/workspaces/{id}/providers", g.withHub(g.handleProviders))
 	api.HandleFunc("POST /api/workspaces/{id}/providers/{provider}/key", g.withHub(g.handleProviderKey))
 	api.HandleFunc("POST /api/workspaces/{id}/providers/{provider}/test", g.withHub(g.handleProviderTest))
+	api.HandleFunc("POST /api/workspaces/{id}/providers/{provider}/accounts/{slot}", g.withHub(g.handleProviderAccount))
 	api.HandleFunc("POST /api/workspaces/{id}/providers/{provider}/login", g.withHub(g.handleLoginStart))
 	api.HandleFunc("GET /api/workspaces/{id}/providers/{provider}/login", g.withHub(g.handleLoginStatus))
 	api.HandleFunc("DELETE /api/workspaces/{id}/providers/{provider}/login", g.withHub(g.handleLoginCancel))
@@ -184,6 +185,87 @@ type providerChoice struct {
 	Configured bool   `json:"configured"`
 	// Account means the provider signs in through a browser, not with a key.
 	Account bool `json:"account"`
+	// Accounts counts the signed-in accounts or keys; Atlas moves to the
+	// next one when the one in use runs out of quota.
+	Accounts int `json:"accounts,omitempty"`
+	// AccountList describes each saved account, first account first.
+	AccountList []providerAccount `json:"account_list,omitempty"`
+}
+
+// providerAccount is one saved account of a provider, without its secret.
+type providerAccount struct {
+	Slot string `json:"slot"`
+	// Label is the account's email, or empty for an unnamed key.
+	Label string `json:"label,omitempty"`
+	// Plan is the plan tag ("Free", "Pro", "Ultra", ...), when known.
+	Plan     string `json:"plan,omitempty"`
+	Kind     string `json:"kind"`
+	Primary  bool   `json:"primary,omitempty"`
+	Disabled bool   `json:"disabled,omitempty"`
+}
+
+// providerAccounts lists the provider's saved accounts in use order, the
+// disabled ones last.
+func providerAccounts(p config.ProviderConfig) []providerAccount {
+	var out []providerAccount
+	listed := map[string]bool{}
+	for _, c := range p.Credentials() {
+		listed[c.Slot] = true
+		a := providerAccount{Slot: c.Slot, Label: c.Label, Plan: c.Plan, Kind: "key", Primary: c.Slot == config.PrimaryAccountSlot}
+		if c.OAuthToken != nil {
+			a.Kind = "sign-in"
+		}
+		out = append(out, a)
+	}
+	for _, slot := range config.AccountSlots(p.Accounts) {
+		acc := p.Accounts[slot]
+		if listed[slot] || (acc.APIKey == "" && acc.OAuthToken == nil) {
+			continue
+		}
+		a := providerAccount{Slot: slot, Label: acc.Label, Kind: "key", Disabled: true}
+		if acc.OAuthToken != nil {
+			a.Kind = "sign-in"
+			a.Plan = config.PlanTag(acc.OAuthToken.PlanType)
+			if a.Label == "" {
+				a.Label = acc.OAuthToken.Email
+			}
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+// handleProviderAccount makes a saved account the first one, removes it,
+// or disables or enables it, then brings the agent up on the result.
+func (g *Gateway) handleProviderAccount(w http.ResponseWriter, r *http.Request, h *hub) {
+	var req struct {
+		Action string `json:"action"`
+	}
+	if !decodeJSON(w, r, maxJSONBody, &req) {
+		return
+	}
+	switch req.Action {
+	case config.AccountActionPrimary, config.AccountActionRemove, config.AccountActionDisable, config.AccountActionEnable:
+	default:
+		writeError(w, http.StatusBadRequest, "action must be primary, remove, disable or enable")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 2*upstreamTimeout)
+	defer cancel()
+	id := "/workspaces/" + url.PathEscape(h.workspaceID())
+	body := proto.ConfigProviderAccountRequest{Scope: config.ScopeGlobal, ProviderID: r.PathValue("provider"), Slot: r.PathValue("slot"), Action: req.Action}
+	if err := g.sendJSON(ctx, http.MethodPost, id+"/config/provider-account", nil, body, nil); err != nil {
+		writeUpstreamError(w, err)
+		return
+	}
+	var agent proto.AgentInfo
+	if err := g.getJSON(ctx, id+"/agent", nil, &agent); err == nil && agent.IsReady {
+		if err := g.sendJSON(ctx, http.MethodPost, id+"/agent/update", nil, nil, nil); err != nil {
+			writeUpstreamError(w, err)
+			return
+		}
+	}
+	g.handleProviders(w, r, h)
 }
 
 func (g *Gateway) handleProviders(w http.ResponseWriter, r *http.Request, h *hub) {
@@ -204,8 +286,12 @@ func (g *Gateway) handleProviders(w http.ResponseWriter, r *http.Request, h *hub
 		return
 	}
 	enabled := map[string]bool{}
+	accounts := map[string]int{}
+	lists := map[string][]providerAccount{}
 	for _, p := range cfg.EnabledProviders() {
 		enabled[p.ID] = true
+		accounts[p.ID] = len(p.Credentials())
+		lists[p.ID] = providerAccounts(p)
 	}
 	out := make([]providerChoice, 0, len(known))
 	for _, p := range known {
@@ -213,7 +299,7 @@ func (g *Gateway) handleProviders(w http.ResponseWriter, r *http.Request, h *hub
 		if name == "" {
 			name = p.ID
 		}
-		out = append(out, providerChoice{ID: p.ID, Name: name, Models: len(p.Models), Configured: enabled[p.ID], Account: accountlogin.Supported(p.ID)})
+		out = append(out, providerChoice{ID: p.ID, Name: name, Models: len(p.Models), Configured: enabled[p.ID], Account: accountlogin.Supported(p.ID), Accounts: accounts[p.ID], AccountList: lists[p.ID]})
 	}
 	slices.SortStableFunc(out, func(a, b providerChoice) int {
 		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
@@ -226,6 +312,8 @@ func (g *Gateway) handleProviders(w http.ResponseWriter, r *http.Request, h *hub
 func (g *Gateway) handleProviderKey(w http.ResponseWriter, r *http.Request, h *hub) {
 	var req struct {
 		APIKey string `json:"api_key"`
+		// Add keeps the saved key and adds this one as a further account.
+		Add bool `json:"add"`
 	}
 	if !decodeJSON(w, r, maxJSONBody, &req) {
 		return
@@ -242,7 +330,7 @@ func (g *Gateway) handleProviderKey(w http.ResponseWriter, r *http.Request, h *h
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*upstreamTimeout)
 	defer cancel()
-	body := proto.ConfigProviderKeyRequest{Scope: config.ScopeGlobal, ProviderID: r.PathValue("provider"), Kind: proto.APIKeyKindString, APIKey: raw}
+	body := proto.ConfigProviderKeyRequest{Scope: config.ScopeGlobal, ProviderID: r.PathValue("provider"), Kind: proto.APIKeyKindString, APIKey: raw, AddAccount: req.Add}
 	if err := g.storeCredential(ctx, h, body); err != nil {
 		writeUpstreamError(w, err)
 		return

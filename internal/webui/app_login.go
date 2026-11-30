@@ -40,6 +40,8 @@ type loginView struct {
 type accountLogin struct {
 	view   loginView
 	cancel context.CancelFunc
+	// add saves the sign-in as a further account of the provider.
+	add bool
 }
 
 // accountLogins are the sign-ins in progress, one per provider. They run on
@@ -105,7 +107,7 @@ func (g *Gateway) handleLoginStart(w http.ResponseWriter, r *http.Request, h *hu
 	}
 	// The sign-in outlives this request, so it hangs off the gateway instead.
 	ctx, cancel := context.WithTimeout(g.ctx, loginTimeout)
-	flow := &accountLogin{cancel: cancel}
+	flow := &accountLogin{cancel: cancel, add: r.URL.Query().Get("add") == "1"}
 	g.logins.replace(provider, flow)
 
 	start := g.logins.start
@@ -132,7 +134,7 @@ func (g *Gateway) finishLogin(ctx context.Context, h *hub, provider string, flow
 		g.logins.update(provider, flow, func(v *loginView) { v.Message = message })
 	})
 	if err == nil {
-		err = g.storeToken(ctx, h, provider, token)
+		err = g.storeToken(ctx, h, provider, token, flow.add)
 	}
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
@@ -148,12 +150,12 @@ func (g *Gateway) finishLogin(ctx context.Context, h *hub, provider string, flow
 	g.logins.update(provider, flow, func(v *loginView) { *v = loginView{State: loginDone} })
 }
 
-func (g *Gateway) storeToken(ctx context.Context, h *hub, provider string, token *oauth.Token) error {
+func (g *Gateway) storeToken(ctx context.Context, h *hub, provider string, token *oauth.Token, add bool) error {
 	raw, err := json.Marshal(token)
 	if err != nil {
 		return err
 	}
-	return g.storeCredential(ctx, h, proto.ConfigProviderKeyRequest{Scope: config.ScopeGlobal, ProviderID: provider, Kind: proto.APIKeyKindOAuth, APIKey: raw})
+	return g.storeCredential(ctx, h, proto.ConfigProviderKeyRequest{Scope: config.ScopeGlobal, ProviderID: provider, Kind: proto.APIKeyKindOAuth, APIKey: raw, AddAccount: add})
 }
 
 func (g *Gateway) handleLoginStatus(w http.ResponseWriter, r *http.Request, _ *hub) {

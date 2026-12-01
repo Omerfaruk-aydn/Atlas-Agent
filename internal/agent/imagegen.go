@@ -3,12 +3,14 @@ package agent
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
@@ -18,6 +20,8 @@ import (
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/agent/tools"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/config"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/credentials"
+	fantasy "github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-llm"
 	antigravityoauth "github.com/Omerfaruk-aydn/Atlas-Agent/internal/oauth/antigravity"
 )
 
@@ -32,64 +36,192 @@ const (
 	maxSSELine            = 64 << 20
 )
 
-// imageGenerator makes pictures with the subscriptions the person is already
-// signed in to, so no image API key is needed. ChatGPT goes first, then
-// Antigravity; ATLAS_IMAGE_PROVIDER=chatgpt|antigravity pins one.
+// Image providers, in the order they are tried.
+const (
+	imageProviderChatGPT     = "chatgpt"
+	imageProviderAntigravity = "antigravity"
+	// imageProviderGrok is the SuperGrok / X Premium sign-in.
+	imageProviderGrok = "grok-web"
+)
+
+// imageQuotaModel is the model name image cooldowns are recorded under, so
+// an account whose image quota is used up still serves chat, and the other
+// way round only when the provider blocks the whole account.
+const imageQuotaModel = "image-generation"
+
+// imageProviders lists the providers to try. only, or the
+// ATLAS_IMAGE_PROVIDER environment variable, pins one.
+func imageProviders(only string) []string {
+	if only == "" || only == "auto" {
+		only = strings.ToLower(strings.TrimSpace(os.Getenv("ATLAS_IMAGE_PROVIDER")))
+	}
+	switch only {
+	case "", "auto":
+	case "grok", "supergrok", imageProviderGrok:
+		return []string{imageProviderGrok}
+	default:
+		return []string{only}
+	}
+	return []string{imageProviderChatGPT, imageProviderAntigravity, imageProviderGrok}
+}
+
+// imageMakerFunc makes one picture with one signed-in account.
+type imageMakerFunc func(ctx context.Context, cfg config.ProviderConfig, prompt, aspect string) ([]byte, string, error)
+
+// imageGenerator is the design canvas's picture maker; see makeImage.
 func (c *coordinator) imageGenerator() tools.ImageGenerator {
 	return func(ctx context.Context, prompt, aspect string) ([]byte, string, error) {
-		ctx, cancel := context.WithTimeout(ctx, imageTimeout)
-		defer cancel()
-
-		order := []string{"chatgpt", "antigravity"}
-		if only := strings.ToLower(strings.TrimSpace(os.Getenv("ATLAS_IMAGE_PROVIDER"))); only != "" {
-			order = []string{only}
-		}
-		var errs []string
-		for _, id := range order {
-			cfg, ok := c.signedIn(ctx, id)
-			if !ok {
-				errs = append(errs, id+": not signed in")
-				continue
-			}
-			var (
-				data []byte
-				mime string
-				err  error
-			)
-			switch id {
-			case "chatgpt":
-				data, mime, err = chatGPTImage(ctx, cfg, prompt, aspect)
-			case "antigravity":
-				data, mime, err = antigravityImage(ctx, cfg, prompt, aspect)
-			default:
-				err = fmt.Errorf("unknown image provider")
-			}
-			if err == nil {
-				return data, mime, nil
-			}
-			errs = append(errs, id+": "+err.Error())
-		}
-		return nil, "", errors.New(strings.Join(errs, "; "))
+		res, err := c.makeImage(ctx, prompt, aspect, "")
+		return res.Data, res.Mime, err
 	}
 }
 
-// signedIn returns the provider's config with a usable access token, refreshing
-// it first when it has expired.
-func (c *coordinator) signedIn(ctx context.Context, id string) (config.ProviderConfig, bool) {
-	cfg, ok := c.cfg.Config().Providers.Get(id)
-	if !ok || cfg.OAuthToken == nil || cfg.OAuthToken.AccessToken == "" {
-		return cfg, false
-	}
-	if cfg.OAuthToken.IsExpired() {
-		if err := c.cfg.RefreshOAuthToken(ctx, config.ScopeGlobal, id); err != nil {
-			return cfg, false
+// imageMaker is image_generate's picture maker; see makeImage.
+func (c *coordinator) imageMaker() tools.ImageMaker {
+	return c.makeImage
+}
+
+// makeImage makes a picture with the subscriptions the person is signed in
+// to, so no image API key is needed. ChatGPT goes first, then Antigravity,
+// then Grok.
+// Every signed-in account of a provider is tried in order: an account whose
+// image quota is used up, that is rate-limited or whose plan has no image
+// model waits in the shared account tracker and the next one is asked at
+// once. An error every account would give (a refused prompt, a bad request)
+// moves on to the next provider instead.
+func (c *coordinator) makeImage(ctx context.Context, prompt, aspect, only string) (tools.ImageResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, imageTimeout)
+	defer cancel()
+	tracker := accountTrackerFor(c.cfg.Config().Options.DataDirectory)
+	var errs []string
+	for _, id := range imageProviders(only) {
+		var draw imageMakerFunc
+		switch id {
+		case imageProviderChatGPT:
+			draw = chatGPTImage
+		case imageProviderAntigravity:
+			draw = antigravityImage
+		case imageProviderGrok:
+			draw = grokImage
+		default:
+			errs = append(errs, id+": not an image provider (use chatgpt, antigravity or grok)")
+			continue
 		}
-		cfg, ok = c.cfg.Config().Providers.Get(id)
-		if !ok || cfg.OAuthToken == nil {
-			return cfg, false
+		res, err := c.imageFromAccounts(ctx, tracker, id, draw, prompt, aspect)
+		if err == nil {
+			return res, nil
+		}
+		if ctx.Err() != nil {
+			return tools.ImageResult{}, ctx.Err()
+		}
+		errs = append(errs, id+": "+err.Error())
+	}
+	return tools.ImageResult{}, errors.New(strings.Join(errs, "; "))
+}
+
+// imageFromAccounts tries each signed-in account of provider id in turn.
+func (c *coordinator) imageFromAccounts(ctx context.Context, tracker *credentials.Accounts, id string, draw imageMakerFunc, prompt, aspect string) (tools.ImageResult, error) {
+	pc, ok := c.cfg.Config().Providers.Get(id)
+	if !ok || pc.Disable {
+		return tools.ImageResult{}, errors.New("not signed in")
+	}
+	var accounts []config.Credential
+	for _, cred := range pc.Credentials() {
+		if cred.OAuthToken != nil && cred.OAuthToken.AccessToken != "" {
+			accounts = append(accounts, cred)
 		}
 	}
-	return cfg, true
+	if len(accounts) == 0 {
+		return tools.ImageResult{}, errors.New("not signed in")
+	}
+	var waits []string
+	for _, cred := range accounts {
+		name := accountName(cred)
+		if cd, blocked := tracker.Blocked(id, cred.Slot, imageQuotaModel); blocked {
+			waits = append(waits, fmt.Sprintf("%s waits until %s (%s)", name, cd.Until.Local().Format("15:04"), cd.Reason))
+			continue
+		}
+		cred, err := c.freshAccount(ctx, id, cred)
+		if err != nil {
+			tracker.Block(id, cred.Slot, credentials.Cooldown{Reason: credentials.ReasonAuth, Until: time.Now().Add(defaultAuthCooldown), Model: imageQuotaModel})
+			waits = append(waits, name+": sign-in expired ("+err.Error()+")")
+			continue
+		}
+		data, mime, err := draw(ctx, pc.ForCredential(cred), prompt, aspect)
+		kind := failureOther
+		if err != nil {
+			kind = classifyAccountFailure(err)
+		}
+		if kind == failureAuth {
+			// A token rejected before its expiry: renew it once.
+			if fresh, rerr := c.renewAccount(ctx, id, cred.Slot); rerr == nil {
+				cred = fresh
+				data, mime, err = draw(ctx, pc.ForCredential(cred), prompt, aspect)
+				kind = failureOther
+				if err != nil {
+					kind = classifyAccountFailure(err)
+				}
+			}
+		}
+		if err == nil {
+			return tools.ImageResult{Data: data, Mime: mime, Provider: pc.Name, Account: name, Plan: cred.Plan}, nil
+		}
+		if kind == failureOther || ctx.Err() != nil {
+			// Every account would answer the same; the next provider may not.
+			if len(waits) > 0 {
+				return tools.ImageResult{}, fmt.Errorf("%w (%s)", err, strings.Join(waits, "; "))
+			}
+			return tools.ImageResult{}, err
+		}
+		cd := accountCooldown(kind, err, time.Now())
+		cd.Model = imageQuotaModel
+		tracker.Block(id, cred.Slot, cd)
+		slog.Info("Image account unavailable, trying the next account", "provider", id, "account", name, "reason", cd.Reason, "until", cd.Until.Format(time.RFC3339))
+		waits = append(waits, fmt.Sprintf("%s: %s until %s", name, cd.Reason, cd.Until.Local().Format("15:04")))
+	}
+	return tools.ImageResult{}, errors.New("no account can make images now: " + strings.Join(waits, "; "))
+}
+
+// accountName is how an account is named in results: its label (usually
+// the email) and plan, or its slot.
+func accountName(cred config.Credential) string {
+	name := cmp.Or(cred.Label, cred.Slot)
+	if cred.Plan != "" {
+		name += " (" + cred.Plan + ")"
+	}
+	return name
+}
+
+// freshAccount returns cred with a usable access token, renewing an
+// expired one first.
+func (c *coordinator) freshAccount(ctx context.Context, providerID string, cred config.Credential) (config.Credential, error) {
+	if cred.OAuthToken == nil || !cred.OAuthToken.IsExpired() {
+		return cred, nil
+	}
+	return c.renewAccount(ctx, providerID, cred.Slot)
+}
+
+// renewAccount refreshes one account's token and returns it as stored.
+func (c *coordinator) renewAccount(ctx context.Context, providerID, slot string) (config.Credential, error) {
+	return c.refreshAccount(providerID)(ctx, slot)
+}
+
+// imageHTTPError turns a failed image response into a ProviderError, so
+// quota, rate-limit and plan answers are recognised like a chat model's.
+func imageHTTPError(resp *http.Response) error {
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	headers := make(map[string]string, len(resp.Header))
+	for k := range resp.Header {
+		headers[strings.ToLower(k)] = resp.Header.Get(k)
+	}
+	msg := strings.TrimSpace(string(body))
+	return &fantasy.ProviderError{
+		Title:           fantasy.ErrorTitleForStatusCode(resp.StatusCode),
+		Message:         fmt.Sprintf("status %d: %s", resp.StatusCode, msg),
+		StatusCode:      resp.StatusCode,
+		ResponseBody:    body,
+		ResponseHeaders: headers,
+	}
 }
 
 func chatGPTImage(ctx context.Context, cfg config.ProviderConfig, prompt, aspect string) ([]byte, string, error) {
@@ -172,8 +304,7 @@ func chatGPTImage(ctx context.Context, cfg config.ProviderConfig, prompt, aspect
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
-		return nil, "", fmt.Errorf("status %d: %s", resp.StatusCode, strings.TrimSpace(string(msg)))
+		return nil, "", imageHTTPError(resp)
 	}
 
 	var said strings.Builder
@@ -270,8 +401,7 @@ func antigravityImage(ctx context.Context, cfg config.ProviderConfig, prompt, as
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
-		return nil, "", fmt.Errorf("status %d: %s", resp.StatusCode, strings.TrimSpace(string(msg)))
+		return nil, "", imageHTTPError(resp)
 	}
 
 	var said strings.Builder
@@ -320,6 +450,118 @@ func antigravityImage(ctx context.Context, cfg config.ProviderConfig, prompt, as
 		return nil, "", fmt.Errorf("no image came back; the model said: %s", strings.TrimSpace(said.String()))
 	}
 	return nil, "", errors.New("no image came back")
+}
+
+// grokImageModels are xAI's Grok Imagine models, best first. Which of
+// them a subscription may call depends on the account and xAI's rollout,
+// so a model the account does not have moves on to the next one.
+var grokImageModels = []string{"grok-imagine-image-quality", "grok-imagine-image-2.0", "grok-imagine-image"}
+
+// grokImage makes a picture with xAI's image API, signed in with a SuperGrok
+// or X Premium subscription. A reference picture turns the call into an
+// edit of that picture; the API takes one source image.
+func grokImage(ctx context.Context, cfg config.ProviderConfig, prompt, aspect string) ([]byte, string, error) {
+	base := strings.TrimRight(cfg.BaseURL, "/")
+	if base == "" {
+		base = "https://api.x.ai/v1"
+	}
+	opts := tools.ImageRequestFrom(ctx)
+	if opts.Text {
+		prompt += "\n\nRender every quoted text exactly as written, spelled correctly and legible; add no other text."
+	} else {
+		prompt += "\n\nAdd no text, lettering or watermark to the picture."
+	}
+	resolution := "1k"
+	if opts.Quality == "high" {
+		resolution = "2k"
+	}
+	endpoint := "/images/generations"
+	var source map[string]any
+	if len(opts.References) > 0 {
+		r := opts.References[0]
+		endpoint = "/images/edits"
+		source = map[string]any{"type": "image_url", "url": "data:" + cmpMime(r.Mime) + ";base64," + base64.StdEncoding.EncodeToString(r.Data)}
+	}
+	var lastErr error
+	for _, model := range grokImageModels {
+		req := map[string]any{
+			"model":           model,
+			"prompt":          prompt,
+			"n":               1,
+			"resolution":      resolution,
+			"response_format": "b64_json",
+		}
+		if aspect != "" {
+			req["aspect_ratio"] = aspect
+		}
+		if source != nil {
+			req["image"] = source
+		}
+		data, mime, err := grokImageCall(ctx, cfg, base+endpoint, req)
+		if err == nil {
+			return data, mime, nil
+		}
+		lastErr = err
+		if !grokModelMissing(err) {
+			return nil, "", err
+		}
+	}
+	return nil, "", lastErr
+}
+
+func grokImageCall(ctx context.Context, cfg config.ProviderConfig, url string, payload map[string]any) ([]byte, string, error) {
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return nil, "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		return nil, "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Authorization", "Bearer "+cfg.OAuthToken.AccessToken)
+	for k, v := range cfg.ExtraHeaders {
+		req.Header.Set(k, v)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, "", imageHTTPError(resp)
+	}
+	var out struct {
+		Data []struct {
+			B64JSON       string `json:"b64_json"`
+			RevisedPrompt string `json:"revised_prompt"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxSSELine)).Decode(&out); err != nil {
+		return nil, "", fmt.Errorf("decode response: %w", err)
+	}
+	if len(out.Data) == 0 || out.Data[0].B64JSON == "" {
+		return nil, "", errors.New("no image came back")
+	}
+	img, err := base64.StdEncoding.DecodeString(out.Data[0].B64JSON)
+	if err != nil {
+		return nil, "", fmt.Errorf("decode image: %w", err)
+	}
+	return img, http.DetectContentType(img), nil
+}
+
+// grokModelMissing reports an answer that names the model as unknown or not
+// available to the account, as opposed to quota or a refused prompt.
+func grokModelMissing(err error) bool {
+	var pe *fantasy.ProviderError
+	if !errors.As(err, &pe) || (pe.StatusCode != http.StatusBadRequest && pe.StatusCode != http.StatusNotFound && pe.StatusCode != http.StatusForbidden) {
+		return false
+	}
+	text := strings.ToLower(pe.Message)
+	return strings.Contains(text, "model") && !mentionsQuota(text) &&
+		(strings.Contains(text, "not found") || strings.Contains(text, "does not exist") || strings.Contains(text, "not available") ||
+			strings.Contains(text, "not supported") || strings.Contains(text, "unknown") || strings.Contains(text, "invalid model") || strings.Contains(text, "no access") || strings.Contains(text, "does not have access"))
 }
 
 func cmpMime(m string) string {

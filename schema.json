@@ -1565,6 +1565,29 @@
       "additionalProperties": false,
       "type": "object"
     },
+    "ProviderAccount": {
+      "properties": {
+        "label": {
+          "type": "string",
+          "description": "Display name of the account, usually its email"
+        },
+        "api_key": {
+          "type": "string",
+          "description": "API key of the account"
+        },
+        "oauth": {
+          "$ref": "#/$defs/Token",
+          "description": "OAuth2 token of the account"
+        },
+        "disable": {
+          "type": "boolean",
+          "description": "Leave this account out",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
     "ProviderConfig": {
       "properties": {
         "id": {
@@ -1635,6 +1658,22 @@
           },
           "type": "array",
           "description": "Additional API keys for this provider (separate accounts/subscriptions), rotated round-robin across sessions"
+        },
+        "accounts": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ProviderAccount"
+          },
+          "type": "object",
+          "description": "Additional accounts for this provider (separate subscriptions or OAuth sign-ins), used in order when the current one runs out of quota"
+        },
+        "account_strategy": {
+          "type": "string",
+          "enum": [
+            "sticky",
+            "round_robin"
+          ],
+          "description": "How additional accounts share the load",
+          "default": "sticky"
         },
         "oauth": {
           "$ref": "#/$defs/Token",

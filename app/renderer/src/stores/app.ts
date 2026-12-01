@@ -184,6 +184,17 @@ const runStarted = new Map<string, number>();
 const ws = (): string => `/api/workspaces/${encodeURIComponent(useApp.getState().workspace?.id ?? "")}`;
 const sess = (sid: string): string => `${ws()}/sessions/${encodeURIComponent(sid)}`;
 
+/** After a stop: when the server has no run left, stop showing one. Without
+ * this a run whose end event was missed stays "working" and the stop button
+ * has nothing to stop. */
+async function syncIdle(sid: string): Promise<boolean> {
+  if (!useApp.getState().busy[sid]) return false;
+  const current = await http.get<Session>(sess(sid)).catch(() => null);
+  if (!current || current.is_busy) return false;
+  useApp.setState((s) => ({ busy: { ...s.busy, [sid]: false }, compacting: { ...s.compacting, [sid]: false } }));
+  return true;
+}
+
 /** The session a side chat was forked from, from the server's tag. */
 export const sideOf = (s: Session): string => s.tags?.find((tag) => tag.startsWith("side-of:"))?.slice("side-of:".length) ?? "";
 const isRootSession = (s: Session) => !s.parent_session_id && !sideOf(s);
@@ -643,6 +654,7 @@ export const useApp = create<AppState>((set, get) => ({
     // Stopping is a decision: what was waiting does not start on its own.
     if (get().queue[sid]?.length) set((s) => ({ queuePaused: { ...s.queuePaused, [sid]: true } }));
     await http.post(`${sess(sid)}/cancel`);
+    await syncIdle(sid);
   },
 
   enqueue(sid, text, attachments = []) {
@@ -694,6 +706,7 @@ export const useApp = create<AppState>((set, get) => ({
     set((s) => ({ queuePaused: { ...s.queuePaused, [sid]: false } }));
     try {
       await http.post(`${sess(sid)}/cancel`);
+      if (await syncIdle(sid)) drainQueue(sid);
     } catch (err) {
       get().toast(message(err), "danger");
     }

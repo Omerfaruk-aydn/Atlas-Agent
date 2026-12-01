@@ -338,6 +338,9 @@ func (h *hub) relay(data []byte) {
 	}
 	h.publish(env.Type, env.Payload)
 	if sid := sessionIDOf(env); sid != "" {
+		if env.Type == "run_complete" {
+			h.forgetStatus(sid)
+		}
 		h.scheduleStatus(sid)
 	}
 }
@@ -360,6 +363,18 @@ func sessionIDOf(env upstreamEnvelope) string {
 		return inner.Payload.SessionID
 	}
 	return ""
+}
+
+// forgetStatus makes the next check publish the session's state even when it
+// reads the same as before. A run can start and end between two checks; the
+// app, which marks a session busy as soon as it sends, would then never hear
+// that it is idle again.
+func (h *hub) forgetStatus(sid string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if st := h.sessions[sid]; st != nil {
+		st.known = false
+	}
 }
 
 // scheduleStatus debounces a run-state check for a session. Run state is

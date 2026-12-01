@@ -16,6 +16,9 @@ export interface ToolResult {
   content: string;
   metadata: string;
   is_error: boolean;
+  /** Base64 bytes of an image or other media the tool returned. */
+  data?: string;
+  mime_type?: string;
 }
 
 export interface Finish {

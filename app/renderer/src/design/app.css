@@ -271,6 +271,22 @@ kbd { font: inherit; }
 .tool-output { max-block-size: 240px; overflow: auto; padding: var(--atlas-space-2) var(--atlas-space-3); background: var(--atlas-surface-1); border-radius: var(--atlas-radius-md); color: var(--atlas-ink-2); }
 .thinking-body { color: var(--atlas-ink-2); }
 
+/* Pictures made by image_generate: the first inline, then each saved file. */
+.generated-images { display: flex; flex-direction: column; gap: var(--atlas-space-2); }
+/* The width cap sits on the frame: a percentage cap on the img is ignored
+   while the frame measures it, which leaves the frame wider than the picture. */
+.generated-image {
+  display: block; padding: 0; border: 0; background: var(--atlas-surface-1); cursor: zoom-in;
+  border-radius: var(--atlas-radius-md); overflow: hidden; inline-size: fit-content; max-inline-size: min(100%, 480px);
+}
+.generated-image img { display: block; max-inline-size: 100%; max-block-size: 480px; inline-size: auto; block-size: auto; }
+.generated-image[data-zoomed] { cursor: zoom-out; max-inline-size: 100%; }
+.generated-image[data-zoomed] img { max-block-size: none; }
+.generated-file { display: flex; align-items: center; gap: var(--atlas-space-2); min-inline-size: 0; color: var(--atlas-ink-2); }
+.generated-path { font-family: var(--atlas-font-mono); font-size: var(--atlas-text-code); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; }
+.generated-meta { flex-shrink: 0; color: var(--atlas-ink-3); }
+.generated-failed { color: var(--atlas-ink-2); }
+
 .diff {
   max-block-size: 320px; overflow: auto; padding-block: var(--atlas-space-1);
   border-radius: var(--atlas-radius-md); background: var(--atlas-surface-1);

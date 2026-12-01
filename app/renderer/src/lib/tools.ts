@@ -27,6 +27,7 @@ const VERBS: Record<string, Verb> = {
   security: { tr: ["Tarıyor", "Taradı"], en: ["Scanning", "Scanned"] },
   compare: { tr: ["Görselleri karşılaştırıyor", "Görselleri karşılaştırdı"], en: ["Comparing images", "Compared images"] },
   design: { tr: ["Tasarlıyor", "Tasarladı"], en: ["Designing", "Designed"] },
+  image: { tr: ["Görsel üretiyor", "Görsel üretti"], en: ["Making a picture", "Made a picture"] },
 };
 
 const CATEGORIES: Record<string, string> = {
@@ -73,6 +74,7 @@ const CATEGORIES: Record<string, string> = {
   enter_plan_mode: "plan",
   image_compare: "compare",
   design_canvas: "design",
+  image_generate: "image",
   question: "ask",
   memory: "memory",
   facts: "memory",
@@ -171,6 +173,8 @@ export function toolArg(call: ToolCall): string {
       if (!design) return action;
       return ops ? `${design} · ${ops}` : action === "read" || action === "export" ? `${design} · ${action}` : design;
     }
+    case "image":
+      return str(input.prompt);
     case "compare": {
       const a = str(input.reference_path);
       const b = str(input.candidate_path);

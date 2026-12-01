@@ -11,6 +11,7 @@ import { category, groupLabel, isDenied, toolArg, toolCommand, toolFile, toolMet
 import { IconAlert, IconBan, IconChevron } from "../../primitives/icons";
 import { Collapse, Shimmer, useElapsed } from "../../primitives/motion";
 import { Code } from "./CodeView";
+import { GeneratedImages } from "./GeneratedImages";
 import { Markdown } from "./Markdown";
 import { McpAppButton } from "./McpApp";
 
@@ -95,6 +96,7 @@ function Body({ call, result, meta }: { call: ToolCall; result?: ToolResult; met
       </>
     );
   }
+  if (cat === "image" && result && !result.is_error) return <GeneratedImages result={result} />;
   if (!result?.content) return null;
   if (cat === "read" && !result.is_error) return <Preview text={viewedText(result.content)} language={languageOfFile(toolFile(call))} />;
   return <Preview text={result.content} />;
@@ -122,7 +124,8 @@ export interface ToolRowProps {
 export const ToolRow = memo(function ToolRow({ call, result, active, waiting, detail, hint, defaultOpen }: ToolRowProps) {
   const state: State = waiting ? "waiting" : result ? (isDenied(result) ? "denied" : result.is_error ? "error" : "success") : active ? "running" : "stopped";
   const [open, setOpen] = useState<boolean | null>(null);
-  const expanded = open ?? (state === "error" || !!defaultOpen);
+  // A picture the person asked for is shown without a click.
+  const expanded = open ?? (state === "error" || !!defaultOpen || (state === "success" && category(call.name) === "image"));
   const meta = useMemo(() => toolMeta(result), [result]);
   const verb = toolVerb(call.name, state !== "running" && state !== "waiting");
   const arg = toolArg(call);

@@ -47,6 +47,7 @@ var toolCategories = map[string]ToolCategory{
 	"enter_plan_mode":    CategoryReadOnly,
 	"image_compare":      CategoryEdit,
 	"design_canvas":      CategoryEdit,
+	"image_generate":     CategoryEdit,
 	"pdf_render":         CategoryEdit,
 	"job_output":         CategoryReadOnly,
 	"agent_result":       CategoryReadOnly,

@@ -2137,6 +2137,7 @@ func allToolNames() []string {
 		"exit_plan_mode",
 		"enter_plan_mode",
 		"image_compare",
+		"image_generate",
 		"pdf_render",
 		"multiedit",
 		"lsp_diagnostics",

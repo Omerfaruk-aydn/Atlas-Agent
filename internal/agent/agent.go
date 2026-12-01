@@ -879,6 +879,30 @@ func (a *sessionAgent) persistCanceledTurn(ctx context.Context, call SessionAgen
 	return a.messages.Update(writeCtx, assistant)
 }
 
+// persistUnansweredTurn writes the assistant record of a turn that ended
+// with cause before any model request, and logs the cause.
+func (a *sessionAgent) persistUnansweredTurn(ctx context.Context, call SessionAgentCall, cause error) (*message.Message, error) {
+	slog.Warn("Turn ended before the model was asked", "session_id", call.SessionID, "error", cause)
+	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	largeModel := a.largeModel.Get()
+	assistant, err := a.messages.Create(writeCtx, call.SessionID, message.CreateMessageParams{
+		Role:     message.Assistant,
+		Parts:    []message.ContentPart{},
+		Model:    largeModel.ModelCfg.Model,
+		Provider: largeModel.ModelCfg.Provider,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if errors.Is(cause, context.Canceled) {
+		assistant.AddFinish(message.FinishReasonCanceled, "Request canceled before it started", cause.Error())
+	} else {
+		assistant.AddFinish(message.FinishReasonError, "The request failed before it started", cause.Error())
+	}
+	return &assistant, a.messages.Update(writeCtx, assistant)
+}
+
 // publishRunComplete emits the authoritative terminal event for a turn.
 // It honors the per-call OnComplete hook when set (so the coordinator can
 // coalesce retries) and otherwise falls back to the RunComplete broker.
@@ -1252,6 +1276,9 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 	// message of the turn is the value reachable through this
 	// pointer when the defer runs.
 	var currentAssistant *message.Message
+	// turnRecorded is set once a canceled turn has its record, so the
+	// deferred publish below does not write a second one.
+	var turnRecorded bool
 	// Drain any debounced message updates before returning. message.Service
 	// already flushes synchronously on terminal updates, but a defer here
 	// guarantees the contract at every Run exit (success, error, panic
@@ -1278,6 +1305,16 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 		}
 		if skipRunComplete {
 			return
+		}
+		if currentAssistant == nil && retErr != nil && !turnRecorded {
+			// The turn died before the model was asked, so nothing in the
+			// conversation says that it ended or why.
+			failed, recordErr := a.persistUnansweredTurn(ctx, call, retErr)
+			if recordErr != nil {
+				slog.Error("Failed to record the unanswered turn", "session_id", call.SessionID, "error", recordErr)
+			} else {
+				currentAssistant = failed
+			}
 		}
 		complete := notify.RunComplete{SessionID: call.SessionID, RunID: call.RunID}
 		if currentAssistant != nil {
@@ -1905,6 +1942,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 				if persistErr := a.persistCanceledTurn(ctx, call, userMsgCreated); persistErr != nil {
 					return nil, persistErr
 				}
+				turnRecorded = true
 			}
 			return result, err
 		}

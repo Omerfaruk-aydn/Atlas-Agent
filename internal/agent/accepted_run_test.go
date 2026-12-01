@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/message"
@@ -228,4 +230,35 @@ func TestClearPendingCancel(t *testing.T) {
 
 	sa.clearPendingCancel("sid")
 	require.False(t, sa.hasPendingCancel("sid"))
+}
+
+// TestPersistUnansweredTurn_SaysHowTheTurnEnded: a turn that dies before the
+// model is asked leaves a record with its cause, so it is not silent.
+func TestPersistUnansweredTurn_SaysHowTheTurnEnded(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		cause  error
+		reason message.FinishReason
+	}{
+		"canceled": {fmt.Errorf("reset: %w", context.Canceled), message.FinishReasonCanceled},
+		"failed":   {errors.New("execution budget exhausted"), message.FinishReasonError},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			sa, env := newCancelTestAgent(t)
+			sess, err := env.sessions.Create(t.Context(), "session")
+			require.NoError(t, err)
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+
+			_, err = sa.persistUnansweredTurn(ctx, SessionAgentCall{SessionID: sess.ID}, tc.cause)
+			require.NoError(t, err)
+
+			msgs, err := env.messages.List(t.Context(), sess.ID)
+			require.NoError(t, err)
+			require.Len(t, msgs, 1)
+			require.Equal(t, tc.reason, msgs[0].FinishReason())
+			require.Equal(t, tc.cause.Error(), msgs[0].FinishPart().Details)
+		})
+	}
 }

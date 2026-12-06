@@ -213,7 +213,7 @@
   const state = {
     me: null, csrf: "", seq: 0, sessions: new Map(), current: null, detail: null, es: null,
     conn: "offline", offlineReason: "", lastSync: 0, retries: 0, retryStopped: false,
-    listStatus: "loading", query: "", errors: new Map(), upload: null, sending: false,
+    listStatus: "loading", query: "", filter: "all", errors: new Map(), upload: null, sending: false,
     qDrafts: new Map(), seenPending: new Set(), pendingOpen: false, paneKey: "", answering: false,
     activityOpen: new Map(), drafts: new Map(), unseen: false, pair: null,
     credBusy: new Set(), view: "chat", installPrompt: null,
@@ -548,16 +548,19 @@
   function renderList() {
     const box = $("task-list");
     const msg = $("list-state");
+    const filtersEl = $("list-filters");
     box.replaceChildren();
     msg.replaceChildren();
     msg.classList.add("hidden");
     if (state.listStatus === "loading" && !state.sessions.size) {
+      filtersEl.classList.add("hidden");
       for (let i = 0; i < 4; i++) box.append(el("div", "skeleton"));
       msg.classList.remove("hidden");
       msg.append(el("span", "sr-only", t("loading")));
       return;
     }
     if (state.listStatus === "error" && !state.sessions.size) {
+      filtersEl.classList.add("hidden");
       msg.classList.remove("hidden");
       msg.append(el("p", "", t("list_error")));
       const b = button("btn secondary", t("retry"));
@@ -565,8 +568,33 @@
       msg.append(b);
       return;
     }
+    const all = Array.from(state.sessions.values());
+    const runningCount = all.filter((s) => statusOf(s)[0] === "running").length;
+    const waitingCount = all.filter((s) => statusOf(s)[0] === "waiting").length;
+    if (runningCount > 0 || waitingCount > 0) {
+      filtersEl.replaceChildren();
+      const opts = [
+        { id: "all", label: t("filter_all"), count: all.length },
+        ...(runningCount > 0 ? [{ id: "running", label: t("filter_running"), count: runningCount }] : []),
+        ...(waitingCount > 0 ? [{ id: "waiting", label: t("filter_waiting"), count: waitingCount }] : []),
+      ];
+      if (!opts.some((o) => o.id === state.filter)) state.filter = "all";
+      for (const o of opts) {
+        const pill = button("filter-pill");
+        pill.setAttribute("role", "tab");
+        pill.setAttribute("aria-selected", String(state.filter === o.id));
+        pill.append(document.createTextNode(o.label), el("span", "filter-count", String(o.count)));
+        pill.addEventListener("click", () => { haptic(); state.filter = o.id; renderList(); });
+        filtersEl.append(pill);
+      }
+      filtersEl.classList.remove("hidden");
+    } else {
+      state.filter = "all";
+      filtersEl.classList.add("hidden");
+    }
     const q = fold(state.query.trim());
-    const items = Array.from(state.sessions.values())
+    const items = all
+      .filter((s) => state.filter === "all" || statusOf(s)[0] === state.filter)
       .filter((s) => !q || fold(s.title).includes(q) || fold(s.goal).includes(q))
       .sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0));
     if (!state.sessions.size) {
@@ -604,6 +632,7 @@
     if (!sub && s.todos_total) sub = t("steps_done", s.todos_done, s.todos_total);
     if (sub) main.append(el("span", "task-sub", sub));
     const [cls, text, ic] = statusOf(s);
+    if (cls) b.dataset.status = cls;
     let pill;
     if (cls) {
       pill = el("span", "pill " + cls);

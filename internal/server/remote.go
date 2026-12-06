@@ -1,6 +1,7 @@
 package server
 
 import (
+	"net/http"
 	"path/filepath"
 	"sync"
 
@@ -167,5 +168,74 @@ func buildRemotePairing(gw *mobile.Gateway) (*RemotePairing, error) {
 		QRDataURL: qrData,
 		ExpiresAt: exp.Unix(),
 	}, nil
+}
+
+func (c *controllerV1) remoteStatus(wsID string, includePairing bool) (RemoteStatus, error) {
+	lanAddrs, _ := mobile.HomeNetworkAddresses()
+	if lanAddrs == nil {
+		lanAddrs = []mobile.HomeNetworkAddress{}
+	}
+	st := RemoteStatus{
+		Mode:         "off",
+		URLs:         []string{},
+		LANAddresses: lanAddrs,
+		Pending:      []RemotePendingDevice{},
+		Devices:      []RemoteDevice{},
+	}
+
+	e, ok := c.server.remoteManager().get(wsID)
+	if !ok || e.gw == nil {
+		if auth, err := mobile.LoadAuth(remoteStateDir()); err == nil {
+			st.Devices = toRemoteDevices(auth.Devices())
+		}
+		return st, nil
+	}
+
+	gw := e.gw
+	st.Running = true
+	st.SelectedLAN = e.selectedLAN
+	st.URLs = gw.URLs()
+	if st.URLs == nil {
+		st.URLs = []string{}
+	}
+	st.Fingerprint = gw.Fingerprint()
+	st.RelayHost = gw.RelayHost()
+	st.RelayConnected = gw.RelayConnected()
+	st.Pending = toRemotePending(gw.Auth.PendingList())
+	st.Devices = toRemoteDevices(gw.Auth.Devices())
+
+	switch {
+	case gw.UsesFunnel():
+		st.Mode = "funnel"
+	case gw.UsesRelay():
+		st.Mode = "relay"
+	case e.lan:
+		st.Mode = "lan"
+	default:
+		st.Mode = "local"
+	}
+
+	if includePairing {
+		p, err := buildRemotePairing(gw)
+		if err != nil {
+			return st, err
+		}
+		st.Pairing = p
+	}
+	return st, nil
+}
+
+func (c *controllerV1) handleGetWorkspaceRemote(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, err := c.backend.GetWorkspace(id); err != nil {
+		c.handleError(w, r, err)
+		return
+	}
+	st, err := c.remoteStatus(id, false)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonEncode(w, st)
 }
 

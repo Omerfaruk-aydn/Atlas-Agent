@@ -104,3 +104,77 @@ func TestConfigProviderKeyRequestMalformedPayload(t *testing.T) {
 		})
 	}
 }
+
+func TestSwarmStatusJSONShape(t *testing.T) {
+	t.Parallel()
+
+	empty := proto.EmptySwarmStatus()
+	rawEmpty, err := json.Marshal(empty)
+	require.NoError(t, err)
+	require.JSONEq(t, `{
+		"active": false,
+		"members": [],
+		"workers": [],
+		"messages": [],
+		"alerts": []
+	}`, string(rawEmpty))
+
+	full := proto.SwarmStatus{
+		Active:    true,
+		Task:      "Build feature X",
+		StartedAt: "2026-12-02T10:00:00Z",
+		Members: []proto.SwarmMember{
+			{
+				Name:     "lead",
+				State:    "working",
+				Since:    "2026-12-02T10:00:00Z",
+				LastPost: "2026-12-02T10:01:00Z",
+			},
+			{
+				Name:  "worker-1",
+				State: "waiting",
+				Since: "2026-12-02T10:00:30Z",
+			},
+		},
+		Workers: []proto.SwarmWorker{
+			{
+				ID:        "agent-12345678",
+				Label:     "backend: add handler",
+				State:     "running",
+				StartedAt: "2026-12-02T10:00:10Z",
+			},
+		},
+		Messages: []proto.SwarmMessage{
+			{
+				Seq:  1,
+				Name: "worker-1",
+				Text: "@lead done",
+				Time: "2026-12-02T10:01:00Z",
+				To:   []string{"lead"},
+			},
+		},
+		Alerts: []string{"@worker-1 is waiting."},
+	}
+	rawFull, err := json.Marshal(full)
+	require.NoError(t, err)
+	require.JSONEq(t, `{
+		"active": true,
+		"task": "Build feature X",
+		"started_at": "2026-12-02T10:00:00Z",
+		"members": [
+			{"name":"lead","state":"working","since":"2026-12-02T10:00:00Z","last_post":"2026-12-02T10:01:00Z"},
+			{"name":"worker-1","state":"waiting","since":"2026-12-02T10:00:30Z"}
+		],
+		"workers": [
+			{"id":"agent-12345678","label":"backend: add handler","state":"running","started_at":"2026-12-02T10:00:10Z"}
+		],
+		"messages": [
+			{"seq":1,"name":"worker-1","text":"@lead done","time":"2026-12-02T10:01:00Z","to":["lead"]}
+		],
+		"alerts": ["@worker-1 is waiting."]
+	}`, string(rawFull))
+
+	reqRaw, err := json.Marshal(proto.AgentSwarmRequest{Task: "ship it"})
+	require.NoError(t, err)
+	require.JSONEq(t, `{"task":"ship it"}`, string(reqRaw))
+}

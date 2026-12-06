@@ -354,6 +354,44 @@ func (w *ClientWorkspace) AgentSetGoal(ctx context.Context, sessionID, goal stri
 	return w.client.SetAgentGoal(ctx, w.workspaceID(), sessionID, goal)
 }
 
+// AgentActiveSwarms fetches every active swarm in this workspace from the
+// server.
+func (w *ClientWorkspace) AgentActiveSwarms(ctx context.Context) ([]proto.ActiveSwarm, error) {
+	return w.client.ListAgentSwarms(ctx, w.workspaceID())
+}
+
+// AgentSwarm fetches the session's swarm status from the server.
+func (w *ClientWorkspace) AgentSwarm(ctx context.Context, sessionID string) (proto.SwarmStatus, error) {
+	return w.client.GetAgentSwarm(ctx, w.workspaceID(), sessionID)
+}
+
+// ActiveMode fetches the active mode name for sessionID from the server.
+func (w *ClientWorkspace) ActiveMode(sessionID string) string {
+	mode, err := w.client.GetActiveMode(context.Background(), w.workspaceID(), sessionID)
+	if err != nil {
+		return ""
+	}
+	return mode
+}
+
+// AgentSetSwarm asks the server to start a swarm on sessionID with task, or
+// stop it when task is empty.
+func (w *ClientWorkspace) AgentSetSwarm(ctx context.Context, sessionID, task string) error {
+	return w.client.SetAgentSwarm(ctx, w.workspaceID(), sessionID, task)
+}
+
+// AgentStopSwarmWorker asks the server to cancel a single background worker
+// of sessionID's swarm.
+func (w *ClientWorkspace) AgentStopSwarmWorker(ctx context.Context, sessionID, workerID string) error {
+	return w.client.StopAgentSwarmWorker(ctx, w.workspaceID(), sessionID, workerID)
+}
+
+// AgentSendSwarmMessage posts an owner instruction to sessionID's active
+// swarm board addressed to the lead.
+func (w *ClientWorkspace) AgentSendSwarmMessage(ctx context.Context, sessionID, text string) error {
+	return w.client.SendAgentSwarmMessage(ctx, w.workspaceID(), sessionID, text)
+}
+
 // AgentAskSideQuestion relays the question to the server, whose
 // coordinator answers it in a scratch context.
 func (w *ClientWorkspace) AgentAskSideQuestion(ctx context.Context, sessionID, question string) (string, string, error) {

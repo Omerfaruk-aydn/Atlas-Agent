@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/agent"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/appenv"
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/app"
@@ -451,6 +452,11 @@ func (b *Backend) CreateWorkspace(args proto.Workspace) (*Workspace, proto.Works
 	// hosts multiple workspaces concurrently, so the manager is
 	// constructed WITHOUT WithGlobalMirror to prevent last-writer-wins
 	// cross-talk between workspaces.
+	// The shield must be installed before skills are discovered and before
+	// MCP servers connect.
+	if err := agent.InstallSupplyChainFromConfig(cfg.Config().Options.SupplyChain, cfg.WorkingDir()); err != nil {
+		slog.Warn("Supply-chain shield not installed", "error", err)
+	}
 	discoveryCfg := skillsDiscoveryConfig(cfg)
 	allSkills, activeSkills, skillStates := skills.DiscoverFromConfig(discoveryCfg)
 	skillsMgr := skills.NewManager(

@@ -75,6 +75,30 @@ func TestGoalIsRelayedToTheServer(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, code)
 }
 
+// Swarm routes relay to the server: an inactive session reports empty slices
+// (never null), stopping an inactive swarm is harmless, and an oversized task
+// is refused before it reaches the server.
+func TestSwarmIsRelayedToTheServer(t *testing.T) {
+	h := newHarness(t)
+	b := h.signIn()
+	ws := b.open(h.project)
+	sess := b.newSession(ws.ID)
+	swarmPath := wsPath(ws.ID, "/sessions/"+sess.ID+"/swarm")
+
+	var status proto.SwarmStatus
+	require.Equal(t, http.StatusOK, b.json(http.MethodGet, swarmPath, nil, &status))
+	require.False(t, status.Active)
+	require.NotNil(t, status.Members)
+	require.NotNil(t, status.Workers)
+	require.NotNil(t, status.Messages)
+	require.NotNil(t, status.Alerts)
+
+	require.Equal(t, http.StatusOK, b.json(http.MethodPost, swarmPath, map[string]string{"task": ""}, nil), "stopping a swarm that is not active")
+
+	code, _ := b.raw(http.MethodPost, swarmPath, map[string]string{"task": strings.Repeat("x", maxGoalLen+1)})
+	require.Equal(t, http.StatusBadRequest, code)
+}
+
 // A message written while a turn runs goes into that turn, as in the
 // terminal, rather than waiting as a queued turn of its own. It needs no
 // run ID, and the agent answers it.

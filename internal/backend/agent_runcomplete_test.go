@@ -47,6 +47,10 @@ func (c *errorCoordinator) ClearQueue(string)                                 {}
 func (c *errorCoordinator) StartGoal(context.Context, string, string) error   { return nil }
 func (c *errorCoordinator) ClearGoal(context.Context, string) error           { return nil }
 func (c *errorCoordinator) GoalStatus(string) (string, int, int, bool)        { return "", 0, 0, false }
+func (c *errorCoordinator) StartSwarm(context.Context, string, string) error  { return nil }
+func (c *errorCoordinator) StopSwarm(context.Context, string) error           { return nil }
+func (c *errorCoordinator) SwarmStatus(string) proto.SwarmStatus              { return proto.EmptySwarmStatus() }
+func (c *errorCoordinator) ActiveMode(string) string                          { return "" }
 
 func (c *errorCoordinator) AskSideQuestion(context.Context, string, string) (agent.SideAnswer, error) {
 	return agent.SideAnswer{}, nil

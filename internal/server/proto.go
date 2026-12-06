@@ -10,6 +10,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/agent"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/backend"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/proto"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/session"
@@ -1159,10 +1160,11 @@ func (c *controllerV1) handlePostWorkspaceLSPStopAll(w http.ResponseWriter, r *h
 //	@Summary		Get agent info
 //	@Tags			agent
 //	@Produce		json
-//	@Param			id	path		string			true	"Workspace ID"
-//	@Success		200	{object}	proto.AgentInfo
-//	@Failure		404	{object}	proto.Error
-//	@Failure		500	{object}	proto.Error
+//	@Param			id			path		string			true	"Workspace ID"
+//	@Param			session_id	query		string			false	"Optional session ID for per-session active_mode"
+//	@Success		200			{object}	proto.AgentInfo
+//	@Failure		404			{object}	proto.Error
+//	@Failure		500			{object}	proto.Error
 //	@Router			/workspaces/{id}/agent [get]
 func (c *controllerV1) handleGetWorkspaceAgent(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
@@ -1170,6 +1172,14 @@ func (c *controllerV1) handleGetWorkspaceAgent(w http.ResponseWriter, r *http.Re
 	if err != nil {
 		c.handleError(w, r, err)
 		return
+	}
+	if sid := r.URL.Query().Get("session_id"); sid != "" {
+		mode, err := c.backend.ActiveMode(id, sid)
+		if err != nil {
+			c.handleError(w, r, err)
+			return
+		}
+		info.ActiveMode = mode
 	}
 	jsonEncode(w, info)
 }
@@ -1389,6 +1399,121 @@ func (c *controllerV1) handlePostWorkspaceAgentSessionGoal(w http.ResponseWriter
 		return
 	}
 	if err := c.backend.SetGoal(r.Context(), r.PathValue("id"), r.PathValue("sid"), req.Goal); err != nil {
+		c.handleError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
+// handleGetWorkspaceAgentSwarms lists every session with an active swarm in
+// the workspace along with its status.
+//
+//	@Summary		List active swarms
+//	@Tags			agent
+//	@Produce		json
+//	@Param			id	path		string				true	"Workspace ID"
+//	@Success		200	{array}		proto.ActiveSwarm
+//	@Failure		404	{object}	proto.Error
+//	@Router			/workspaces/{id}/agent/swarms [get]
+func (c *controllerV1) handleGetWorkspaceAgentSwarms(w http.ResponseWriter, r *http.Request) {
+	swarms, err := c.backend.ActiveSwarms(r.PathValue("id"))
+	if err != nil {
+		c.handleError(w, r, err)
+		return
+	}
+	jsonEncode(w, swarms)
+}
+
+// handleGetWorkspaceAgentSessionSwarm reports the swarm state of a session.
+//
+//	@Summary		Get session swarm
+//	@Tags			agent
+//	@Param			id	path	string	true	"Workspace ID"
+//	@Param			sid	path	string	true	"Session ID"
+//	@Success		200	{object}	proto.SwarmStatus
+//	@Failure		404	{object}	proto.Error
+//	@Router			/workspaces/{id}/agent/sessions/{sid}/swarm [get]
+func (c *controllerV1) handleGetWorkspaceAgentSessionSwarm(w http.ResponseWriter, r *http.Request) {
+	status, err := c.backend.SwarmStatus(r.PathValue("id"), r.PathValue("sid"))
+	if err != nil {
+		c.handleError(w, r, err)
+		return
+	}
+	jsonEncode(w, status)
+}
+
+// handlePostWorkspaceAgentSessionSwarm starts or stops a swarm on a session.
+//
+//	@Summary		Set session swarm
+//	@Tags			agent
+//	@Accept			json
+//	@Param			id		path	string					true	"Workspace ID"
+//	@Param			sid		path	string					true	"Session ID"
+//	@Param			request	body	proto.AgentSwarmRequest	true	"Swarm task"
+//	@Success		200
+//	@Failure		400	{object}	proto.Error
+//	@Failure		404	{object}	proto.Error
+//	@Failure		500	{object}	proto.Error
+//	@Router			/workspaces/{id}/agent/sessions/{sid}/swarm [post]
+func (c *controllerV1) handlePostWorkspaceAgentSessionSwarm(w http.ResponseWriter, r *http.Request) {
+	var req proto.AgentSwarmRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		c.server.logError(r, "Failed to decode swarm request", "error", err)
+		jsonError(w, http.StatusBadRequest, "failed to decode request")
+		return
+	}
+	if err := c.backend.SetSwarm(r.Context(), r.PathValue("id"), r.PathValue("sid"), req.Task); err != nil {
+		c.handleError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
+// handleDeleteWorkspaceAgentSessionSwarmWorker cancels a single background
+// worker of a session's swarm.
+//
+//	@Summary		Stop a swarm worker
+//	@Tags			agent
+//	@Param			id	path	string	true	"Workspace ID"
+//	@Param			sid	path	string	true	"Session ID"
+//	@Param			wid	path	string	true	"Worker ID"
+//	@Success		200
+//	@Failure		400	{object}	proto.Error
+//	@Failure		404	{object}	proto.Error
+//	@Failure		409	{object}	proto.Error
+//	@Failure		500	{object}	proto.Error
+//	@Router			/workspaces/{id}/agent/sessions/{sid}/swarm/workers/{wid} [delete]
+func (c *controllerV1) handleDeleteWorkspaceAgentSessionSwarmWorker(w http.ResponseWriter, r *http.Request) {
+	if err := c.backend.StopSwarmWorker(r.Context(), r.PathValue("id"), r.PathValue("sid"), r.PathValue("wid")); err != nil {
+		c.handleError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
+// handlePostWorkspaceAgentSessionSwarmMessage posts an owner instruction to
+// a session's active swarm board addressed to the lead.
+//
+//	@Summary		Send message to swarm lead
+//	@Tags			agent
+//	@Accept			json
+//	@Param			id		path	string							true	"Workspace ID"
+//	@Param			sid		path	string							true	"Session ID"
+//	@Param			request	body	proto.AgentSwarmMessageRequest	true	"Swarm owner message"
+//	@Success		200
+//	@Failure		400	{object}	proto.Error
+//	@Failure		404	{object}	proto.Error
+//	@Failure		409	{object}	proto.Error
+//	@Failure		500	{object}	proto.Error
+//	@Router			/workspaces/{id}/agent/sessions/{sid}/swarm/messages [post]
+func (c *controllerV1) handlePostWorkspaceAgentSessionSwarmMessage(w http.ResponseWriter, r *http.Request) {
+	var req proto.AgentSwarmMessageRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		c.server.logError(r, "Failed to decode swarm message request", "error", err)
+		jsonError(w, http.StatusBadRequest, "failed to decode request")
+		return
+	}
+	if err := c.backend.SendSwarmMessage(r.Context(), r.PathValue("id"), r.PathValue("sid"), req.Text); err != nil {
 		c.handleError(w, r, err)
 		return
 	}
@@ -1679,6 +1804,12 @@ func (c *controllerV1) handleError(w http.ResponseWriter, r *http.Request, err e
 	switch {
 	case errors.Is(err, backend.ErrWorkspaceNotFound):
 		status = http.StatusNotFound
+	case errors.Is(err, agent.ErrSwarmWorkerNotFound):
+		status = http.StatusNotFound
+	case errors.Is(err, agent.ErrSwarmWorkerFinished), errors.Is(err, agent.ErrSwarmNotActive):
+		status = http.StatusConflict
+	case errors.Is(err, agent.ErrSwarmInvalidInput):
+		status = http.StatusBadRequest
 	case errors.Is(err, backend.ErrLSPClientNotFound):
 		status = http.StatusNotFound
 	case errors.Is(err, backend.ErrAgentNotInitialized):

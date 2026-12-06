@@ -162,6 +162,97 @@ type AgentGoalStatus struct {
 	Budget int    `json:"budget,omitempty"`
 }
 
+// AgentSwarmRequest starts a swarm on a session with the given task. An empty
+// task stops an active swarm.
+type AgentSwarmRequest struct {
+	Task string `json:"task"`
+}
+
+// AgentSwarmMessageRequest posts an owner instruction to an active swarm's
+// team board, addressed to the lead.
+type AgentSwarmMessageRequest struct {
+	Text string `json:"text"`
+}
+
+// ActiveSwarm pairs a session ID with its active swarm status.
+type ActiveSwarm struct {
+	SessionID string      `json:"session_id"`
+	Status    SwarmStatus `json:"status"`
+}
+
+// SwarmMember describes one agent participating on a swarm's team board.
+type SwarmMember struct {
+	Name     string `json:"name"`
+	State    string `json:"state"`
+	Since    string `json:"since"`
+	LastPost string `json:"last_post,omitempty"`
+}
+
+// SwarmWorker describes one background sub-agent worker started by a swarm.
+type SwarmWorker struct {
+	ID        string `json:"id"`
+	Label     string `json:"label"`
+	State     string `json:"state"`
+	StartedAt string `json:"started_at"`
+	// Kind is "author" or "verifier" for swarm workers.
+	Kind string `json:"kind,omitempty"`
+	// FinishedAt is set once the worker has finished.
+	FinishedAt string `json:"finished_at,omitempty"`
+	// LastProgress is when the worker last showed progress.
+	LastProgress string `json:"last_progress,omitempty"`
+	// Verdict is a finished verifier's structured verdict: pass,
+	// changes_required or blocked.
+	Verdict string `json:"verdict,omitempty"`
+}
+
+// SwarmMessage is one message on the swarm's shared board.
+type SwarmMessage struct {
+	Seq  int      `json:"seq"`
+	Name string   `json:"name"`
+	Text string   `json:"text"`
+	Time string   `json:"time"`
+	To   []string `json:"to"`
+}
+
+// SwarmStatus reports the state of a session's swarm, including board members,
+// background workers, recent board messages, and stall alerts.
+type SwarmStatus struct {
+	Active    bool           `json:"active"`
+	Task      string         `json:"task,omitempty"`
+	StartedAt string         `json:"started_at,omitempty"`
+	Members   []SwarmMember  `json:"members"`
+	Workers   []SwarmWorker  `json:"workers"`
+	Messages  []SwarmMessage `json:"messages"`
+	Alerts    []string       `json:"alerts"`
+	// Budget reports the swarm's spend against its caps.
+	Budget *SwarmBudget `json:"budget,omitempty"`
+	// MaxWorkers is how many workers may run at once right now.
+	MaxWorkers int `json:"max_workers,omitempty"`
+}
+
+// SwarmBudget reports what a swarm has spent against its configured caps.
+type SwarmBudget struct {
+	SpentUSD    float64 `json:"spent_usd"`
+	LimitUSD    float64 `json:"limit_usd,omitempty"`
+	Tokens      int64   `json:"tokens"`
+	LimitTokens int64   `json:"limit_tokens,omitempty"`
+	// Warning is set once 80% of a cap is used.
+	Warning bool `json:"warning,omitempty"`
+	// Exhausted is set once a cap is reached; no new workers start.
+	Exhausted bool `json:"exhausted,omitempty"`
+}
+
+// EmptySwarmStatus returns an inactive SwarmStatus with non-nil slices so JSON
+// serialization always emits [] rather than null.
+func EmptySwarmStatus() SwarmStatus {
+	return SwarmStatus{
+		Members:  []SwarmMember{},
+		Workers:  []SwarmWorker{},
+		Messages: []SwarmMessage{},
+		Alerts:   []string{},
+	}
+}
+
 // AgentSideQuestionRequest asks a question that is answered in a separate
 // read-only context and never added to the session.
 type AgentSideQuestionRequest struct {

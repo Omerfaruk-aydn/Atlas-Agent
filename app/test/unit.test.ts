@@ -2131,3 +2131,259 @@ describe("design sections, slices, guides, crop and angular gradients", async ()
     expect(doc.pages[0]!.children[0]!.fills![0]).toMatchObject({ type: "angular", angle: 30 });
   });
 });
+
+const swarmLib = await import("../renderer/src/lib/swarm");
+const swarmApi = await import("../renderer/src/api/swarm");
+const httpMod = await import("../renderer/src/api/http");
+
+describe("chat swarm", () => {
+  test("parses /swarm commands: open, start, stop aliases, and non-matches", () => {
+    expect(swarmLib.parseSwarmCommand("/swarm")).toEqual({ kind: "open" });
+    expect(swarmLib.parseSwarmCommand("  /swarm   ")).toEqual({ kind: "open" });
+    expect(swarmLib.parseSwarmCommand("/SWARM")).toEqual({ kind: "open" });
+    expect(swarmLib.parseSwarmCommand("/swarm stop")).toEqual({ kind: "stop" });
+    expect(swarmLib.parseSwarmCommand("/swarm OFF")).toEqual({ kind: "stop" });
+    expect(swarmLib.parseSwarmCommand("/swarm clear")).toEqual({ kind: "stop" });
+    expect(swarmLib.parseSwarmCommand("/swarm refactor auth and add tests")).toEqual({
+      kind: "start",
+      task: "refactor auth and add tests",
+    });
+    expect(swarmLib.parseSwarmCommand("/swarm line1\nline2")).toEqual({
+      kind: "start",
+      task: "line1\nline2",
+    });
+    expect(swarmLib.parseSwarmCommand("/swarming now")).toBeNull();
+    expect(swarmLib.parseSwarmCommand("hello /swarm")).toBeNull();
+    expect(swarmLib.parseSwarmCommand("")).toBeNull();
+  });
+
+  test("splits @mentions for board highlighting without matching email addresses", () => {
+    expect(swarmLib.splitMentions("hi @worker-1 and @qa_2, mail a@b.com")).toEqual([
+      { text: "hi " },
+      { text: "@worker-1", mention: true },
+      { text: " and " },
+      { text: "@qa_2", mention: true },
+      { text: ", mail a@b.com" },
+    ]);
+    expect(swarmLib.splitMentions("@all please sync")).toEqual([
+      { text: "@all", mention: true },
+      { text: " please sync" },
+    ]);
+  });
+
+  test("builds encoded swarm API paths and sends GET/POST requests with CSRF", async () => {
+    expect(swarmApi.swarmPath("ws/1", "sess 2")).toBe("/api/workspaces/ws%2F1/sessions/sess%202/swarm");
+
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      httpMod.setCSRF("tok-123");
+      const sample = {
+        active: true,
+        task: "build feature",
+        started_at: "2026-12-02T10:00:00Z",
+        members: [{ name: "worker-1", state: "working", since: "2026-12-02T10:00:01Z" }],
+        workers: [{ id: "w1", label: "worker-1", state: "running", started_at: "2026-12-02T10:00:01Z" }],
+        messages: [{ seq: 1, name: "coordinator", text: "@worker-1 start", time: "2026-12-02T10:00:02Z", to: ["worker-1"] }],
+        alerts: [],
+      };
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        statusText: "OK",
+        text: async () => JSON.stringify(sample),
+      });
+      const got = await swarmApi.getSwarmStatus("ws-1", "s-1");
+      expect(got).toEqual(sample);
+      expect(fetchMock).toHaveBeenLastCalledWith("/api/workspaces/ws-1/sessions/s-1/swarm", {
+        method: "GET",
+        headers: {},
+        body: undefined,
+      });
+
+      fetchMock.mockResolvedValueOnce({ ok: true, status: 204, statusText: "No Content", text: async () => "" });
+      await swarmApi.setSwarmTask("ws-1", "s-1", "audit API");
+      expect(fetchMock).toHaveBeenLastCalledWith("/api/workspaces/ws-1/sessions/s-1/swarm", {
+        method: "POST",
+        headers: { "X-Atlas-CSRF": "tok-123", "Content-Type": "application/json" },
+        body: JSON.stringify({ task: "audit API" }),
+      });
+
+      fetchMock.mockResolvedValueOnce({ ok: true, status: 204, statusText: "No Content", text: async () => "" });
+      await swarmApi.setSwarmTask("ws-1", "s-1", "");
+      expect(fetchMock).toHaveBeenLastCalledWith("/api/workspaces/ws-1/sessions/s-1/swarm", {
+        method: "POST",
+        headers: { "X-Atlas-CSRF": "tok-123", "Content-Type": "application/json" },
+        body: JSON.stringify({ task: "" }),
+      });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.stubGlobal("window", { __atlasBoot: { ui: { lang: "en" } } });
+      vi.stubGlobal("document", { documentElement: { dataset: {}, lang: "" } });
+      vi.stubGlobal("navigator", { language: "en" });
+      vi.stubGlobal("location", { search: "" });
+    }
+  });
+
+  test("sanitizePanel preserves a saved swarm tab", () => {
+    const saved = panel.sanitizePanel({
+      open: true,
+      active: "sw1",
+      tabs: [{ id: "sw1", kind: "swarm" }],
+    });
+    expect(saved.tabs).toEqual([{ id: "sw1", kind: "swarm" }]);
+    expect(saved.active).toBe("sw1");
+    expect(saved.open).toBe(true);
+  });
+});
+
+describe("swarm budget and worker status", () => {
+  const NOW = Date.parse("2026-01-01T12:00:00Z");
+
+  test("formatCount compacts without rounding into 1000k", () => {
+    expect(swarmLib.formatCount(-3)).toBe("0");
+    expect(swarmLib.formatCount(Number.NaN)).toBe("0");
+    expect(swarmLib.formatCount(950)).toBe("950");
+    expect(swarmLib.formatCount(1000)).toBe("1k");
+    expect(swarmLib.formatCount(1500)).toBe("1.5k");
+    expect(swarmLib.formatCount(120_000)).toBe("120k");
+    expect(swarmLib.formatCount(999_949)).toBe("999.9k");
+    expect(swarmLib.formatCount(999_950)).toBe("1M");
+    expect(swarmLib.formatCount(2_540_000)).toBe("2.5M");
+  });
+
+  test("formatUsd clamps invalid values", () => {
+    expect(swarmLib.formatUsd(1.234)).toBe("$1.23");
+    expect(swarmLib.formatUsd(-1)).toBe("$0.00");
+    expect(swarmLib.formatUsd(Number.NaN)).toBe("$0.00");
+  });
+
+  test("summarizeBudget omits missing limits and reports the tightest cap", () => {
+    expect(swarmLib.summarizeBudget(undefined)).toBeUndefined();
+    expect(swarmLib.summarizeBudget({ spent_usd: 0, tokens: 0 })).toBeUndefined();
+    expect(
+      swarmLib.summarizeBudget({ spent_usd: 1.23, limit_usd: 5, tokens: 120_000, limit_tokens: 2_000_000, warning: true }),
+    ).toEqual({ usd: "$1.23 / $5.00", tokens: "120k / 2M", ratio: 1.23 / 5, level: "warning" });
+    expect(swarmLib.summarizeBudget({ spent_usd: 0.5, tokens: 900 })).toEqual({
+      usd: "$0.50",
+      tokens: "900",
+      ratio: undefined,
+      level: "ok",
+    });
+    const capped = swarmLib.summarizeBudget({ spent_usd: 0, tokens: 3_000_000, limit_tokens: 2_000_000, exhausted: true });
+    expect(capped?.usd).toBe("");
+    expect(capped?.ratio).toBe(1);
+    expect(capped?.level).toBe("exhausted");
+    expect(swarmLib.summarizeBudget({ spent_usd: 0, tokens: 0, warning: true, exhausted: true })?.level).toBe("exhausted");
+  });
+
+  test("formatElapsed handles invalid and future starts", () => {
+    expect(swarmLib.formatElapsed("2026-01-01T11:59:15Z", NOW)).toBe("45s");
+    expect(swarmLib.formatElapsed("2026-01-01T11:57:00Z", NOW)).toBe("3m");
+    expect(swarmLib.formatElapsed("2026-01-01T10:55:00Z", NOW)).toBe("1h5m");
+    expect(swarmLib.formatElapsed(undefined, NOW)).toBe("");
+    expect(swarmLib.formatElapsed("garbage", NOW)).toBe("");
+    expect(swarmLib.formatElapsed("2026-01-01T12:00:05Z", NOW)).toBe("");
+  });
+
+  test("workerTiming covers running, idle, finished and malformed workers", () => {
+    const base = { id: "w", label: "w", state: "running" as const, started_at: "2026-01-01T11:57:00Z" };
+    expect(swarmLib.workerTiming(base, NOW)).toEqual({ elapsed: "3m", idle: "" });
+    expect(swarmLib.workerTiming({ ...base, last_progress: "2026-01-01T11:59:30Z" }, NOW)).toEqual({ elapsed: "3m", idle: "" });
+    expect(swarmLib.workerTiming({ ...base, last_progress: "2026-01-01T11:55:00Z" }, NOW)).toEqual({ elapsed: "3m", idle: "5m" });
+    expect(swarmLib.workerTiming({ ...base, started_at: "x", last_progress: "2026-01-01T11:55:00Z" }, NOW)).toEqual({
+      elapsed: "",
+      idle: "",
+    });
+    const done = { ...base, state: "done" as const, started_at: "2026-01-01T11:00:00Z", finished_at: "2026-01-01T11:12:00Z" };
+    expect(swarmLib.workerTiming(done, NOW)).toEqual({ elapsed: "12m", idle: "" });
+    expect(swarmLib.workerTiming({ ...done, finished_at: undefined }, NOW)).toEqual({ elapsed: "", idle: "" });
+    expect(swarmLib.workerTiming({ ...done, finished_at: "bad" }, NOW)).toEqual({ elapsed: "", idle: "" });
+  });
+
+  test("parseGhostUserPersona extracts persona from ghost_users labels", () => {
+    expect(swarmLib.parseGhostUserPersona("ghost_users:novice (http://localhost:3000)")).toBe("novice");
+    expect(swarmLib.parseGhostUserPersona("ghost_users:keyboard_only (https://example.com/app)")).toBe("keyboard_only");
+    expect(swarmLib.parseGhostUserPersona("ghost_users:screen_reader (http://127.0.0.1:8080)")).toBe("screen_reader");
+    expect(swarmLib.parseGhostUserPersona("ghost_users:mobile")).toBe("mobile");
+    expect(swarmLib.parseGhostUserPersona("  ghost_users:impatient (http://localhost:5173)  ")).toBe("impatient");
+    expect(swarmLib.parseGhostUserPersona("ghost_user:adversarial (http://localhost:3000)")).toBe("adversarial");
+    expect(swarmLib.parseGhostUserPersona("ghost_users:custom(http://localhost:3000)")).toBe("custom");
+    expect(swarmLib.parseGhostUserPersona("ghost_users: (http://localhost:3000)")).toBe("");
+    expect(swarmLib.parseGhostUserPersona("ghost_users:")).toBe("");
+    expect(swarmLib.parseGhostUserPersona("regular-worker")).toBe("");
+    expect(swarmLib.parseGhostUserPersona(undefined)).toBe("");
+  });
+
+  test("workerKindChip covers verifier, red, ghost_user, author and unknown kinds", () => {
+    expect(swarmLib.workerKindChip({ kind: "verifier", label: "check" })).toEqual({ kind: "verifier", verdict: undefined });
+    expect(swarmLib.workerKindChip({ kind: "verifier", label: "check", verdict: "pass" })).toEqual({
+      kind: "verifier",
+      verdict: "pass",
+    });
+    expect(swarmLib.workerKindChip({ kind: "red", label: "fuzz" })).toEqual({ kind: "red", verdict: undefined });
+    expect(swarmLib.workerKindChip({ kind: "red", label: "fuzz", verdict: "clean" })).toEqual({
+      kind: "red",
+      verdict: "clean",
+    });
+    expect(swarmLib.workerKindChip({ kind: "red", label: "fuzz", verdict: "findings" })).toEqual({
+      kind: "red",
+      verdict: "findings",
+    });
+    expect(swarmLib.workerKindChip({ kind: "red", label: "fuzz", verdict: "invalid" })).toEqual({
+      kind: "red",
+      verdict: "invalid",
+    });
+    expect(swarmLib.workerKindChip({ kind: "ghost_user", label: "ghost_users:novice (http://localhost:3000)" })).toEqual({
+      kind: "ghost_user",
+      persona: "novice",
+    });
+    expect(swarmLib.workerKindChip({ kind: "ghost_user", label: "plain-label" })).toEqual({
+      kind: "ghost_user",
+      persona: undefined,
+    });
+    expect(swarmLib.workerKindChip({ kind: "author", label: "build" })).toBeUndefined();
+    expect(swarmLib.workerKindChip({ kind: "future_kind", label: "scout" })).toBeUndefined();
+    expect(swarmLib.workerKindChip({ label: "no-kind" })).toBeUndefined();
+  });
+});
+
+describe("design-code sync UI helpers", async () => {
+  const { failingRegionsOf, syncArtifactURL, syncBadgeFor } = await import("../renderer/src/features/design/sync");
+
+  test("derives badge tone and label across sync and contract states", () => {
+    expect(syncBadgeFor(null)).toEqual({ tone: "muted", labelKey: "design.sync.unlinked" });
+    const base = { linked: true, design_file: "landing", state: "synced" as const, watcher_active: true };
+    expect(syncBadgeFor(base)).toEqual({ tone: "ok", labelKey: "design.sync.synced" });
+    expect(syncBadgeFor({ ...base, state: "canvas_ahead" })).toEqual({ tone: "warn", labelKey: "design.sync.canvasAhead" });
+    expect(syncBadgeFor({ ...base, state: "code_ahead" })).toEqual({ tone: "warn", labelKey: "design.sync.codeAhead" });
+    expect(syncBadgeFor({ ...base, state: "conflict" })).toEqual({ tone: "danger", labelKey: "design.sync.conflict" });
+    expect(
+      syncBadgeFor({
+        ...base,
+        last_check: { passed: false, design_file: "landing", page_id: "p1", app_url: "http://127.0.0.1:5173", checked_at: 1, summary: "FAIL", viewports: [] },
+      }),
+    ).toEqual({ tone: "danger", labelKey: "design.sync.contractFail" });
+  });
+
+  test("sorts failing regions worst-first and builds safe artifact URLs", () => {
+    const regions = failingRegionsOf({
+      viewport: { name: "desktop", width: 1440, height: 900 },
+      passed: false,
+      diff_percent: 4.5,
+      diff_pixels: 500,
+      total_pixels: 10000,
+      aa_pixels_ignored: 12,
+      max_delta_e: 42.1,
+      regions: [
+        { name: "r0-c0", x: 0, y: 0, width: 100, height: 100, diff_pixels: 0, total_pixels: 10000, diff_percent: 0, max_delta_e: 0, passed: true },
+        { name: "r0-c1", x: 100, y: 0, width: 100, height: 100, diff_pixels: 120, total_pixels: 10000, diff_percent: 1.2, max_delta_e: 18, passed: true },
+        { name: "r1-c1", x: 100, y: 100, width: 100, height: 100, diff_pixels: 480, total_pixels: 10000, diff_percent: 4.8, max_delta_e: 42.1, passed: false },
+      ],
+    });
+    expect(regions.map((r) => r.name)).toEqual(["r1-c1", "r0-c1"]);
+    expect(syncArtifactURL("ws 1", ".atlas/design/contracts/hero/p1/desktop/last_diff.png")).toBe(
+      "/api/workspaces/ws%201/design/sync/artifact?path=.atlas%2Fdesign%2Fcontracts%2Fhero%2Fp1%2Fdesktop%2Flast_diff.png",
+    );
+  });
+});

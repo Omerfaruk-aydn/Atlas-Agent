@@ -317,6 +317,9 @@ func (g *Gateway) handleSettings(w http.ResponseWriter, r *http.Request, h *hub)
 	if cfg.Options != nil {
 		sessionMode = strings.TrimSpace(cfg.Options.SessionMode)
 	}
+	var agentInfo proto.AgentInfo
+	_ = g.getJSON(ctx, "/workspaces/"+id+"/agent", nil, &agentInfo)
+	activeMode := strings.TrimSpace(agentInfo.ActiveMode)
 	autoCompact, autoCompactAt := true, 0
 	if cfg.Options != nil {
 		autoCompact = !cfg.Options.DisableAutoSummarize
@@ -326,6 +329,7 @@ func (g *Gateway) handleSettings(w http.ResponseWriter, r *http.Request, h *hub)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"session_mode":    sessionMode,
+		"active_mode":     activeMode,
 		"modes":           modes,
 		"permission_mode": mode.Mode,
 		"auto_compact":    autoCompact,
@@ -407,7 +411,7 @@ func (g *Gateway) handleSessionMode(w http.ResponseWriter, r *http.Request, h *h
 	ctx, cancel := context.WithTimeout(r.Context(), 2*upstreamTimeout)
 	defer cancel()
 	id := url.PathEscape(h.workspaceID())
-	if mode != "" {
+	if mode != "" && !strings.EqualFold(mode, "auto") {
 		var subagents []proto.Subagent
 		if err := g.getJSON(ctx, "/workspaces/"+id+"/agents", nil, &subagents); err != nil {
 			writeUpstreamError(w, err)
@@ -440,5 +444,11 @@ func (g *Gateway) handleSessionMode(w http.ResponseWriter, r *http.Request, h *h
 	if cfg.Options != nil {
 		applied = strings.TrimSpace(cfg.Options.SessionMode)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"session_mode": applied, "scope": "global"})
+	var updatedAgent proto.AgentInfo
+	_ = g.getJSON(ctx, "/workspaces/"+id+"/agent", nil, &updatedAgent)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"session_mode": applied,
+		"active_mode":  strings.TrimSpace(updatedAgent.ActiveMode),
+		"scope":        "global",
+	})
 }

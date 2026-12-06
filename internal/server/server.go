@@ -8,83 +8,31 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/user"
-	"path/filepath"
-	"runtime"
 	"strings"
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/backend"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/config"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/localserver"
 	_ "github.com/Omerfaruk-aydn/Atlas-Agent/internal/swagger"
 	httpswagger "github.com/swaggo/http-swagger/v2"
 )
-
-// maxUnixSocketPathLen is the maximum length of a Unix domain socket
-// path. The macOS sun_path field is 104 bytes; Linux allows 108. We
-// use 104 so the resulting path is portable across both platforms.
-const maxUnixSocketPathLen = 104
-
-// socketDir returns the directory used for the Atlas-Agent Unix socket.
-// It prefers $XDG_RUNTIME_DIR when set (systemd's per-user runtime
-// directory on Linux), and otherwise falls back to [os.TempDir],
-// which resolves to the per-user private $TMPDIR on macOS and to
-// /tmp on Linux.
-func socketDir() string {
-	if dir := os.Getenv("XDG_RUNTIME_DIR"); dir != "" {
-		return dir
-	}
-	return os.TempDir()
-}
 
 // ErrServerClosed is returned when the server is closed.
 var ErrServerClosed = http.ErrServerClosed
 
 // ParseHostURL parses a host URL into a [url.URL].
 func ParseHostURL(host string) (*url.URL, error) {
-	proto, addr, ok := strings.Cut(host, "://")
-	if !ok {
-		return nil, fmt.Errorf("invalid host format: %s", host)
-	}
-
-	var basePath string
-	if proto == "tcp" {
-		parsed, err := url.Parse("tcp://" + addr)
-		if err != nil {
-			return nil, fmt.Errorf("invalid tcp address: %v", err)
-		}
-		addr = parsed.Host
-		basePath = parsed.Path
-	}
-	return &url.URL{
-		Scheme: proto,
-		Host:   addr,
-		Path:   basePath,
-	}, nil
+	return localserver.ParseHostURL(host)
 }
 
 // DefaultHost returns the default server host.
 //
 // On Windows the address is a named pipe under \\.\pipe\. On Unix
 // platforms the socket lives in the per-user runtime directory
-// returned by [socketDir] and is named Atlas-Agent-<uid>.sock, falling
-// back to atlas.sock when the current uid cannot be determined. If
-// the composed path would exceed [maxUnixSocketPathLen] bytes (the
-// macOS sun_path limit), we fall back to /tmp/Atlas-Agent-<uid>.sock so
-// the socket remains bindable.
+// ($XDG_RUNTIME_DIR or os.TempDir) and is named Atlas-Agent-<uid>.sock,
+// falling back to /tmp if the path exceeds the Unix socket path limit.
 func DefaultHost() string {
-	sock := "atlas.sock"
-	usr, err := user.Current()
-	if err == nil && usr.Uid != "" {
-		sock = fmt.Sprintf("Atlas-Agent-%s.sock", usr.Uid)
-	}
-	if runtime.GOOS == "windows" {
-		return fmt.Sprintf("npipe:////./pipe/%s", sock)
-	}
-	path := filepath.Join(socketDir(), sock)
-	if len(path) > maxUnixSocketPathLen {
-		path = filepath.Join("/tmp", sock)
-	}
-	return "unix://" + path
+	return localserver.DefaultHost()
 }
 
 // Server represents a Atlas-Agent server bound to a specific address.
@@ -228,6 +176,11 @@ func (s *Server) installHandler() {
 	mux.HandleFunc("POST /v1/workspaces/{id}/agent/sessions/{sid}/summarize", c.handlePostWorkspaceAgentSessionSummarize)
 	mux.HandleFunc("GET /v1/workspaces/{id}/agent/sessions/{sid}/goal", c.handleGetWorkspaceAgentSessionGoal)
 	mux.HandleFunc("POST /v1/workspaces/{id}/agent/sessions/{sid}/goal", c.handlePostWorkspaceAgentSessionGoal)
+	mux.HandleFunc("GET /v1/workspaces/{id}/agent/swarms", c.handleGetWorkspaceAgentSwarms)
+	mux.HandleFunc("GET /v1/workspaces/{id}/agent/sessions/{sid}/swarm", c.handleGetWorkspaceAgentSessionSwarm)
+	mux.HandleFunc("POST /v1/workspaces/{id}/agent/sessions/{sid}/swarm", c.handlePostWorkspaceAgentSessionSwarm)
+	mux.HandleFunc("DELETE /v1/workspaces/{id}/agent/sessions/{sid}/swarm/workers/{wid}", c.handleDeleteWorkspaceAgentSessionSwarmWorker)
+	mux.HandleFunc("POST /v1/workspaces/{id}/agent/sessions/{sid}/swarm/messages", c.handlePostWorkspaceAgentSessionSwarmMessage)
 	mux.HandleFunc("POST /v1/workspaces/{id}/agent/sessions/{sid}/btw", c.handlePostWorkspaceAgentSessionBtw)
 	mux.HandleFunc("POST /v1/workspaces/{id}/sessions/{sid}/reviews", c.handlePostWorkspaceSessionReview)
 	mux.HandleFunc("GET /v1/workspaces/{id}/reviews/{rid}", c.handleGetWorkspaceReview)

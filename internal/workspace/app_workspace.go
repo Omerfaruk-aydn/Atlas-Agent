@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/agent"
@@ -275,6 +276,63 @@ func (w *AppWorkspace) AgentSetGoal(ctx context.Context, sessionID, goal string)
 		return w.app.AgentCoordinator.ClearGoal(ctx, sessionID)
 	}
 	return w.app.AgentCoordinator.StartGoal(ctx, sessionID, goal)
+}
+
+func (w *AppWorkspace) AgentActiveSwarms(_ context.Context) ([]proto.ActiveSwarm, error) {
+	if w.app.AgentCoordinator == nil {
+		return []proto.ActiveSwarm{}, nil
+	}
+	ctrl, ok := w.app.AgentCoordinator.(agent.SwarmController)
+	if !ok {
+		return []proto.ActiveSwarm{}, nil
+	}
+	return ctrl.ActiveSwarms(), nil
+}
+
+func (w *AppWorkspace) AgentSwarm(_ context.Context, sessionID string) (proto.SwarmStatus, error) {
+	if w.app.AgentCoordinator == nil {
+		return proto.EmptySwarmStatus(), nil
+	}
+	return w.app.AgentCoordinator.SwarmStatus(sessionID), nil
+}
+
+func (w *AppWorkspace) ActiveMode(sessionID string) string {
+	if w.app.AgentCoordinator == nil {
+		return ""
+	}
+	return w.app.AgentCoordinator.ActiveMode(sessionID)
+}
+
+func (w *AppWorkspace) AgentSetSwarm(ctx context.Context, sessionID, task string) error {
+	if w.app.AgentCoordinator == nil {
+		return errors.New("agent coordinator not initialized")
+	}
+	if strings.TrimSpace(task) == "" {
+		return w.app.AgentCoordinator.StopSwarm(ctx, sessionID)
+	}
+	return w.app.AgentCoordinator.StartSwarm(ctx, sessionID, task)
+}
+
+func (w *AppWorkspace) AgentStopSwarmWorker(ctx context.Context, sessionID, workerID string) error {
+	if w.app.AgentCoordinator == nil {
+		return errors.New("agent coordinator not initialized")
+	}
+	ctrl, ok := w.app.AgentCoordinator.(agent.SwarmController)
+	if !ok {
+		return errors.New("agent coordinator does not support per-worker swarm control")
+	}
+	return ctrl.StopSwarmWorker(ctx, sessionID, workerID)
+}
+
+func (w *AppWorkspace) AgentSendSwarmMessage(ctx context.Context, sessionID, text string) error {
+	if w.app.AgentCoordinator == nil {
+		return errors.New("agent coordinator not initialized")
+	}
+	ctrl, ok := w.app.AgentCoordinator.(agent.SwarmController)
+	if !ok {
+		return errors.New("agent coordinator does not support swarm messaging")
+	}
+	return ctrl.SendSwarmMessage(ctx, sessionID, text)
 }
 
 func (w *AppWorkspace) AgentAskSideQuestion(ctx context.Context, sessionID, question string) (string, string, error) {

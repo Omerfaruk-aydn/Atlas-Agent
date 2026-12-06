@@ -80,9 +80,14 @@ func (s *runCoordinator) Summarize(context.Context, string) error {
 	return nil
 }
 
-func (s *runCoordinator) StartGoal(context.Context, string, string) error { return nil }
-func (s *runCoordinator) ClearGoal(context.Context, string) error         { return nil }
-func (s *runCoordinator) GoalStatus(string) (string, int, int, bool)      { return "", 0, 0, false }
+func (s *runCoordinator) StartGoal(context.Context, string, string) error  { return nil }
+func (s *runCoordinator) ClearGoal(context.Context, string) error          { return nil }
+func (s *runCoordinator) GoalStatus(string) (string, int, int, bool)       { return "", 0, 0, false }
+func (s *runCoordinator) StartSwarm(context.Context, string, string) error { return nil }
+func (s *runCoordinator) StopSwarm(context.Context, string) error          { return nil }
+func (s *runCoordinator) SwarmStatus(string) proto.SwarmStatus             { return proto.EmptySwarmStatus() }
+func (s *runCoordinator) ActiveMode(string) string                         { return "" }
+
 func (s *runCoordinator) AskSideQuestion(context.Context, string, string) (agent.SideAnswer, error) {
 	return agent.SideAnswer{}, nil
 }

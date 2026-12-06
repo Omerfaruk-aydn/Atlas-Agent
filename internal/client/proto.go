@@ -460,7 +460,25 @@ func (c *Client) ClearAgentSessionQueuedPrompts(ctx context.Context, id string, 
 
 // GetAgentInfo retrieves the agent status for a workspace.
 func (c *Client) GetAgentInfo(ctx context.Context, id string) (*proto.AgentInfo, error) {
-	rsp, err := c.get(ctx, fmt.Sprintf("/workspaces/%s/agent", id), nil, nil)
+	return c.getAgentInfo(ctx, id, "")
+}
+
+// GetActiveMode retrieves the active mode name for sessionID (or the most
+// recent session when sessionID is empty) in workspace id.
+func (c *Client) GetActiveMode(ctx context.Context, id, sessionID string) (string, error) {
+	info, err := c.getAgentInfo(ctx, id, sessionID)
+	if err != nil {
+		return "", err
+	}
+	return info.ActiveMode, nil
+}
+
+func (c *Client) getAgentInfo(ctx context.Context, id, sessionID string) (*proto.AgentInfo, error) {
+	var query url.Values
+	if sessionID != "" {
+		query = url.Values{"session_id": []string{sessionID}}
+	}
+	rsp, err := c.get(ctx, fmt.Sprintf("/workspaces/%s/agent", id), query, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get agent status: %w", err)
 	}
@@ -627,6 +645,90 @@ func (c *Client) GetAgentGoal(ctx context.Context, id string, sessionID string) 
 		return status, fmt.Errorf("failed to decode session goal: %w", err)
 	}
 	return status, nil
+}
+
+// SetAgentSwarm starts a swarm on a session with task, or stops it when task
+// is empty.
+func (c *Client) SetAgentSwarm(ctx context.Context, id string, sessionID string, task string) error {
+	body := jsonBody(proto.AgentSwarmRequest{Task: task})
+	rsp, err := c.post(ctx, fmt.Sprintf("/workspaces/%s/agent/sessions/%s/swarm", id, sessionID), nil, body, http.Header{"Content-Type": []string{"application/json"}})
+	if err != nil {
+		return fmt.Errorf("failed to set session swarm: %w", err)
+	}
+	defer rsp.Body.Close()
+	if rsp.StatusCode != http.StatusOK {
+		return fmt.Errorf("failed to set session swarm: status code %d", rsp.StatusCode)
+	}
+	return nil
+}
+
+// ListAgentSwarms returns every session with an active swarm in workspace id.
+func (c *Client) ListAgentSwarms(ctx context.Context, id string) ([]proto.ActiveSwarm, error) {
+	rsp, err := c.get(ctx, fmt.Sprintf("/workspaces/%s/agent/swarms", id), nil, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list active swarms: %w", err)
+	}
+	defer rsp.Body.Close()
+	if rsp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("failed to list active swarms: status code %d", rsp.StatusCode)
+	}
+	var swarms []proto.ActiveSwarm
+	if err := json.NewDecoder(rsp.Body).Decode(&swarms); err != nil {
+		return nil, fmt.Errorf("failed to decode active swarms: %w", err)
+	}
+	return swarms, nil
+}
+
+// GetAgentSwarm reports the swarm status of a session.
+func (c *Client) GetAgentSwarm(ctx context.Context, id string, sessionID string) (proto.SwarmStatus, error) {
+	status := proto.EmptySwarmStatus()
+	rsp, err := c.get(ctx, fmt.Sprintf("/workspaces/%s/agent/sessions/%s/swarm", id, sessionID), nil, nil)
+	if err != nil {
+		return status, fmt.Errorf("failed to get session swarm: %w", err)
+	}
+	defer rsp.Body.Close()
+	if rsp.StatusCode != http.StatusOK {
+		return status, fmt.Errorf("failed to get session swarm: status code %d", rsp.StatusCode)
+	}
+	if err := json.NewDecoder(rsp.Body).Decode(&status); err != nil {
+		return status, fmt.Errorf("failed to decode session swarm: %w", err)
+	}
+	return status, nil
+}
+
+// StopAgentSwarmWorker cancels a single background worker belonging to a
+// session's swarm.
+func (c *Client) StopAgentSwarmWorker(ctx context.Context, id, sessionID, workerID string) error {
+	rsp, err := c.delete(ctx, fmt.Sprintf("/workspaces/%s/agent/sessions/%s/swarm/workers/%s", id, sessionID, url.PathEscape(workerID)), nil, nil)
+	if err != nil {
+		return fmt.Errorf("failed to stop swarm worker: %w", err)
+	}
+	defer rsp.Body.Close()
+	if rsp.StatusCode != http.StatusOK {
+		if msg := decodeErrorMessage(rsp.Body); msg != "" {
+			return fmt.Errorf("failed to stop swarm worker: status code %d: %s", rsp.StatusCode, msg)
+		}
+		return fmt.Errorf("failed to stop swarm worker: status code %d", rsp.StatusCode)
+	}
+	return nil
+}
+
+// SendAgentSwarmMessage posts an owner instruction to a session's active swarm
+// board addressed to the lead.
+func (c *Client) SendAgentSwarmMessage(ctx context.Context, id, sessionID, text string) error {
+	body := jsonBody(proto.AgentSwarmMessageRequest{Text: text})
+	rsp, err := c.post(ctx, fmt.Sprintf("/workspaces/%s/agent/sessions/%s/swarm/messages", id, sessionID), nil, body, http.Header{"Content-Type": []string{"application/json"}})
+	if err != nil {
+		return fmt.Errorf("failed to send swarm message: %w", err)
+	}
+	defer rsp.Body.Close()
+	if rsp.StatusCode != http.StatusOK {
+		if msg := decodeErrorMessage(rsp.Body); msg != "" {
+			return fmt.Errorf("failed to send swarm message: status code %d: %s", rsp.StatusCode, msg)
+		}
+		return fmt.Errorf("failed to send swarm message: status code %d", rsp.StatusCode)
+	}
+	return nil
 }
 
 // InitiateAgentProcessing triggers agent initialization on the server.

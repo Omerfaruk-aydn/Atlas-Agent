@@ -117,10 +117,11 @@ type SkillReadResult struct {
 
 // AgentInfo represents information about the agent.
 type AgentInfo struct {
-	IsBusy   bool                 `json:"is_busy"`
-	IsReady  bool                 `json:"is_ready"`
-	Model    catwalk.Model        `json:"model"`
-	ModelCfg config.SelectedModel `json:"model_cfg"`
+	IsBusy     bool                 `json:"is_busy"`
+	IsReady    bool                 `json:"is_ready"`
+	Model      catwalk.Model        `json:"model"`
+	ModelCfg   config.SelectedModel `json:"model_cfg"`
+	ActiveMode string               `json:"active_mode,omitempty"`
 }
 
 // IsZero checks if the AgentInfo is zero-valued.

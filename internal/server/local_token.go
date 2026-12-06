@@ -3,18 +3,16 @@ package server
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
 	"os"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
 
-	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/config"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/localserver"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/lock"
 )
 
@@ -42,11 +40,10 @@ func LocalToken(network, address string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	ip := net.ParseIP(host)
-	if !strings.EqualFold(host, "localhost") && (ip == nil || !ip.IsLoopback()) {
+	if !localserver.IsLoopbackHost(host) {
 		return "", nil
 	}
-	dir := filepath.Join(config.GlobalWorkspaceDir(), "server-auth")
+	dir := localserver.TokenDir()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("create local server credentials: %w", err)
 	}
@@ -54,8 +51,7 @@ func LocalToken(network, address string) (string, error) {
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || (runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0) {
 		return "", errors.New("local server credential directory is not private")
 	}
-	sum := sha256.Sum256([]byte(port))
-	path := filepath.Join(dir, hex.EncodeToString(sum[:16])+".token")
+	path := localserver.TokenPath(port)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	release, err := lock.File(ctx, path+".lock")

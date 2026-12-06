@@ -25,6 +25,8 @@ func (g *Gateway) registerSessionActions(api *http.ServeMux) {
 	api.HandleFunc("GET /api/workspaces/{id}/sessions/{sid}/subagents", g.withHub(g.relayGet("/sessions/{sid}/subagents")))
 	api.HandleFunc("GET /api/workspaces/{id}/sessions/{sid}/goal", g.withHub(g.relayGet("/agent/sessions/{sid}/goal")))
 	api.HandleFunc("POST /api/workspaces/{id}/sessions/{sid}/goal", g.withHub(g.handleSetGoal))
+	api.HandleFunc("GET /api/workspaces/{id}/sessions/{sid}/swarm", g.withHub(g.relayGet("/agent/sessions/{sid}/swarm")))
+	api.HandleFunc("POST /api/workspaces/{id}/sessions/{sid}/swarm", g.withHub(g.handleSetSwarm))
 }
 
 // maxGoalLen bounds a goal. It is text the user typed, kept in the session.
@@ -44,6 +46,27 @@ func (g *Gateway) handleSetGoal(w http.ResponseWriter, r *http.Request, h *hub) 
 	ctx, cancel := context.WithTimeout(r.Context(), upstreamTimeout)
 	defer cancel()
 	path := "/workspaces/" + url.PathEscape(h.workspaceID()) + "/agent/sessions/" + url.PathEscape(r.PathValue("sid")) + "/goal"
+	if err := g.sendJSON(ctx, http.MethodPost, path, nil, req, nil); err != nil {
+		writeUpstreamError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct{}{})
+}
+
+// handleSetSwarm starts a swarm on the session with the given task, or stops
+// it when the task is empty.
+func (g *Gateway) handleSetSwarm(w http.ResponseWriter, r *http.Request, h *hub) {
+	var req proto.AgentSwarmRequest
+	if !decodeJSON(w, r, maxJSONBody, &req) {
+		return
+	}
+	if len(req.Task) > maxGoalLen {
+		writeError(w, http.StatusBadRequest, "the swarm task is too long")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), upstreamTimeout)
+	defer cancel()
+	path := "/workspaces/" + url.PathEscape(h.workspaceID()) + "/agent/sessions/" + url.PathEscape(r.PathValue("sid")) + "/swarm"
 	if err := g.sendJSON(ctx, http.MethodPost, path, nil, req, nil); err != nil {
 		writeUpstreamError(w, err)
 		return

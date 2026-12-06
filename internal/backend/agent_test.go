@@ -56,9 +56,13 @@ func (c *blockingCoordinator) QueuedPromptsList(string) []string                
 func (c *blockingCoordinator) ClearQueue(string)                                 {}
 func (c *blockingCoordinator) Summarize(context.Context, string) error           { return nil }
 
-func (c *blockingCoordinator) StartGoal(context.Context, string, string) error { return nil }
-func (c *blockingCoordinator) ClearGoal(context.Context, string) error         { return nil }
-func (c *blockingCoordinator) GoalStatus(string) (string, int, int, bool)      { return "", 0, 0, false }
+func (c *blockingCoordinator) StartGoal(context.Context, string, string) error  { return nil }
+func (c *blockingCoordinator) ClearGoal(context.Context, string) error          { return nil }
+func (c *blockingCoordinator) GoalStatus(string) (string, int, int, bool)       { return "", 0, 0, false }
+func (c *blockingCoordinator) StartSwarm(context.Context, string, string) error { return nil }
+func (c *blockingCoordinator) StopSwarm(context.Context, string) error          { return nil }
+func (c *blockingCoordinator) SwarmStatus(string) proto.SwarmStatus             { return proto.EmptySwarmStatus() }
+func (c *blockingCoordinator) ActiveMode(string) string                         { return "" }
 
 func (c *blockingCoordinator) AskSideQuestion(context.Context, string, string) (agent.SideAnswer, error) {
 	return agent.SideAnswer{}, nil

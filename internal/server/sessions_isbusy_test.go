@@ -35,9 +35,13 @@ func (s *stubCoordinator) RunAccepted(ctx context.Context, accept *agent.Accepte
 	return nil, nil
 }
 
-func (s *stubCoordinator) StartGoal(context.Context, string, string) error { return nil }
-func (s *stubCoordinator) ClearGoal(context.Context, string) error         { return nil }
-func (s *stubCoordinator) GoalStatus(string) (string, int, int, bool)      { return "", 0, 0, false }
+func (s *stubCoordinator) StartGoal(context.Context, string, string) error  { return nil }
+func (s *stubCoordinator) ClearGoal(context.Context, string) error          { return nil }
+func (s *stubCoordinator) GoalStatus(string) (string, int, int, bool)       { return "", 0, 0, false }
+func (s *stubCoordinator) StartSwarm(context.Context, string, string) error { return nil }
+func (s *stubCoordinator) StopSwarm(context.Context, string) error          { return nil }
+func (s *stubCoordinator) SwarmStatus(string) proto.SwarmStatus             { return proto.EmptySwarmStatus() }
+func (s *stubCoordinator) ActiveMode(string) string                         { return "" }
 
 func (s *stubCoordinator) AskSideQuestion(context.Context, string, string) (agent.SideAnswer, error) {
 	return agent.SideAnswer{}, nil

@@ -129,7 +129,7 @@ func (b *Backend) runAgent(ws *Workspace, msg proto.AgentMessage, accept *agent.
 	}
 }
 
-// GetAgentInfo returns the agent's model and busy status.
+// GetAgentInfo returns the agent's model, busy status, and active session mode.
 func (b *Backend) GetAgentInfo(workspaceID string) (proto.AgentInfo, error) {
 	ws, err := b.GetWorkspace(workspaceID)
 	if err != nil {
@@ -140,13 +140,27 @@ func (b *Backend) GetAgentInfo(workspaceID string) (proto.AgentInfo, error) {
 	if ws.AgentCoordinator != nil {
 		m := ws.AgentCoordinator.Model()
 		agentInfo = proto.AgentInfo{
-			Model:    m.CatwalkCfg,
-			ModelCfg: m.ModelCfg,
-			IsBusy:   ws.AgentCoordinator.IsBusy(),
-			IsReady:  true,
+			Model:      m.CatwalkCfg,
+			ModelCfg:   m.ModelCfg,
+			IsBusy:     ws.AgentCoordinator.IsBusy(),
+			IsReady:    true,
+			ActiveMode: ws.AgentCoordinator.ActiveMode(""),
 		}
 	}
 	return agentInfo, nil
+}
+
+// ActiveMode returns the currently active mode name for sessionID in
+// workspaceID (or the most recent session when sessionID is empty).
+func (b *Backend) ActiveMode(workspaceID, sessionID string) (string, error) {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return "", err
+	}
+	if ws.AgentCoordinator == nil {
+		return "", nil
+	}
+	return ws.AgentCoordinator.ActiveMode(sessionID), nil
 }
 
 // InitAgent initializes the coder agent for the workspace.
@@ -231,6 +245,101 @@ func (b *Backend) GoalStatus(workspaceID, sessionID string) (proto.AgentGoalStat
 
 	goal, used, budget, ok := ws.AgentCoordinator.GoalStatus(sessionID)
 	return proto.AgentGoalStatus{Active: ok, Goal: goal, Used: used, Budget: budget}, nil
+}
+
+// SetSwarm starts a swarm on the session with task, or stops an active swarm
+// when task is empty.
+func (b *Backend) SetSwarm(ctx context.Context, workspaceID, sessionID, task string) error {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return err
+	}
+
+	if ws.AgentCoordinator == nil {
+		return ErrAgentNotInitialized
+	}
+
+	if strings.TrimSpace(task) == "" {
+		return ws.AgentCoordinator.StopSwarm(ctx, sessionID)
+	}
+	return ws.AgentCoordinator.StartSwarm(ctx, sessionID, task)
+}
+
+// SwarmStatus reports the swarm state of the session.
+func (b *Backend) SwarmStatus(workspaceID, sessionID string) (proto.SwarmStatus, error) {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return proto.EmptySwarmStatus(), err
+	}
+
+	if ws.AgentCoordinator == nil {
+		return proto.EmptySwarmStatus(), nil
+	}
+
+	return ws.AgentCoordinator.SwarmStatus(sessionID), nil
+}
+
+// ActiveSwarms returns every session with an active swarm in workspaceID.
+func (b *Backend) ActiveSwarms(workspaceID string) ([]proto.ActiveSwarm, error) {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return nil, err
+	}
+
+	if ws.AgentCoordinator == nil {
+		return []proto.ActiveSwarm{}, nil
+	}
+
+	ctrl, ok := ws.AgentCoordinator.(agent.SwarmController)
+	if !ok {
+		return []proto.ActiveSwarm{}, nil
+	}
+
+	swarms := ctrl.ActiveSwarms()
+	if swarms == nil {
+		return []proto.ActiveSwarm{}, nil
+	}
+	return swarms, nil
+}
+
+// StopSwarmWorker cancels a single background worker belonging to the
+// session's swarm.
+func (b *Backend) StopSwarmWorker(ctx context.Context, workspaceID, sessionID, workerID string) error {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return err
+	}
+
+	if ws.AgentCoordinator == nil {
+		return ErrAgentNotInitialized
+	}
+
+	ctrl, ok := ws.AgentCoordinator.(agent.SwarmController)
+	if !ok {
+		return errors.New("agent coordinator does not support per-worker swarm control")
+	}
+
+	return ctrl.StopSwarmWorker(ctx, sessionID, workerID)
+}
+
+// SendSwarmMessage posts an owner instruction to the session's swarm board
+// addressed to the lead.
+func (b *Backend) SendSwarmMessage(ctx context.Context, workspaceID, sessionID, text string) error {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return err
+	}
+
+	if ws.AgentCoordinator == nil {
+		return ErrAgentNotInitialized
+	}
+
+	ctrl, ok := ws.AgentCoordinator.(agent.SwarmController)
+	if !ok {
+		return errors.New("agent coordinator does not support swarm messaging")
+	}
+
+	return ctrl.SendSwarmMessage(ctx, sessionID, text)
 }
 
 // AskSideQuestion answers a question in a separate read-only context

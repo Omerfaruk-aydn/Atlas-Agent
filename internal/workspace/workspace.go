@@ -214,6 +214,25 @@ type Workspace interface {
 	// where it keeps taking turns of its own until the goal is reached
 	// or its budget runs out. An empty goal ends the run.
 	AgentSetGoal(ctx context.Context, sessionID, goal string) error
+	// AgentActiveSwarms returns every session with an active swarm in this
+	// workspace.
+	AgentActiveSwarms(ctx context.Context) ([]proto.ActiveSwarm, error)
+	// AgentSwarm reports the swarm state, board roster, background workers,
+	// recent board messages, and stall alerts for sessionID.
+	AgentSwarm(ctx context.Context, sessionID string) (proto.SwarmStatus, error)
+	// ActiveMode returns the currently active mode name for sessionID (or the
+	// most recent session when sessionID is empty). Empty means ordinary coder
+	// prompt.
+	ActiveMode(sessionID string) string
+	// AgentSetSwarm starts a swarm on sessionID with task, or stops an active
+	// swarm when task is empty.
+	AgentSetSwarm(ctx context.Context, sessionID, task string) error
+	// AgentStopSwarmWorker cancels a single background worker of sessionID's
+	// swarm.
+	AgentStopSwarmWorker(ctx context.Context, sessionID, workerID string) error
+	// AgentSendSwarmMessage posts an owner instruction to sessionID's swarm
+	// board addressed to the lead.
+	AgentSendSwarmMessage(ctx context.Context, sessionID, text string) error
 	// AgentAskSideQuestion answers question in a separate read-only
 	// context without adding anything to the session, so it works while
 	// the session's own run is busy. sessionID may be empty before a

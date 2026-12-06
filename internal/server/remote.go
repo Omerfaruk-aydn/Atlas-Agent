@@ -380,3 +380,36 @@ func (c *controllerV1) handlePostWorkspaceRemotePair(w http.ResponseWriter, r *h
 	jsonEncode(w, p)
 }
 
+func (c *controllerV1) handlePostWorkspaceRemotePending(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	pid := r.PathValue("pid")
+	if _, err := c.backend.GetWorkspace(id); err != nil {
+		c.handleError(w, r, err)
+		return
+	}
+	var req remotePendingDecisionRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
+		http.Error(w, "invalid JSON body", http.StatusBadRequest)
+		return
+	}
+	e, ok := c.server.remoteManager().get(id)
+	if !ok || e.gw == nil {
+		http.Error(w, "remote control is not running", http.StatusConflict)
+		return
+	}
+	if _, err := e.gw.Auth.Decide(pid, req.Accept); err != nil {
+		if errors.Is(err, mobile.ErrNotPending) {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	st, err := c.remoteStatus(id, false)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonEncode(w, st)
+}
+

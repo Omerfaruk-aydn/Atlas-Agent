@@ -419,7 +419,10 @@ textarea.input { resize: vertical; min-height: 72px; }
 .send-btn svg { width: 20px; height: 20px; stroke-width: 2.25; }
 .send-btn:disabled { background: transparent; color: var(--text-2); cursor: default; }
 .composer-meta { display: flex; align-items: center; gap: var(--s3); min-height: 44px; margin-top: var(--s1); }
-.model { color: var(--text-2); font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 45%; }
+.model {
+  color: var(--text-2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 50%;
+  background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 4px 10px;
+}
 .composer-note { flex: 1; color: var(--text-2); font-size: 14px; min-width: 0; }
 .stop-btn { display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s1); border: 0; background: none; color: var(--brand-text); font-size: 16px; font-weight: 500; cursor: pointer; }
 .stop-ico { width: 34px; height: 34px; border-radius: 9px; background: var(--brand); display: grid; place-items: center; color: #fff; }
@@ -446,8 +449,8 @@ textarea.input { resize: vertical; min-height: 72px; }
 .cmd { margin: var(--s2) 0 0; padding: var(--s3); border-radius: 10px; background: var(--bg); border: 1px solid var(--line); font: 13px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
 .diff { margin: var(--s2) 0 0; padding: var(--s2) 0; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); font: 12.5px/1.5 var(--mono); overflow: auto; max-height: 360px; }
 .diff span { display: block; padding: 0 var(--s3); white-space: pre; min-width: max-content; }
-.diff .add { background: color-mix(in srgb, var(--ok) 14%, transparent); }
-.diff .del { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.diff .add { background: color-mix(in srgb, var(--ok) 18%, transparent); box-shadow: inset 2px 0 0 var(--ok); }
+.diff .del { background: color-mix(in srgb, var(--danger) 16%, transparent); box-shadow: inset 2px 0 0 var(--danger); }
 .diff .hunk { color: var(--text-2); }
 .actions { margin-top: var(--s5); }
 .actions .btn { margin-top: var(--s3); }

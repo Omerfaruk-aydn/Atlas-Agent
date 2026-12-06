@@ -404,6 +404,7 @@ export async function startFakeGateway({ renderer }) {
         });
       }
       if (tail === "/settings") return json(res, 200, { session_mode: "", active_mode: "", modes: state.modes, permission_mode: "manual", auto_compact: true, auto_compact_at: 0, mcp: state.mcp, skills: [], lsp: [] });
+      if (tail === "/remote") return json(res, 200, { running: false, mode: "off", urls: [], relay_connected: false, lan_addresses: [], pending: [], devices: [] });
       if (tail.startsWith("/mcp/")) {
         const name = decodeURIComponent(tail.slice(5));
         const server = state.mcp.find((item) => item.name === name);

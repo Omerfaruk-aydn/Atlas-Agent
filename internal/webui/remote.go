@@ -7,6 +7,17 @@ import (
 	"net/url"
 )
 
+func (g *Gateway) registerRemote(api *http.ServeMux) {
+	api.HandleFunc("GET /api/workspaces/{id}/remote", g.withHub(g.relayGet("/remote")))
+	api.HandleFunc("POST /api/workspaces/{id}/remote/start", g.withHub(g.relayRemoteBody(http.MethodPost, "/remote/start")))
+	api.HandleFunc("POST /api/workspaces/{id}/remote/stop", g.withHub(g.relayPost("/remote/stop")))
+	api.HandleFunc("POST /api/workspaces/{id}/remote/pair", g.withHub(g.relayPost("/remote/pair")))
+	api.HandleFunc("POST /api/workspaces/{id}/remote/pending/{pid}", g.withHub(g.relayRemoteBody(http.MethodPost, "/remote/pending/{pid}")))
+	api.HandleFunc("POST /api/workspaces/{id}/remote/devices/{did}/previews", g.withHub(g.relayRemoteBody(http.MethodPost, "/remote/devices/{did}/previews")))
+	api.HandleFunc("DELETE /api/workspaces/{id}/remote/devices/{did}", g.withHub(g.relayRemote(http.MethodDelete, "/remote/devices/{did}")))
+	api.HandleFunc("DELETE /api/workspaces/{id}/remote/devices", g.withHub(g.relayDelete("/remote/devices")))
+}
+
 func remoteUpstreamPath(r *http.Request, h *hub, suffix string) string {
 	out := "/workspaces/" + url.PathEscape(h.workspaceID()) + suffix
 	for _, name := range []string{"pid", "did"} {

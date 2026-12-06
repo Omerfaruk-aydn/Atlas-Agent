@@ -90,6 +90,7 @@ func (g *Gateway) Handler() http.Handler {
 	api.HandleFunc("GET /api/workspaces/{id}/jobs/{jid}/output", g.withHub(g.handleJobOutput))
 	api.HandleFunc("DELETE /api/workspaces/{id}/jobs/{jid}", g.withHub(g.relayDelete("/jobs/{jid}")))
 	g.registerSessionActions(api)
+	g.registerRemote(api)
 	g.registerFileRevert(api)
 	g.registerDesign(api)
 	g.registerReviews(api)

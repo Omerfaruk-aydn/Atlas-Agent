@@ -76,6 +76,7 @@ export async function startFakeGateway({ renderer }) {
     login: null,
     logins: [],
     modes: [],
+    extraModels: [],
     mcp: [],
     commands: [],
     speechRequests: [],
@@ -243,6 +244,10 @@ export async function startFakeGateway({ renderer }) {
       state.modes = (await body(req)).modes;
       return json(res, 200, {});
     }
+    if (p === "/__test/models") {
+      state.extraModels = (await body(req)).models;
+      return json(res, 200, {});
+    }
     // The agent writing a design file, as design_canvas does on disk.
     if (p === "/__test/design" && req.method === "POST") {
       const { name, doc } = await body(req);
@@ -393,7 +398,10 @@ export async function startFakeGateway({ renderer }) {
           const pick = await body(req);
           catalog.active = catalog.selected.large = { provider: pick.provider, model: pick.model, reasoning_effort: pick.reasoning_effort };
         }
-        return json(res, 200, catalog);
+        return json(res, 200, {
+          ...catalog,
+          providers: catalog.providers.map((p, idx) => (idx === 0 ? { ...p, models: [...p.models, ...state.extraModels] } : p)),
+        });
       }
       if (tail === "/settings") return json(res, 200, { session_mode: "", active_mode: "", modes: state.modes, permission_mode: "manual", auto_compact: true, auto_compact_at: 0, mcp: state.mcp, skills: [], lsp: [] });
       if (tail.startsWith("/mcp/")) {
@@ -509,6 +517,7 @@ export async function startFakeGateway({ renderer }) {
     seed: (value) => call("/__test/seed", value),
     login: (value) => call("/__test/login", value),
     modes: (modes) => call("/__test/modes", { modes }),
+    models: (models) => call("/__test/models", { models }),
     state: () => fetch(`${origin}/__test/state`).then((r) => r.json()),
     /** Writes a design file the way the agent does; the app should pick it up. */
     writeDesign: (name, doc) => call("/__test/design", { name, doc }),

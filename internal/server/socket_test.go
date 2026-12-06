@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/localserver"
 	"github.com/stretchr/testify/require"
 )
 
@@ -70,13 +71,13 @@ func TestDefaultHost_XDGRuntimeDir(t *testing.T) {
 		"DefaultHost should return a unix:// URL, got %q", host)
 	path := strings.TrimPrefix(host, "unix://")
 
-	// The composed path may exceed maxUnixSocketPathLen and fall back
-	// to /tmp; only assert containment when it did not. Recompose the
+	// The composed path may exceed localserver.MaxUnixSocketPathLen and fall
+	// back to /tmp; only assert containment when it did not. Recompose the
 	// path under dir (rather than checking the returned path length,
 	// which is short again after a /tmp fallback) to decide whether a
 	// fallback happened. The socket is named Atlas-Agent-<uid>.sock.
 	composed := filepath.Join(dir, filepath.Base(path))
-	if len(composed) <= maxUnixSocketPathLen {
+	if len(composed) <= localserver.MaxUnixSocketPathLen {
 		require.True(t, strings.HasPrefix(path, dir),
 			"socket path %q should live under %q", path, dir)
 	}

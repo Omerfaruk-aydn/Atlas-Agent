@@ -27,9 +27,9 @@ import (
 // over a named pipe or Unix domain socket.
 const DummyHost = "api.atlas.localhost"
 
-// maxUnixSocketPathLen is the maximum length of a Unix domain socket path.
+// MaxUnixSocketPathLen is the maximum length of a Unix domain socket path.
 // macOS sun_path is 104 bytes; Linux allows 108.
-const maxUnixSocketPathLen = 104
+const MaxUnixSocketPathLen = 104
 
 func socketDir() string {
 	if dir := os.Getenv("XDG_RUNTIME_DIR"); dir != "" {
@@ -74,7 +74,7 @@ func DefaultHost() string {
 		return fmt.Sprintf("npipe:////./pipe/%s", sock)
 	}
 	path := filepath.Join(socketDir(), sock)
-	if len(path) > maxUnixSocketPathLen {
+	if len(path) > MaxUnixSocketPathLen {
 		path = filepath.Join("/tmp", sock)
 	}
 	return "unix://" + path

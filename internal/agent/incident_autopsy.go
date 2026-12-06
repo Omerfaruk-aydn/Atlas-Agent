@@ -88,7 +88,7 @@ func (c *coordinator) autopsyService() *autopsy.Service {
 		svc := existing.(*autopsy.Service)
 		// Tools are rebuilt when the configuration changes; keep the
 		// options current.
-		svc.Options = c.autopsyOptions()
+		svc.SetOptions(c.autopsyOptions())
 		return svc
 	}
 	var root, dataDir string

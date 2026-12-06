@@ -722,17 +722,23 @@ describe("keyboard shortcuts", () => {
 });
 
 describe("what floats stays in the window", () => {
-  test("a long mode list scrolls inside the window", async () => {
-    await gateway.modes(Array.from({ length: 16 }, (_, i) => ({ name: `mode-${i}`, description: "Long description ".repeat(6) })));
-    await launch();
-    await ready();
-    await page.click('[title="Agent mode"]');
-    await page.waitForSelector(".picker");
-    const box = await page.locator(".picker").boundingBox();
-    expect(box.y).toBeGreaterThanOrEqual(40);
-    await page.fill(".picker-search input", "mode-15");
-    await page.waitForFunction(() => document.querySelectorAll(".picker-row").length === 1);
-    await gateway.modes([]);
+  test("a long model list scrolls inside the window", async () => {
+    await gateway.models(Array.from({ length: 16 }, (_, i) => ({ id: `extra-model-${i}`, name: `Extra Model ${i}`, context_window: 100000, can_reason: false, supports_images: false })));
+    try {
+      await launch();
+      await ready();
+      await page.keyboard.press("Control+,");
+      await page.waitForSelector(".settings");
+      await page.click('.settings-tab:has-text("Models & providers")');
+      await page.click('[aria-label="Main model"]');
+      await page.waitForSelector(".picker");
+      const box = await page.locator(".picker").boundingBox();
+      expect(box.y).toBeGreaterThanOrEqual(40);
+      await page.fill(".picker-search input", "Extra Model 15");
+      await page.waitForFunction(() => document.querySelectorAll(".picker-row").length === 1);
+    } finally {
+      await gateway.models([]);
+    }
   });
 });
 
@@ -1135,7 +1141,7 @@ describe("the side panel", () => {
     await openChat();
     await page.click(toggle);
     await page.waitForSelector(".newtab");
-    expect(await page.locator(".launch-row .launch-row-name").allInnerTexts()).toEqual(["Changes", "Terminal", "Side chat", "Files", "Design"]);
+    expect(await page.locator(".launch-row .launch-row-name").allInnerTexts()).toEqual(["Changes", "Terminal", "Side chat", "Files", "Design", "Swarm"]);
     expect(await page.locator(".launch-row .kbds").allTextContents()).toEqual(["CtrlShiftG", "Ctrl`", "CtrlShiftY", "CtrlP", "CtrlShiftE"]);
     expect(await page.locator(".site-tile-name").allInnerTexts()).toEqual(["GitHub", "MDN Web Docs", "Wikipedia", "Hacker News"]);
 

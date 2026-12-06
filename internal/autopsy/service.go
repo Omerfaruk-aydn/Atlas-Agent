@@ -60,6 +60,21 @@ func NewService(repoRoot, dataDir string, opts config.IncidentAutopsyOptions) *S
 	}
 }
 
+// SetOptions updates the service's configuration options safely for
+// concurrent access.
+func (s *Service) SetOptions(opts config.IncidentAutopsyOptions) {
+	s.mu.Lock()
+	s.Options = opts
+	s.mu.Unlock()
+}
+
+func (s *Service) options() config.IncidentAutopsyOptions {
+	s.mu.Lock()
+	opts := s.Options
+	s.mu.Unlock()
+	return opts
+}
+
 func (s *Service) now() time.Time {
 	if s.Now != nil {
 		return s.Now().UTC()
@@ -136,10 +151,11 @@ func (s *Service) Start(ctx context.Context, req StartRequest) (*Report, error) 
 	_ = SaveReport(s.RepoRoot, rep)
 
 	// 2. Bounded reproduction in isolated rehearsal copy.
+	opts := s.options()
 	rep.Status = StatusReproducing
 	maxAttempts := req.MaxReproAttempts
 	if maxAttempts <= 0 {
-		maxAttempts = s.Options.EffectiveMaxReproAttempts()
+		maxAttempts = opts.EffectiveMaxReproAttempts()
 	}
 	gen := s.Gen
 	if gen == nil || req.ReproCandidate != nil {
@@ -149,7 +165,7 @@ func (s *Service) Start(ctx context.Context, req StartRequest) (*Report, error) 
 	if runner == nil {
 		runner = &RehearsalReproRunner{
 			DataDir:        s.DataDir,
-			CommandTimeout: s.Options.EffectiveCommandTimeout(),
+			CommandTimeout: opts.EffectiveCommandTimeout(),
 		}
 	}
 
@@ -229,11 +245,11 @@ func (s *Service) Start(ctx context.Context, req StartRequest) (*Report, error) 
 		}
 		existingTests := req.ExistingTests
 		if len(existingTests) == 0 {
-			existingTests = s.Options.DefaultTestCommands
+			existingTests = opts.DefaultTestCommands
 		}
 		workers := req.HypothesisWorkers
 		if workers <= 0 {
-			workers = s.Options.EffectiveHypothesisWorkers()
+			workers = opts.EffectiveHypothesisWorkers()
 		}
 		task := BuildSwarmTask(inc, reproSummary, SwarmTaskOptions{
 			AutopsyID:         id,
@@ -317,7 +333,7 @@ func (s *Service) Finalize(id string, gateIn GateInput, fixDiff string) (*Report
 			Phase:     "verify",
 			Summary:   "Completion gate PASSED",
 		})
-		if s.Options.EffectiveStoreLessons() {
+		if s.options().EffectiveStoreLessons() {
 			if err := StoreLessons(s.RepoRoot, rep); err != nil {
 				rep.ResidualRisk = append(rep.ResidualRisk, "Failed to persist lesson to errmemory: "+err.Error())
 			}

@@ -1061,7 +1061,7 @@ func (r *Runner) evalOne(ctx context.Context, expr string, frameID int) ExprReco
 	} else {
 		rec.Value = truncate(r.red.Text(res.Result), maxValueRunes)
 	}
-	if res.VariablesReference > 0 && !(sensitiveExpression(expr) && rec.Value == Redacted) {
+	if res.VariablesReference > 0 && (!sensitiveExpression(expr) || rec.Value != Redacted) {
 		if kids, err := r.sess.VariablesPage(ctx, res.VariablesReference, 0, maxChildren); err == nil {
 			for _, k := range kids {
 				rec.Children = append(rec.Children, r.varRecord("", k))

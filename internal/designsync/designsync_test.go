@@ -159,7 +159,7 @@ export function Hero({ onClick }: { onClick: () => void }) {
 func TestTwoWaySyncAndConflictDetection(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	store, doc := makeTestDesign(t, root, "landing")
+	store, _ := makeTestDesign(t, root, "landing")
 
 	htmlSrc := `<!doctype html>
 <html>

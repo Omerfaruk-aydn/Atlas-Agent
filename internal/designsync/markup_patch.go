@@ -441,9 +441,10 @@ func findMatchingJSBrace(src string, open, end int) int {
 			i = skipCSSComment(src, i, end) - 1
 			continue
 		}
-		if c == '{' {
+		switch c {
+		case '{':
 			depth++
-		} else if c == '}' {
+		case '}':
 			depth--
 			if depth == 0 {
 				return i

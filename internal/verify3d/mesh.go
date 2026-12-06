@@ -105,7 +105,7 @@ func (m *Mesh) part(name string) int32 {
 	return i
 }
 
-func (m *Mesh) warn(format string, args ...any) {
+func (m *Mesh) warnf(format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
 	for _, w := range m.Warnings {
 		if w == msg {

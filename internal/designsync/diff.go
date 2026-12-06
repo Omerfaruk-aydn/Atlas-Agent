@@ -382,10 +382,12 @@ func ciede2000(l1, a1, b1, l2, a2, b2 float64) float64 {
 		0.32*math.Cos(degToRad(3*hBarP+6)) -
 		0.20*math.Cos(degToRad(4*hBarP-63))
 
-	dTheta := 30 * math.Exp(-math.Pow((hBarP-275)/25, 2))
+	dThetaTerm := (hBarP - 275) / 25
+	dTheta := 30 * math.Exp(-(dThetaTerm * dThetaTerm))
 	cBarP7 := math.Pow(cBarP, 7)
 	rC := 2 * math.Sqrt(cBarP7/(cBarP7+math.Pow(25, 7)))
-	lTerm := math.Pow(lBarP-50, 2)
+	lDiff := lBarP - 50
+	lTerm := lDiff * lDiff
 	sL := 1 + (0.015*lTerm)/math.Sqrt(20+lTerm)
 	sC := 1 + 0.045*cBarP
 	sH := 1 + 0.015*cBarP*t

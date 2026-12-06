@@ -47,7 +47,7 @@ func (a *sessionAgent) swarmTaskFor(sessionID string) (string, bool) {
 // are unread: a report written then would claim results nobody has seen. The
 // caller holds l.mu.
 func (a *sessionAgent) workersGate(sessionID string, l *evaluatorLedger) (evaluatorDecision, bool) {
-	if !(a.orchestrating() || a.isSwarmSession(sessionID)) || !a.harnessOptions().GateEnabled("background_workers") {
+	if (!a.orchestrating() && !a.isSwarmSession(sessionID)) || !a.harnessOptions().GateEnabled("background_workers") {
 		return evaluatorDecision{}, false
 	}
 	decision, stop := workersDecision(sharedBackgroundRuns.pending(sessionID), l)

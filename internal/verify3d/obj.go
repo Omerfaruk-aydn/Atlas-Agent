@@ -92,7 +92,7 @@ func loadOBJ(data []byte) (*Mesh, error) {
 				m.Tris = append(m.Tris, t)
 			}
 		case "p", "l":
-			m.warn("OBJ points and lines are ignored")
+			m.warnf("OBJ points and lines are ignored")
 		}
 	}
 	if err := sc.Err(); err != nil {

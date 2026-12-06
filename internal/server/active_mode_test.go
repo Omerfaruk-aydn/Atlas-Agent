@@ -62,6 +62,7 @@ func TestGetWorkspaceAgentExposesActiveMode(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/workspaces/"+wsID+"/agent"+tc.query, nil)
 			req.SetPathValue("id", wsID)
 			rec := httptest.NewRecorder()

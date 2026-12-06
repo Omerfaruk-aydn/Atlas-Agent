@@ -693,7 +693,7 @@ func (c *coordinator) ghostUsersAllowed(agent config.Agent, isSubAgent bool) boo
 	if opts := cfg.Options; opts != nil && slices.Contains(opts.DisabledTools, GhostUsersToolName) {
 		return false
 	}
-	if !(cfg.Tools.Browser.IsEnabled() || dots.IsWorkspace(c.cfg.WorkingDir())) {
+	if !cfg.Tools.Browser.IsEnabled() && !dots.IsWorkspace(c.cfg.WorkingDir()) {
 		return false
 	}
 	return slices.Contains(agent.AllowedTools, AgentToolName) &&

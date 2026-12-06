@@ -623,7 +623,7 @@ func (s *Shield) evalServer(server string) ServerReport {
 			reasons = append(reasons, findingReason(st.Blocking))
 		}
 		st.Reasons = reasons
-		if len(reasons) > 0 && !(st.Status == StatusUnpinned && s.settings.Unpinned == UnpinnedAllow && len(st.Blocking) == 0) {
+		if len(reasons) > 0 && (st.Status != StatusUnpinned || s.settings.Unpinned != UnpinnedAllow || len(st.Blocking) > 0) {
 			block(i, st)
 		} else {
 			allow(i, st)
@@ -1103,7 +1103,7 @@ func (s *Shield) commit(p *Plan) (Event, error) {
 		}
 	}
 	s.reevaluate(t)
-	return Event{Kind: t.Kind, Server: t.Server, Name: t.Name}, nil
+	return Event(t), nil
 }
 
 // currentTokenLocked recomputes the token of the plan for target from the
@@ -1209,7 +1209,7 @@ func (s *Shield) Revoke(t Target, scope string) ([]Scope, error) {
 	fn := s.onChange
 	s.mu.Unlock()
 	if len(done) > 0 && fn != nil {
-		fn(Event{Kind: t.Kind, Server: t.Server, Name: t.Name})
+		fn(Event(t))
 	}
 	if firstErr != nil && len(done) == 0 {
 		return nil, firstErr

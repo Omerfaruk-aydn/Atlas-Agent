@@ -694,7 +694,7 @@ func resolveBareTarget(root string, toks []string, hint Kind, extra []string) (L
 		case 1:
 			return goTestSpec(root, append([]string{dirs[0], "-run", "^" + first + "$"}, toks[1:]...), extra)
 		default:
-			return LaunchSpec{}, fmt.Errorf("Go test %s exists in several packages (%s); give the package, e.g. `go test ./pkg -run %s`", first, strings.Join(relAll(root, dirs), ", "), first)
+			return LaunchSpec{}, fmt.Errorf("go test %s exists in several packages (%s); give the package, e.g. `go test ./pkg -run %s`", first, strings.Join(relAll(root, dirs), ", "), first)
 		}
 	}
 	if p := absPath(root, first); isDir(p) {

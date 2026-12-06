@@ -314,7 +314,7 @@ func TestPythonEndToEndWhenHypothesisIsInstalled(t *testing.T) {
 	if err != nil {
 		t.Skip("python not on PATH")
 	}
-	if err := exec.Command(py, "-c", "import hypothesis, pytest").Run(); err != nil {
+	if err := exec.CommandContext(t.Context(), py, "-c", "import hypothesis, pytest").Run(); err != nil {
 		t.Skip("hypothesis and pytest are not installed")
 	}
 	root := t.TempDir()

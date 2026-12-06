@@ -362,7 +362,7 @@ func (l *gltfLoader) addMesh(mi int, world mat4, part int32) error {
 			mode = *prim.Mode
 		}
 		if mode < 4 || mode > 6 {
-			l.mesh.warn("glTF points and lines (primitive mode %d) are ignored", mode)
+			l.mesh.warnf("glTF points and lines (primitive mode %d) are ignored", mode)
 			continue
 		}
 		pd, err := l.primitive(mi, pi)

@@ -116,7 +116,7 @@ func runVerify3D(ctx context.Context, root string, p Verify3DParams) (fantasy.To
 				return fantasy.ToolResponse{}, fmt.Errorf("%s is not a .blend file; use source file for .gltf, .glb, .stl or .obj", model)
 			}
 			if !fileExists(resolvePath(root, model)) && !session.hasLiveSceneFor(model) {
-				return fantasy.ToolResponse{}, fmt.Errorf("Blender model file %q does not exist", model)
+				return fantasy.ToolResponse{}, fmt.Errorf("blender model file %q does not exist", model)
 			}
 		} else if !session.hasLiveSceneFor("") {
 			return fantasy.ToolResponse{}, errors.New("no active Blender scene and no .blend model specified")

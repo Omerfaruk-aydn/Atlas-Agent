@@ -157,6 +157,7 @@ func parseRepairResultJSON(raw string) (skillcompiler.RepairResult, error) {
 		depth := 0
 		inString := false
 		escaped := false
+	inner:
 		for j := i; j < len(trimmed); j++ {
 			ch := trimmed[j]
 			if inString {
@@ -181,7 +182,7 @@ func parseRepairResultJSON(raw string) (skillcompiler.RepairResult, error) {
 						return res, nil
 					}
 					i = j
-					break
+					break inner
 				}
 			}
 		}

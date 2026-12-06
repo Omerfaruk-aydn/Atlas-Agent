@@ -34,7 +34,7 @@ func TestDesignSyncHandlers(t *testing.T) {
 
 	// Unlinked status.
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/design/sync/status?name=demo", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/design/sync/status?name=demo", nil)
 	DesignSyncStatus(rec, req, root)
 	require.Equal(t, http.StatusOK, rec.Code)
 	var status designsync.StatusReport
@@ -50,7 +50,7 @@ func TestDesignSyncHandlers(t *testing.T) {
 	require.NoError(t, err)
 
 	rec = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodGet, "/design/sync/status?name=demo", nil)
+	req = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/design/sync/status?name=demo", nil)
 	DesignSyncStatus(rec, req, root)
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &status))
@@ -60,13 +60,13 @@ func TestDesignSyncHandlers(t *testing.T) {
 	// Pull endpoint.
 	body := bytes.NewBufferString(`{"name":"demo"}`)
 	rec = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodPost, "/design/sync/pull", body)
+	req = httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/design/sync/pull", body)
 	DesignSyncPull(rec, req, root)
 	require.Equal(t, http.StatusOK, rec.Code)
 
 	// Artifact endpoint refuses path outside contracts dir.
 	rec = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodGet, "/design/sync/artifact?path=index.html", nil)
+	req = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/design/sync/artifact?path=index.html", nil)
 	DesignSyncArtifact(rec, req, root)
 	require.Equal(t, http.StatusForbidden, rec.Code)
 }

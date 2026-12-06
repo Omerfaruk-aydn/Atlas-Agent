@@ -224,7 +224,7 @@ func maskNonCode(lang Language, s string) string {
 			j := i + 1
 			if triple {
 				j = i + 3
-				for j+2 < len(b) && !(b[j] == q && b[j+1] == q && b[j+2] == q) {
+				for j+2 < len(b) && (b[j] != q || b[j+1] != q || b[j+2] != q) {
 					j++
 				}
 				blank(i, min(j+3, len(b)))

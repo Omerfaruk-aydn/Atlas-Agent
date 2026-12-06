@@ -526,9 +526,10 @@ func (s *blenderSession) run(ctx context.Context, p BlenderParams) (fantasy.Tool
 	if !reply.OK {
 		return fantasy.NewTextErrorResponse(text), nil
 	}
-	if p.Action == "restore" {
+	switch p.Action {
+	case "restore":
 		s.hasScene = true
-	} else if p.Action == "exec" {
+	case "exec":
 		if changed, ok := reply.Data["changed"].(bool); ok && changed {
 			s.hasScene = true
 		} else if p.Reset {

@@ -25,7 +25,7 @@ func requireGo(t *testing.T) {
 
 func goTestPasses(t *testing.T, dir string) string {
 	t.Helper()
-	cmd := exec.Command("go", "test", "-count=1", "./...")
+	cmd := exec.CommandContext(t.Context(), "go", "test", "-count=1", "./...")
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
 	require.NoError(t, err, string(out))

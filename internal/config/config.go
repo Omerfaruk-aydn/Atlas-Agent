@@ -658,6 +658,15 @@ type Options struct {
 	// Unset means 30 minutes; a negative value removes the limit. A subagent
 	// definition can set its own with timeout_seconds.
 	SubAgentTimeout int `json:"subagent_timeout,omitempty" jsonschema:"description=Longest time in seconds one sub-agent run may last. Unset means 1800; negative means no limit.,example=900"`
+	// Swarm tunes /swarm: worker models, a spend cap, stall handling and
+	// the worker limit.
+	Swarm SwarmOptions `json:"swarm,omitzero" jsonschema:"description=Tune /swarm: worker and verifier models, spend cap, stall timeout and worker limit"`
+	// IncidentAutopsy tunes the incident_autopsy workflow.
+	IncidentAutopsy IncidentAutopsyOptions `json:"incident_autopsy,omitzero" jsonschema:"description=Settings for the incident_autopsy workflow."`
+	// SkillCompiler tunes the skill_recorder tool.
+	SkillCompiler SkillCompilerOptions `json:"skill_compiler,omitzero" jsonschema:"description=Watch-Me-Once skill recorder\\, compiler\\, deterministic replayer and drift self-healing options"`
+	// DesignSync tunes two-way design canvas and code sync.
+	DesignSync DesignSyncOptions `json:"design_sync,omitzero" jsonschema:"description=Two-way Design Canvas <-> Live Code sync and Pixel Contract Guard settings"`
 	// RestrictWritesToWorkingDir refuses writes outside the working
 	// directory outright, before any permission is requested. Off by
 	// default: editing a file in a sibling checkout is ordinary work.
@@ -735,14 +744,12 @@ type Options struct {
 	// generic sub-agent, routes that agent to the role's model.
 	ModelRoles         map[string]SelectedModel      `json:"model_roles,omitempty" jsonschema:"description=Named model roles a subagent's model field can reference by name\\, e.g. \"frontend\" or \"research\". A few names are recognized by built-in features when present: advisor\\, escalate\\, evaluator\\, and compact (used to summarize with a different model than the session's own). A role named after a subagent without its own model\\, or \"task\" for the generic sub-agent\\, routes that agent to the role's model.,example={\"research\":{\"model\":\"o3\",\"provider\":\"openai\"}}"`
 	RoleModelSelection map[string]RoleModelSelection `json:"role_model_selection,omitempty" jsonschema:"description=Opt-in role model selection using comparable live evaluation records and explicit candidate policies."`
-	// SessionMode names a mode (see internal/subagents' built-in modes,
-	// plus any subagent the user has authored) whose instructions are
-	// folded into the main session's own system prompt, so the agent you
-	// are talking to takes on that specialty instead of delegating to it.
-	// When a model role shares the mode's name, the session also switches
-	// to that model. Empty -- the default -- leaves the session on its
-	// ordinary coder prompt and its large model.
-	SessionMode string `json:"session_mode,omitempty" jsonschema:"description=Name of the mode whose instructions are folded into the main session's system prompt\\, e.g. review or security. A model role of the same name also switches the session's model. Empty runs the ordinary coder prompt.,example=security"`
+	// SessionMode pins a specific mode (see internal/subagents' built-in modes,
+	// plus any subagent the user or agent has authored) for the main session.
+	// Empty or "auto" (the default) automatically selects the best-matching
+	// mode per turn with stickiness/hysteresis, falling back to the ordinary
+	// coder prompt when confidence is low.
+	SessionMode string `json:"session_mode,omitempty" jsonschema:"description=Session specialty mode. Empty or 'auto' (default) automatically selects the best-matching mode per turn and falls back to the ordinary coder prompt when confidence is low. Set an explicit mode name (e.g. review\\, security\\, orchestrator) to pin that mode.,example=auto"`
 	// Advisor enables a second model that reviews each finished turn (the
 	// user's prompt and the assistant's final response) with read-only
 	// tools (glob, grep, ls, view) of its own, and can leave a note that
@@ -762,6 +769,15 @@ type Options struct {
 	ProductVerify *ProductVerify `json:"product_verify,omitempty" jsonschema:"description=Product verification for web/UI work: before a turn that changed UI files ends\\, open the locally served app at three viewports\\, check console errors\\, failed requests\\, accessibility and load time\\, drive the flows in .atlas/verify.json and have a vision model review screenshots. Evidenced findings are sent back to the agent. Off by default."`
 	// Router picks, step by step, between a fast model and the strong one.
 	Router *Router `json:"router,omitempty" jsonschema:"description=Automatic model router. Per agent step it sends reading\\, searching and simple edits to a cheap fast model and design\\, debugging and failing-test work to the strong model\\, using a deterministic heuristic. Off by default."`
+	// HarnessAutotune configures the repository-specific harness auto-tuner.
+	HarnessAutotune *HarnessAutotune `json:"harness_autotune,omitempty" jsonschema:"description=Repository-specific harness auto-tuner. Mines this repository's failure corpus into replayable tasks\\, A/B tests bounded harness variants on them in disposable copies and adopts a variant into .atlas/tuned.json only when it wins significantly without lowering the success rate. Off by default."`
+	// Proof configures proof-carrying change certificates (.atlas-proof.json).
+	Proof *Proof `json:"proof,omitempty" jsonschema:"description=Proof-carrying PR certificate settings"`
+	// SupplyChain configures the MCP and skill supply-chain shield.
+	SupplyChain *SupplyChain `json:"supply_chain,omitempty" jsonschema:"description=MCP and skill supply-chain shield. Pins MCP servers\\, tools\\, skills and modes\\, holds back changed or poisoned ones until the user approves them\\, and scans MCP tool results for prompt injection. On by default."`
+	// Arbitrage enables cache- and quota-aware spot-market selection across
+	// configured equivalent models and accounts. Off by default (opt-in).
+	Arbitrage *Arbitrage `json:"arbitrage,omitempty" jsonschema:"description=Cache- and quota-aware spot-market model arbitrage across equivalent models and accounts. Opt-in (off by default)."`
 	// WorkPlan tunes what Atlas does around a work plan (.atlas/work.json)
 	// when one exists: reviewing the plan, proving checks can fail,
 	// recording checkpoints, an adversarial pass after each finished
@@ -1001,7 +1017,7 @@ type Harness struct {
 	MutationTimeoutSeconds   int      `json:"mutation_timeout_seconds,omitempty" jsonschema:"description=Total mutation budget in seconds; zero selects 60.,default=60,minimum=0,maximum=600"`
 	FuzzHints                *bool    `json:"fuzz_hints,omitempty" jsonschema:"description=Offer one advisory property/fuzz test hint for changed parser/codec/numeric code.,default=true"`
 	NoProgressSteps          int      `json:"no_progress_steps,omitempty" jsonschema:"description=Steps without new verification/file/finding/contract evidence before strategy review; zero selects 8.,default=8,minimum=0,maximum=100"`
-	DisabledGates            []string `json:"disabled_gates,omitempty" jsonschema:"description=Opt-in experiment disabling named gates: evaluator\\, contract\\, advisor\\, goal_judge\\, escalator\\, lint_fix or mutation. Empty preserves configured gate policies."`
+	DisabledGates            []string `json:"disabled_gates,omitempty" jsonschema:"description=Opt-in experiment disabling named gates: evaluator\\, contract\\, advisor\\, goal_judge\\, escalator\\, lint_fix\\, mutation\\, open_issues\\, victory_audit\\, background_workers\\, swarm_integration or swarm_finish. Empty preserves configured gate policies."`
 	Trace                    *bool    `json:"trace,omitempty" jsonschema:"description=Record bounded local metadata-only turn traces without model payloads.,default=true"`
 	CheckGuard               *bool    `json:"check_guard,omitempty" jsonschema:"description=Send the work back once when a turn weakens its own checks: removed assertions or tests\\, new skip or focus markers\\, new lint suppressions\\, lowered coverage thresholds or loosened plan checks.,default=true"`
 	RequestChecklist         *bool    `json:"request_checklist,omitempty" jsonschema:"description=Split a request with several asks into a checklist that survives compaction and is checked item by item before the turn ends.,default=true"`
@@ -1547,9 +1563,11 @@ type Tools struct {
 	View     ToolView     `json:"view,omitzero"`
 	Browser  ToolBrowser  `json:"browser,omitzero"`
 	Debugger ToolDebugger `json:"debugger,omitzero"`
-	Computer ToolComputer `json:"computer,omitzero"`
-	Devices  ToolDevices  `json:"devices,omitzero"`
-	Teams    ToolTeams    `json:"teams,omitzero"`
+	// LiveDebugger turns on hypothesis-driven investigations over DAP.
+	LiveDebugger ToolLiveDebugger `json:"live_debugger,omitzero"`
+	Computer     ToolComputer     `json:"computer,omitzero"`
+	Devices      ToolDevices      `json:"devices,omitzero"`
+	Teams        ToolTeams        `json:"teams,omitzero"`
 
 	CodeIntel ToolCodeIntel `json:"code_intel,omitzero"`
 	Quality   ToolQuality   `json:"quality,omitzero"`
@@ -2057,14 +2075,30 @@ func (c *Config) ResolveRole(name string) (SelectedModel, bool) {
 		model, ok := c.Models[SelectedModelType(name)]
 		return model, ok
 	}
-	if c.Options == nil {
+	if c.Options != nil {
+		if model, ok := c.Options.ModelRoles[name]; ok {
+			return c.canonicalSelection(model), true
+		}
+	}
+	return c.resolveDirectModel(name)
+}
+
+// resolveDirectModel resolves a "provider/model" reference to a model in a
+// configured provider's catalog. Model arbitrage uses it to hand a worker the
+// route it picked; it never invents a model the catalog does not list.
+func (c *Config) resolveDirectModel(ref string) (SelectedModel, bool) {
+	provider, model, ok := strings.Cut(ref, "/")
+	if !ok || provider == "" || model == "" || c.Providers == nil {
 		return SelectedModel{}, false
 	}
-	model, ok := c.Options.ModelRoles[name]
-	if ok {
-		model = c.canonicalSelection(model)
+	pc, ok := c.Providers.Get(provider)
+	if !ok || pc.Disable {
+		return SelectedModel{}, false
 	}
-	return model, ok
+	if !slices.ContainsFunc(pc.Models, func(m catwalk.Model) bool { return m.ID == model }) {
+		return SelectedModel{}, false
+	}
+	return SelectedModel{Provider: provider, Model: model}, true
 }
 
 // canonicalSelection maps a role's provider and model to their catalog IDs
@@ -2246,6 +2280,17 @@ func allToolNames() []string {
 		"integrations",
 		"local_app",
 		"blender",
+		"verify_3d",
+		"design_sync",
+		"skill_recorder",
+		"incident_autopsy",
+		"invariant_forge",
+		"harness_tune",
+		"supply_chain",
+		"proof",
+		"arbitrage_status",
+		"debug_investigate",
+		"debug_ask",
 		"agent_jobs",
 		"task_board",
 		"source_memory",
@@ -2302,6 +2347,8 @@ func allToolNames() []string {
 		"call_history",
 		"call_transcript",
 		"site_monitor",
+		"swarm_control",
+		"mode_switch",
 	}
 }
 

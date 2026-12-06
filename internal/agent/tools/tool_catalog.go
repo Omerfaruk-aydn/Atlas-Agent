@@ -41,7 +41,7 @@ var toolCategories = map[string]toolCategory{
 	"planning": {"planning", []string{"todo", "todos", "plan", "task", "tasks", "checklist", "goal", "requirement", "ledger", "gorev", "liste", "hedef", "gereksinim", "yapilacak"}},
 	"memory":   {"memory", []string{"memory", "remember", "fact", "facts", "history", "session", "recall", "hafiza", "bellek", "hatirla", "gecmis", "oturum"}},
 	"code":     {"code intelligence", []string{"symbol", "definition", "reference", "references", "rename", "refactor", "lsp", "diagnostics", "callers", "hierarchy", "type", "import", "graph", "map", "semantic", "tanim", "referans", "sembol", "yeniden", "kod", "teshis"}},
-	"testing":  {"testing", []string{"test", "tests", "verify", "verification", "coverage", "lint", "benchmark", "regression", "reproduce", "mutation", "bug", "debug", "dogrula", "dogrulama", "kapsam", "hata", "yeniden", "uret"}},
+	"testing":  {"testing", []string{"test", "tests", "verify", "verification", "coverage", "lint", "benchmark", "regression", "reproduce", "bug", "debug", "dogrula", "dogrulama", "kapsam", "hata", "yeniden", "uret"}},
 	"ui":       {"ui", []string{"ui", "ux", "accessibility", "a11y", "visual", "design", "layout", "interaction", "video", "screenshot", "erisilebilirlik", "gorsel", "tasarim", "arayuz"}},
 	"git":      {"git", []string{"git", "commit", "branch", "diff", "blame", "log", "pull", "request", "pr", "merge", "conflict", "changelog", "worktree", "dal", "birlestir", "cakisma"}},
 	"config":   {"atlas settings", []string{"config", "configuration", "settings", "setting", "model", "provider", "usage", "cost", "logs", "skill", "skills", "ayar", "ayarlar", "yapilandirma", "kullanim", "maliyet", "yetenek"}},
@@ -68,7 +68,7 @@ var toolCategoryByName = map[string]string{
 	"memory": "memory", "facts": "memory", "session_search": "memory", "session_read": "memory", "walkthrough": "planning", "issues": "planning", "knowledge": "memory", "context_select": "memory",
 	"code_query": "code", "code_map": "code", "project_map": "code", "project_model": "code", "dead_code": "code", "type_hierarchy": "code", "import_graph": "code",
 	"impact_analysis": "code", "code_metrics": "code", "api_surface": "code", "anti_pattern_scan": "code", "todo_scan": "code",
-	"verify": "testing", "test_select": "testing", "mutation_test": "testing", "test_run": "testing", "coverage_report": "testing",
+	"verify": "testing", "test_select": "testing", "mutation_test": "testing", "invariant_forge": "testing", "test_run": "testing", "coverage_report": "testing",
 	"lint_run": "testing", "bug_reproduce": "testing", "repro_minimize": "testing", "benchmark_compare": "testing",
 	"failure_history": "testing", "generate_tests": "testing", "fixture_test": "testing", "debugger": "testing",
 	"ui_verify": "ui", "a11y_audit": "ui", "interaction_audit": "ui", "visual_diff": "ui", "design_search": "ui", "design_system": "ui", "design_canvas": "ui", "video": "ui",
@@ -86,7 +86,7 @@ var toolCategoryByName = map[string]string{
 	"agent_jobs": "platform", "task_board": "platform", "source_memory": "memory", "attempt": "agents",
 	"list_mcp_resources": "mcp", "read_mcp_resource": "mcp",
 	"isolated_desktop": "devices", "android": "devices", "remote_node": "devices", "remote_support": "devices", "screen_mark": "devices", "app_loop": "devices",
-	"integrations": "mcp", "local_app": "apps", "blender": "3d",
+	"integrations": "mcp", "local_app": "apps", "blender": "3d", "verify_3d": "3d",
 }
 
 // ToolCategory reports the capability group of a tool by name.
@@ -247,6 +247,7 @@ var toolIntents = []struct {
 	// An action on a window still counts (desktopApp below).
 	{[]string{"desktop", "masaustu", "computer", "bilgisayar", "notepad", "calculator"}, []string{"computer", "tool_pipeline"}},
 	{[]string{"test"}, []string{"test_run"}},
+	{[]string{"invariant", "invariants", "degismez", "mutation", "mutasyon"}, []string{"invariant_forge"}},
 	{[]string{"lint"}, []string{"lint_run"}},
 	{[]string{"coverage", "kapsam"}, []string{"coverage_report"}},
 	{[]string{"benchmark"}, []string{"benchmark_compare"}},
@@ -377,6 +378,11 @@ func IntentTools(text string) []string {
 	for _, phrase := range []string{"entegrasyon", "integrations", "bagli hesap", "connected account", "mcp durum", "mcp status", "provider status", "saglayici durum"} {
 		if strings.Contains(folded, phrase) {
 			add("integrations")
+		}
+	}
+	for _, phrase := range []string{"property test", "property-based test", "property based test", "fuzz test", "mutation test", "ozellik testi", "mutasyon testi"} {
+		if strings.Contains(folded, phrase) {
+			add("invariant_forge")
 		}
 	}
 	return out

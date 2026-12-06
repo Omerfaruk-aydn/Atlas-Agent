@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/agent"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/appenv"
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/app"
@@ -435,6 +436,11 @@ func setupLocalWorkspace(cmd *cobra.Command) (workspace.Workspace, func(), error
 	// workspace per process, so WithGlobalMirror keeps the package
 	// globals (which the TUI reads via skills.GetLatestStates) in sync
 	// with the manager.
+	// The shield must be installed before skills are discovered and before
+	// MCP servers connect.
+	if err := agent.InstallSupplyChainFromConfig(store.Config().Options.SupplyChain, store.WorkingDir()); err != nil {
+		slog.Warn("Supply-chain shield not installed", "error", err)
+	}
 	discoveryCfg := localSkillsDiscoveryConfig(store)
 	allSkills, activeSkills, skillStates := skills.DiscoverFromConfig(discoveryCfg)
 	skillsMgr := skills.NewManager(

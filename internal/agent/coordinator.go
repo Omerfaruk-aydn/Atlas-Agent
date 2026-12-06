@@ -40,6 +40,7 @@ import (
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/factstore"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/filetracker"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/harnessmetrics"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/harnesstune"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/history"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/hooks"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/integrations"
@@ -55,6 +56,7 @@ import (
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/oauth/copilot"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/permission"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/projectmodel"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/proto"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/pubsub"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/question"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/sandbox"
@@ -62,6 +64,7 @@ import (
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/session"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/shell"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/skills"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/subagents"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/support"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/teams"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/vault"
@@ -167,6 +170,18 @@ type Coordinator interface {
 	// GoalStatus reports the goal a session is working towards and how
 	// far into its budget it is. ok is false when no run is active.
 	GoalStatus(sessionID string) (goal string, used, budget int, ok bool)
+	// StartSwarm puts the session into swarm coordinator mode for task and
+	// starts its first coordinator turn asynchronously. See swarm.go.
+	StartSwarm(ctx context.Context, sessionID, task string) error
+	// StopSwarm ends the session's swarm and cancels its background workers.
+	StopSwarm(ctx context.Context, sessionID string) error
+	// SwarmStatus reports the swarm state, board roster, background workers,
+	// recent board messages, and stall alerts for sessionID.
+	SwarmStatus(sessionID string) proto.SwarmStatus
+	// ActiveMode returns the currently active session mode name for sessionID
+	// (or the most recent session when sessionID is empty). Empty means the
+	// ordinary coder prompt.
+	ActiveMode(sessionID string) string
 	// AskSideQuestion answers a question in a separate read-only
 	// context without touching the session's history or prompt. It is
 	// safe to call while the session is busy. See btw.go.
@@ -191,7 +206,10 @@ type coordinator struct {
 	subLimiter   *concurrencyLimiter
 	subLimiterN  int
 
-	oracleBudgets    sync.Map
+	oracleBudgets sync.Map
+	// harnessTuneSched runs the weekly harness auto-tuner when it is due.
+	harnessTuneOnce  sync.Once
+	harnessTuneSched *harnesstune.Scheduler
 	automationMu     sync.Mutex
 	automationCancel context.CancelFunc
 	automationDone   chan struct{}
@@ -206,6 +224,14 @@ type coordinator struct {
 	// towards a goal (see goal.go). Absent means the session is
 	// taking turns the ordinary way, one per prompt.
 	goalRuns *csync.Map[string, *goalRun]
+	// swarms holds the active per-session swarm runs (see swarm.go).
+	swarms *csync.Map[string, *swarmRun]
+	// modesMu guards the discovered mode catalog cache and the per-session
+	// automatic mode router (see session_mode.go and auto_mode.go).
+	modesMu       sync.RWMutex
+	modesCache    []*subagents.Subagent
+	modesCacheKey string
+	modeRouter    *autoModeRouter
 	// goalJudge checks the agent's claim that a goal is reached. A nil
 	// model means none is available for it, in which case the claim is
 	// taken at face value. *csync.Value, not a plain field, so a
@@ -382,6 +408,8 @@ func NewCoordinator(ctx context.Context, opts CoordinatorOptions) (Coordinator, 
 		codeMap:      codemap.NewBuilder(filepath.Join(opts.Config.Config().Options.DataDirectory, "codemap")),
 		teams:        newTeamRegistry(opts.Config.Config().Options.DataDirectory),
 		goalRuns:     csync.NewMap[string, *goalRun](),
+		swarms:       csync.NewMap[string, *swarmRun](),
+		modeRouter:   newAutoModeRouter(),
 		goalJudge:    csync.NewValue(ptrBox[Model]{}),
 		integrations: opts.Integrations,
 		localApps:    opts.LocalApps,
@@ -1000,6 +1028,10 @@ func (c *coordinator) buildAgent(ctx context.Context, prompt *prompt.Prompt, age
 		RemoteContext:          func() string { return c.support.ActiveController().RemoteContext() },
 		DomainGuide:            c.domainGuide,
 		SkillLoaded:            c.skillTracker.MarkLoaded,
+		IsSwarm:                c.isSwarmSession,
+		SwarmTask:              c.swarmTask,
+		SwarmContext:           c.swarmPromptBlock,
+		SwarmStatus:            c.SwarmStatus,
 		IsSubAgent:             isSubAgent,
 		DisableAutoSummarize:   c.cfg.Config().Options.DisableAutoSummarize,
 		CompactModel:           compactModel,
@@ -1015,6 +1047,9 @@ func (c *coordinator) buildAgent(ctx context.Context, prompt *prompt.Prompt, age
 		PostCompactHooks:       c.hookRunner(hooks.EventPostCompact),
 		StopHooks:              c.hookRunner(hooks.EventStop),
 		OnProviderExhausted:    c.credentials.Advance,
+		ModeOverlay:            c.modeOverlayFor,
+		ModeRevision:           c.modeRevisionFor,
+		ModeEnvelope:           c.modeEnvelopeFor,
 		AdvisorModel:           advisorModel,
 		AdvisorTools:           advisorTools,
 		AdvisorEveryNTurns:     advisorEveryNTurns,
@@ -1076,6 +1111,7 @@ func (c *coordinator) buildAgent(ctx context.Context, prompt *prompt.Prompt, age
 
 	if !isSubAgent {
 		c.applyRouter(initCtx, result)
+		c.applyArbitrage(result)
 	}
 	return result, nil
 }
@@ -1095,7 +1131,7 @@ func (c *coordinator) buildTools(ctx context.Context, agent config.Agent, isSubA
 	preRunner := c.hookRunner(hooks.EventPreToolUse)
 	postRunner := c.hookRunner(hooks.EventPostToolUse)
 
-	return c.filterTools(allTools, agent, preRunner, postRunner, isSubAgent), nil
+	return c.filterToolsFor(ctx, allTools, agent, preRunner, postRunner, isSubAgent), nil
 }
 
 func (c *coordinator) hookRunner(event string) *hooks.Runner {
@@ -1137,7 +1173,7 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 		if err != nil {
 			return nil, err
 		}
-		allTools = append(allTools, agentTool, newAgentResultTool(sharedBackgroundRuns))
+		allTools = append(allTools, agentTool, newAgentResultTool(sharedBackgroundRuns, c.swarmBoardMail))
 	}
 
 	// The goal tool is how an autonomous run sizes and ends itself, so
@@ -1268,6 +1304,7 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 		tools.NewViewTool(c.lspManager, c.permissions, c.filetracker, c.skillTracker, c.cfg.WorkingDir(), tools.NewViewLimits(c.cfg.Config()), c.cfg.Config().Options.SkillsPaths...),
 		tools.NewVideoTool(c.cfg.WorkingDir(), c.permissions, c.cfg.Config().Options.Voice),
 		tools.NewBlenderTool(c.permissions, c.cfg.WorkingDir()),
+		tools.NewVerify3DTool(c.cfg.WorkingDir()),
 		fantasy.RejectUnknownInput(tools.NewWriteTool(c.lspManager, c.permissions, c.history, c.filetracker, c.cfg.WorkingDir(), pathPolicy)),
 	)
 
@@ -1279,7 +1316,12 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 	}
 	if c.cfg.Config().Tools.VoiceCalls.Enabled {
 		allTools = append(allTools, tools.NewVoiceCallTools(dialVoiceService, c.permissions)...)
+		allTools = append(allTools, NewSwarmControlTool(c.permissions))
 	}
+	allTools = append(allTools, newDesignSyncTools(c.cfg.WorkingDir(), c.permissions)...)
+	allTools = append(allTools, newInvariantForgeTools(c.cfg.WorkingDir(), c.permissions)...)
+	allTools = append(allTools, newProofTools(c.cfg.WorkingDir(), c.permissions)...)
+	allTools = append(allTools, c.newIncidentAutopsyTools()...)
 	allTools = append(allTools, tools.NewConnectedAccountTools(connections.New(c.cfg, filepath.Dir(config.GlobalConfigData())))...)
 	allTools = append(allTools, tools.NewMailboxTool(filepath.Dir(config.GlobalConfigData())))
 
@@ -1297,6 +1339,13 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 	if c.cfg.Config().Tools.Browser.IsEnabled() || dots.IsWorkspace(c.cfg.WorkingDir()) {
 		tools.InitCaptchaChain(c.cfg.Config().Tools.Captcha)
 		allTools = append(allTools, tools.NewBrowserTool(c.permissions, c.cfg.WorkingDir(), c.cfg.Config().Tools.Browser, &vault.Store{State: c.stateStore(), Namespace: c.platformScope() + "/vault"}))
+		if c.ghostUsersAllowed(agent, isSubAgent) {
+			ghostTool, err := c.ghostUsersTool(ctx)
+			if err != nil {
+				return nil, err
+			}
+			allTools = append(allTools, ghostTool)
+		}
 	}
 
 	// Debugger tool is opt-in: it launches an external `dlv dap` process
@@ -1304,6 +1353,25 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 	if c.cfg.Config().Tools.Debugger.IsEnabled() {
 		allTools = append(allTools, tools.NewDebuggerTool(c.permissions, c.cfg.Config().Tools.Debugger))
 	}
+
+	// Live debugger: hypothesis-driven investigations over DAP (Go, Python,
+	// Node) plus debug_ask for voice questions. Opt-in.
+	if c.cfg.Config().Tools.LiveDebugger.IsEnabled() && !isSubAgent {
+		allTools = append(allTools, NewLiveDebuggerTools(
+			c.permissions,
+			c.cfg.WorkingDir(),
+			c.cfg.Config().Tools.LiveDebugger,
+			c.cfg.Config().Tools.Debugger,
+		)...)
+	}
+
+	if !isSubAgent {
+		allTools = append(allTools, NewHarnessTuneTools(c.harnessTuneDeps())...)
+		allTools = append(allTools, c.arbitrageTools()...)
+	}
+	allTools = append(allTools, c.skillRecorderTools(isSubAgent, agent)...)
+	allTools = append(allTools, c.supplyChainTools(isSubAgent, agent)...)
+	allTools = append(allTools, c.supplyChainTools(isSubAgent, agent)...)
 
 	dispatchComputer := func(ctx context.Context, call fantasy.ToolCall) (fantasy.ToolResponse, error) {
 		for _, target := range c.filterTools(allTools, agent, c.hookRunner(hooks.EventPreToolUse), c.hookRunner(hooks.EventPostToolUse), isSubAgent) {
@@ -1375,9 +1443,9 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 	// Team tools are opt-in like the others above, even though they have
 	// no external footprint: they only matter once sub-agents are in
 	// play, so they stay out of the palette otherwise.
-	// A session mode that coordinates a team (the orchestrator) turns them
-	// on for itself and for every worker it starts.
-	if c.cfg.Config().Tools.Teams.IsEnabled() || c.modeUsesTeamBoard() {
+	// A session mode that coordinates a team (the orchestrator) or an active
+	// per-session swarm turns them on for itself and for every worker it starts.
+	if c.cfg.Config().Tools.Teams.IsEnabled() || c.modeUsesTeamBoard() || c.hasActiveSwarm() {
 		allTools = append(allTools, tools.NewTeamSendTool(c.teams), tools.NewTeamReadTool(c.teams))
 	}
 
@@ -1550,19 +1618,30 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 	}
 	if !isSubAgent {
 		allTools = append(allTools, tools.NewAttemptTool(c.cfg.WorkingDir(), c.cfg.Config().Options.DataDirectory, c.permissions, c.cfg.Config))
+		allTools = append(allTools, c.modeSwitchTool(func() []string { return agent.AllowedTools }))
 	}
 	allTools = append(allTools, tools.NewToolPipeline(dispatchComputer, c.engineering))
 	return allTools, nil
 }
 
 func (c *coordinator) filterTools(allTools []fantasy.AgentTool, agent config.Agent, preRunner, postRunner *hooks.Runner, isSubAgent bool) []fantasy.AgentTool {
+	return c.filterToolsFor(context.Background(), allTools, agent, preRunner, postRunner, isSubAgent)
+}
+
+func (c *coordinator) filterToolsFor(ctx context.Context, allTools []fantasy.AgentTool, agent config.Agent, preRunner, postRunner *hooks.Runner, isSubAgent bool) []fantasy.AgentTool {
 	if !isSubAgent {
 		// A mode that is read-only, or that lists its own tools, limits the
 		// main session the same way it limits a delegated run of it: the
 		// orchestrator mode keeps its coordination tools and loses edit and
-		// shell tools, for example.
-		if mode, ok := c.sessionMode(); ok && (mode.ReadOnly || len(mode.Tools) > 0) {
+		// shell tools, for example. Keep mode_switch available whenever the
+		// coder agent allowed it so the agent can still inspect or switch out
+		// of a read-only mode.
+		keepModeSwitch := slices.Contains(agent.AllowedTools, ModeSwitchToolName)
+		if mode, ok := c.sessionModeFromContext(ctx); ok && (mode.ReadOnly || len(mode.Tools) > 0) {
 			agent.AllowedTools = subagentAllowedTools(mode, agent.AllowedTools)
+			if keepModeSwitch && !strings.EqualFold(mode.Name, subagents.OrchestratorMode) && !slices.Contains(agent.AllowedTools, ModeSwitchToolName) {
+				agent.AllowedTools = append(agent.AllowedTools, ModeSwitchToolName)
+			}
 			if mode.ReadOnly {
 				agent.AllowedMCP = map[string][]string{}
 			}
@@ -1570,7 +1649,8 @@ func (c *coordinator) filterTools(allTools []fantasy.AgentTool, agent config.Age
 	}
 	var filteredTools []fantasy.AgentTool
 	for _, tool := range allTools {
-		if slices.Contains(agent.AllowedTools, tool.Info().Name) {
+		if slices.Contains(agent.AllowedTools, tool.Info().Name) ||
+			(tool.Info().Name == GhostUsersToolName && c.ghostUsersAllowed(agent, isSubAgent)) {
 			filteredTools = append(filteredTools, tool)
 		}
 	}
@@ -2657,6 +2737,7 @@ func (c *coordinator) UpdateModels(ctx context.Context) error {
 	c.currentAgent.SetEscalateOptions(escalateModel, escalateTools, escalateThreshold)
 	c.currentAgent.SetEvaluatorOptions(c.buildEvaluator(ctx, large, advisorModel))
 	c.applyRouter(ctx, c.currentAgent)
+	c.applyArbitrage(c.currentAgent)
 
 	// The goal judge (see judgeGoal) reuses the advisor model just built
 	// above unless a "goal" role names its own -- refresh it here too so
@@ -2689,7 +2770,7 @@ func (c *coordinator) UpdateModels(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	systemPrompt = c.withSourceMemory(ctx, c.withSessionMode(systemPrompt))
+	systemPrompt = c.withSourceMemory(ctx, c.withSessionModeFor(ctx, systemPrompt))
 	if snapshot, ok := ctx.Value(promptSnapshotKey{}).(*promptSnapshot); ok {
 		snapshot.content = systemPrompt
 	}

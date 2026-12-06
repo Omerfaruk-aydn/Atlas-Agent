@@ -117,3 +117,30 @@ func TestWordSimilarity(t *testing.T) {
 	require.Less(t, wordSimilarity("memory", "browser"), 0.7)
 	require.Zero(t, wordSimilarity("ab", "abc"), "short words are ambiguous")
 }
+
+func TestInvariantForgeDiscoverability(t *testing.T) {
+	t.Parallel()
+
+	require.Equal(t, "testing", ToolCategory("invariant_forge"))
+	require.Contains(t, ToolHint("invariant_forge", ""), "invariant")
+
+	for _, prompt := range []string{
+		"I just changed the Normalize function in textutil.go. Find the invariants that should hold for it and check them, including whether the existing tests would catch a regression.",
+		"find and check the invariants of this function",
+		"run mutation testing on Clamp",
+		"write property-based tests for parse()",
+	} {
+		require.Contains(t, IntentTools(prompt), "invariant_forge", prompt)
+	}
+
+	palette := []fantasy.AgentTool{
+		hintFixtureTool("invariant_forge", "Find, derive, and check invariants for functions with mutation testing."),
+		hintFixtureTool("test_run", "Run Go tests."),
+		hintFixtureTool("generate_tests", "Generate table-driven test skeleton."),
+	}
+	for _, query := range []string{"find invariants", "property test", "mutation testing"} {
+		got := runHintSearch(t, palette, true, `{"query":"`+query+`"}`)
+		require.NotEmpty(t, got.Results, query)
+		require.Equal(t, "invariant_forge", got.Results[0].Name, query)
+	}
+}

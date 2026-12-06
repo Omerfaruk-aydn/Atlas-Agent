@@ -127,6 +127,9 @@ func load(workingDir, dataDir string, debug, safeMode bool) (*ConfigStore, error
 	if err := cfg.Options.Voice.Validate(); err != nil {
 		return nil, fmt.Errorf("invalid voice configuration: %w", err)
 	}
+	if err := cfg.validateFeatureOptions(); err != nil {
+		return nil, err
+	}
 
 	if !isInsideWorktree() {
 		const depth = 2
@@ -1052,6 +1055,8 @@ func lookupConfigs(cwd string) []string {
 		GlobalConfig(),
 		shellConfigSibling(GlobalConfig()),
 		GlobalConfigData(),
+		// Project-scoped tuned harness profile (see internal/harnesstune).
+		filepath.Join(cwd, "."+appName, "tuned.json"),
 	)
 
 	// Ordered high-to-low priority within a directory. LookupBounded returns

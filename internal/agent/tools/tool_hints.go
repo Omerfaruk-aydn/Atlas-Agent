@@ -62,6 +62,7 @@ var toolHints = map[string]string{
 	"import_graph":            "Go: package dependencies and import cycles",
 	"inspect_file":            "look inside archives, SQLite databases, notebooks",
 	"integrations":            "see providers, accounts and MCP servers Atlas can reach",
+	"invariant_forge":         "find and check function invariants with mutation testing",
 	"isolated_desktop":        "use desktop apps in a disposable sandbox or VM",
 	"job_kill":                "stop a background job",
 	"job_output":              "read a background job's output",
@@ -69,6 +70,7 @@ var toolHints = map[string]string{
 	"list_mcp_resources":      "list MCP server resources",
 	"local_app":               "build and run a local web app the user keeps using",
 	"blender":                 "model in a live Blender: bpy, views, QA",
+	"verify_3d":               "verify a 3D model: dimensions, watertight, views vs baseline",
 	"log_tail":                "read the end of a log file, filtered",
 	"lsp_call_hierarchy":      "who calls a function",
 	"lsp_definition":          "jump to a definition",
@@ -149,6 +151,7 @@ var toolAliases = map[string][]string{
 	"download":         {"curl", "wget", "save", "file", "kaydet", "indir"},
 	"local_app":        {"server", "dev", "localhost", "serve", "start", "port", "sunucu", "baslat", "calistir"},
 	"blender":          {"blender", "bpy", "3d", "model", "mesh", "render", "blend", "glb", "stl", "modelle", "modelleme", "sahne"},
+	"verify_3d":        {"verify", "check", "3d", "mesh", "watertight", "manifold", "dimensions", "bounding", "glb", "gltf", "stl", "obj", "baseline", "dogrula"},
 	"app_loop":         {"run", "dev", "server", "watch", "reload", "exercise", "flow", "calistir", "izle", "dene"},
 	"attempt":          {"alternatives", "compare", "parallel", "approaches", "best", "judge", "candidates", "alternatif", "karsilastir", "paralel", "yaklasim", "aday"}, //nolint:misspell // Turkish term.
 	"tool_pipeline":    {"chain", "batch", "sequence", "steps", "automate", "zincir", "toplu", "sira", "otomatik"},
@@ -183,6 +186,7 @@ var toolAliases = map[string][]string{
 	"job_output":       {"background", "output", "progress", "cikti"},
 	"log_tail":         {"log", "logs", "tail", "kayit", "gunluk"},
 	"scan_secrets":     {"secret", "key", "token", "password", "leak", "sifre", "anahtar", "sizinti"},
+	"invariant_forge":  {"invariant", "invariants", "property", "hypothesis", "fast-check", "fuzz", "mutation", "mutants", "regression", "degismez", "mutasyon"},
 }
 
 // aliasTokens returns a tool's folded alias words.

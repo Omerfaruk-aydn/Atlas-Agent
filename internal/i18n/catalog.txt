@@ -93,7 +93,6 @@ Browser & Desktop Control|Tarayıcı ve masaüstü kontrolü|Browser- und Deskto
 Agent Automation|Ajan otomasyonu|Agentenautomatisierung|Automatisation des agents|Automazione degli agenti|أتمتة الوكلاء
 Durable Task Board|Kalıcı görev panosu|Dauerhaftes Aufgabenboard|Tableau des tâches persistant|Bacheca delle attività persistente|لوحة مهام دائمة
 Source Memory|Kaynaklı bellek|Quellenbasierter Speicher|Mémoire sourcée|Memoria con fonti|ذاكرة موثقة بالمصادر
-Session Mode|Sohbet modu|Sitzungsmodus|Mode de session|Modalità della sessione|وضع الجلسة
 Model Roles|Model rolleri|Modellrollen|Rôles des modèles|Ruoli dei modelli|أدوار النماذج
 Model Fallbacks|Yedek modeller|Ersatzmodelle|Modèles de secours|Modelli di riserva|النماذج البديلة
 Subagents|Uzman ajanlar|Unteragenten|Sous-agents|Sottoagenti|الوكلاء الفرعيون
@@ -150,7 +149,6 @@ Inspect action history; pause for manual authentication and resume control|İşl
 Inspect heartbeat and cron jobs; pause or resume explicitly|Heartbeat ve cron işlerini incele; duraklat veya sürdür|Heartbeat- und Cron-Aufgaben prüfen; pausieren oder fortsetzen|Examiner les tâches heartbeat et cron ; suspendre ou reprendre|Esamina attività heartbeat e cron; sospendi o riprendi|فحص مهام heartbeat وcron؛ إيقافها أو استئنافها صراحةً
 Inspect worker ownership and evidence; accept review tasks|Worker sahipliğini ve kanıtları incele; inceleme görevlerini kabul et|Worker-Zuständigkeit und Nachweise prüfen; Prüfaufgaben annehmen|Examiner les responsabilités et preuves ; accepter les tâches à réviser|Esamina responsabilità e prove; accetta attività da revisionare|فحص مسؤولية العامل والأدلة؛ قبول مهام المراجعة
 Inspect memory provenance, expiry and source freshness|Bellek kaynağını, geçerliliğini ve güncelliğini incele|Speicherherkunft, Ablauf und Quellenaktualität prüfen|Examiner la provenance, l’expiration et l’actualité des sources|Esamina provenienza, scadenza e aggiornamento delle fonti|فحص مصدر الذاكرة وانتهائها وحداثة المصادر
-Switch the session's working mode|Sohbetin çalışma modunu değiştir|Arbeitsmodus der Sitzung wechseln|Changer le mode de travail de la session|Cambia la modalità di lavoro della sessione|تغيير وضع عمل الجلسة
 Assign models to roles like title and summary|Başlık ve özet gibi rollere model ata|Modelle Rollen wie Titel und Zusammenfassung zuweisen|Attribuer des modèles aux rôles de titre et résumé|Assegna modelli a ruoli come titolo e riepilogo|تعيين نماذج لأدوار مثل العنوان والتلخيص
 Set which models to fall back to on failure|Hata durumunda kullanılacak yedek modelleri belirle|Ersatzmodelle für Fehler festlegen|Définir les modèles de secours en cas d’échec|Imposta i modelli di riserva in caso di errore|تحديد النماذج البديلة عند الفشل
 Configure the subagents available to Atlas|Atlas’ın uzman ajanlarını yapılandır|Verfügbare Unteragenten konfigurieren|Configurer les sous-agents disponibles|Configura i sottoagenti disponibili|إعداد الوكلاء الفرعيين المتاحين لـ Atlas
@@ -313,8 +311,6 @@ Copied to clipboard|Panoya kopyalandı|In die Zwischenablage kopiert|Copié dans
 Ready|Hazır|Bereit|Prêt|Pronto|جاهز
 Enable Computer-Use|Bilgisayar kontrolünü aç|Computersteuerung aktivieren|Activer le contrôle de l’ordinateur|Attiva il controllo del computer|تفعيل التحكم بالحاسوب
 Disable Computer-Use|Bilgisayar kontrolünü kapat|Computersteuerung deaktivieren|Désactiver le contrôle de l’ordinateur|Disattiva il controllo del computer|تعطيل التحكم بالحاسوب
-No Mode|Standart mod|Standardmodus|Mode standard|Modalità standard|الوضع العادي
-The ordinary coder prompt, on the session's own model.|Sohbetin modeliyle standart kodlama istemi.|Standard-Coding-Prompt mit dem Sitzungsmodell.|Prompt de développement standard avec le modèle de la session.|Prompt di sviluppo standard con il modello della sessione.|طلب البرمجة العادي باستخدام نموذج الجلسة.
 Finish or stop the active turn before selecting a usage profile.|Profil seçmeden önce etkin çalışmanın bitmesini bekle veya durdur.|Aktiven Lauf vor der Profilwahl beenden oder stoppen.|Terminer ou arrêter l’exécution avant de choisir un profil.|Termina o interrompi l’esecuzione prima di scegliere un profilo.|أكمل التشغيل الحالي أو أوقفه قبل اختيار ملف الاستخدام.
 %s: %s (%d steps, %d agents)|%s: %s (%d adım, %d ajan)|%s: %s (%d Schritte, %d Agenten)|%s : %s (%d étapes, %d agents)|%s: %s (%d passi, %d agenti)|%s: %s (%d خطوات، %d وكلاء)
 unknown usage profile %q|bilinmeyen kullanım profili %q|unbekanntes Nutzungsprofil %q|profil d’utilisation inconnu %q|profilo di utilizzo sconosciuto %q|ملف استخدام غير معروف %q
@@ -498,8 +494,6 @@ Seconds|Saniye|Sekunden|Secondes|Secondi|الثواني
 Selected text copied to clipboard|Seçili metin panoya kopyalandı|Ausgewählten Text kopiert|Texte sélectionné copié|Testo selezionato copiato|تم نسخ النص المحدد إلى الحافظة
 Selection copied to clipboard|Seçim panoya kopyalandı|Auswahl kopiert|Sélection copiée|Selezione copiata|تم نسخ التحديد إلى الحافظة
 Selection cut to clipboard|Seçim kesilip panoya alındı|Auswahl ausgeschnitten|Sélection coupée|Selezione tagliata|تم قص التحديد إلى الحافظة
-Session mode cleared -- back to the ordinary coder prompt.|Sohbet modu temizlendi; standart kodlama istemine dönüldü.|Sitzungsmodus zurückgesetzt; Standard-Coding-Prompt aktiv.|Mode de session effacé ; retour au prompt standard.|Modalità della sessione cancellata; ritorno al prompt standard.|تم مسح وضع الجلسة؛ العودة إلى طلب البرمجة العادي.
-Session mode: %s. Assign a model to the %q role to give it its own model.|Sohbet modu: %s. Ayrı model kullanması için %q rolüne model ata.|Sitzungsmodus: %s. Der Rolle %q ein eigenes Modell zuweisen.|Mode de session : %s. Attribuer un modèle au rôle %q.|Modalità della sessione: %s. Assegna un modello al ruolo %q.|وضع الجلسة: %s. عيّن نموذجًا للدور %q ليستخدم نموذجه الخاص.
 Session refreshed.|Sohbet yenilendi.|Sitzung erneuert.|Session actualisée.|Sessione aggiornata.|تم تحديث الجلسة.
 Showing final 1024 output lines|Çıktının son 1024 satırı gösteriliyor|Letzte 1024 Ausgabezeilen werden angezeigt|Affichage des 1024 dernières lignes|Visualizzazione delle ultime 1024 righe|عرض آخر 1024 سطرًا من المخرجات
 Showing final 64 KiB of persisted output|Kaydedilen çıktının son 64 KiB bölümü gösteriliyor|Letzte 64 KiB der gespeicherten Ausgabe werden angezeigt|Affichage des derniers 64 KiB de la sortie enregistrée|Visualizzazione degli ultimi 64 KiB dell’output salvato|عرض آخر 64 KiB من المخرجات المحفوظة
@@ -633,8 +627,6 @@ line feedback|satır geri bildirimi|Zeilenfeedback|commentaire de ligne|commento
 line start|satır başı|Zeilenanfang|début de ligne|inizio riga|بداية السطر
 needs authentication|giriş gerekiyor|Anmeldung erforderlich|authentification requise|autenticazione richiesta|يلزم تسجيل الدخول
 no reasoning levels available|kullanılabilir akıl yürütme düzeyi yok|keine Denkstufen verfügbar|aucun niveau de raisonnement disponible|nessun livello di ragionamento disponibile|لا توجد مستويات تفكير متاحة
-no model assigned -- uses the session's own|model atanmamış; sohbetin modeli kullanılır|kein Modell zugewiesen; verwendet das Sitzungsmodell|aucun modèle attribué ; utilise celui de la session|nessun modello assegnato; usa quello della sessione|لم يُعيّن نموذج؛ يُستخدم نموذج الجلسة
-runs on |kullanılan model: |verwendet |utilise |usa |يستخدم 
 activate|etkinleştir|aktivieren|activer|attiva|تفعيل
 Server connection degraded|Sunucu bağlantısı zayıfladı|Serververbindung beeinträchtigt|Connexion au serveur dégradée|Connessione al server degradata|تدهور الاتصال بالخادم
 Paste is too big (>5mb)|Yapıştırılan içerik çok büyük (>5 MB)|Eingefügter Inhalt zu groß (>5 MB)|Contenu collé trop volumineux (>5 Mo)|Contenuto incollato troppo grande (>5 MB)|المحتوى الملصق كبير جدًا (>5 ميغابايت)
@@ -645,7 +637,6 @@ This workspace does not expose process output|Bu çalışma alanı işlem çıkt
 Output has not been persisted for this operation; inspect its live agent or background job|Bu işlemin çıktısı kaydedilmemiş; çalışan ajanı veya arka plan işini inceleyin|Für diesen Vorgang wurde keine Ausgabe gespeichert; prüfen Sie den aktiven Agenten oder Hintergrundauftrag|La sortie de cette opération n’a pas été enregistrée ; consultez l’agent actif ou la tâche en arrière-plan|L’output di questa operazione non è stato salvato; controlla l’agente attivo o il processo in background|لم تُحفظ مخرجات هذه العملية؛ افحص الوكيل النشط أو مهمة الخلفية
 No coder agent is configured, so images can't be attached|Kodlama ajanı yapılandırılmadığından görsel eklenemiyor|Kein Programmieragent konfiguriert; Bilder können nicht angehängt werden|Aucun agent de programmation configuré ; impossible de joindre des images|Nessun agente di programmazione configurato; impossibile allegare immagini|لم يُضبط وكيل برمجة، لذا لا يمكن إرفاق الصور
 No configuration loaded, so images can't be attached|Yapılandırma yüklenmediğinden görsel eklenemiyor|Keine Konfiguration geladen; Bilder können nicht angehängt werden|Aucune configuration chargée ; impossible de joindre des images|Nessuna configurazione caricata; impossibile allegare immagini|لم تُحمّل إعدادات، لذا لا يمكن إرفاق الصور
-Session Mode (%s)|Sohbet modu (%s)|Sitzungsmodus (%s)|Mode de session (%s)|Modalità sessione (%s)|وضع الجلسة (%s)
 active|etkin|aktiv|actif|attivo|نشط
 Press |Basın: |Drücken Sie |Appuyez sur |Premi |اضغط 
  to open your browser.| ile tarayıcınızı açın.|, um den Browser zu öffnen.| pour ouvrir le navigateur.| per aprire il browser.| لفتح المتصفح.
@@ -2046,3 +2037,32 @@ Finds where and how something is done across many files and returns a short repo
 %s quota is used up on every account; continuing with %s until it resets at %s|%s kotası tüm hesaplarda bitti; %s ile devam ediliyor, kota %s saatinde sıfırlanacak|Das Kontingent für %s ist bei allen Konten aufgebraucht; es geht mit %s weiter, bis es um %s zurückgesetzt wird|Le quota de %s est épuisé sur tous les comptes ; la suite se fait avec %s jusqu’à sa réinitialisation à %s|La quota di %s è esaurita su tutti gli account; si continua con %s fino al ripristino alle %s|نفدت حصة %s في جميع الحسابات؛ تتم المتابعة باستخدام %s حتى إعادة ضبطها في %s
 Generate Image|Görsel üret|Bild erzeugen|Générer une image|Genera immagine|إنشاء صورة
 Not made: %s|Üretilemedi: %s|Nicht erstellt: %s|Non créée : %s|Non creata: %s|لم تُنشأ: %s
+Swarm|Sürü|Schwarm|Essaim|Sciame|سرب
+Run a task as a swarm of parallel agents|Bir görevi paralel ajanlardan oluşan bir sürüyle çalıştır|Eine Aufgabe als Schwarm paralleler Agenten ausführen|Exécuter une tâche avec un essaim d'agents parallèles|Esegui un'attività come uno sciame di agenti paralleli|تشغيل مهمة كسرب من الوكلاء المتوازين
+No active swarm. Type %s followed by a task to start one.|Aktif sürü yok. Başlatmak için %s ve ardından görevi yaz.|Kein aktiver Schwarm. Gib %s gefolgt von einer Aufgabe ein, um einen zu starten.|Aucun essaim actif. Saisissez %s suivi d'une tâche pour en démarrer un.|Nessuno sciame attivo. Digita %s seguito da un'attività per avviarne uno.|لا يوجد سرب نشط. اكتب %s متبوعًا بمهمة لبدء سرب.
+No active swarm.|Aktif sürü yok.|Kein aktiver Schwarm.|Aucun essaim actif.|Nessuno sciame attivo.|لا يوجد سرب نشط.
+Swarm started.|Sürü başlatıldı.|Schwarm gestartet.|Essaim démarré.|Sciame avviato.|تم بدء السرب.
+Swarm stopped.|Sürü durduruldu.|Schwarm gestoppt.|Essaim arrêté.|Sciame arrestato.|تم إيقاف السرب.
+inactive|pasif|inaktiv|inactif|inattivo|غير نشط
+Task:|Görev:|Aufgabe:|Tâche :|Attività:|المهمة:
+Alerts:|Uyarılar:|Warnungen:|Alertes :|Avvisi:|التنبيهات:
+Roster:|Ekip:|Team:|Équipe :|Squadra:|الفريق:
+Workers:|Çalışanlar:|Worker:|Travailleurs :|Worker:|العمال:
+Board:|Pano:|Board:|Tableau :|Bacheca:|اللوحة:
+Type %s stop to end the swarm.|Sürüyü bitirmek için %s stop yaz.|Gib %s stop ein, um den Schwarm zu beenden.|Saisissez %s stop pour arrêter l'essaim.|Digita %s stop per terminare lo sciame.|اكتب %s stop لإنهاء السرب.
+Offline speech model is unavailable: %v. Run 'atlas-agent voice install' to install it.|Çevrimdışı konuşma modeli kullanılamıyor: %v. Kurmak için 'atlas-agent voice install' çalıştır.|Offline-Sprachmodell ist nicht verfügbar: %v. Führe 'atlas-agent voice install' aus, um es zu installieren.|Le modèle vocal hors ligne est indisponible : %v. Lancez 'atlas-agent voice install' pour l'installer.|Il modello vocale offline non è disponibile: %v. Esegui 'atlas-agent voice install' per installarlo.|نموذج الكلام دون اتصال غير متاح: %v. شغّل 'atlas-agent voice install' لتثبيته.
+Downloading offline speech model… Esc cancels.|Çevrimdışı konuşma modeli indiriliyor… Esc iptal eder.|Offline-Sprachmodell wird heruntergeladen… Esc bricht ab.|Téléchargement du modèle vocal hors ligne… Échap annule.|Download del modello vocale offline… Esc annulla.|جارٍ تنزيل نموذج الكلام دون اتصال… Esc للإلغاء.
+Budget:|Bütçe:|Budget:|Budget :|Budget:|الميزانية:
+%s / %s tokens|%s / %s token|%s / %s Token|%s / %s jetons|%s / %s token|%s / %s رمز
+%s tokens|%s token|%s Token|%s jetons|%s token|%s رمز
+near cap|limite yakın|nahe am Limit|proche de la limite|vicino al limite|قريب من الحد
+cap reached, no new workers|limite doldu, yeni çalışan yok|Limit erreicht, keine neuen Worker|limite atteinte, aucun nouveau travailleur|limite raggiunto, nessun nuovo worker|تم بلوغ الحد، لا عمال جدد
+(%d, limit %d)|(%d, sınır %d)|(%d, Limit %d)|(%d, limite %d)|(%d, limite %d)|(%d، الحد %d)
+verifier|doğrulayıcı|Prüfer|vérificateur|verificatore|مدقق
+idle %s|%s boşta|%s inaktiv|inactif depuis %s|inattivo da %s|خامل منذ %s
+changes required|değişiklik gerekli|Änderungen nötig|modifications requises|modifiche richieste|تغييرات مطلوبة
+red team|kırmızı takım|Red Team|équipe rouge|red team|الفريق الأحمر
+ghost user|hayalet kullanıcı|Geist-Nutzer|utilisateur fantôme|utente fantasma|مستخدم شبح
+clean|temiz|sauber|propre|pulito|نظيف
+findings|bulgular|Befunde|constats|riscontri|نتائج
+invalid|geçersiz|ungültig|invalide|non valido|غير صالح

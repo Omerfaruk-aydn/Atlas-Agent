@@ -25,6 +25,7 @@ import (
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/config"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/db"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/debugger"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/designsync"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-ansi"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-llm"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-models/pkg/catwalk"
@@ -85,7 +86,8 @@ type App struct {
 	LocalApps    *localapps.Manager
 	// Support is /support: this computer receiving or giving remote IT
 	// support. The /support screen and the remote_support tool share it.
-	Support *support.Service
+	Support            *support.Service
+	designSyncWatchers *designsync.WatcherManager
 
 	config *config.ConfigStore
 
@@ -156,6 +158,12 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
 	app.LocalApps = localapps.NewManager(localapps.Options{StateDir: localapps.DefaultStateDir(config.GlobalConfigData())})
 	app.Integrations = integrations.NewDefault(store, app.LocalApps)
 	app.Support = newSupportService(store)
+	app.designSyncWatchers = designsync.NewWatcherManager(ctx, store.WorkingDir(), 0)
+	if n, err := app.designSyncWatchers.StartLinked(); err != nil {
+		slog.Warn("Failed to start design sync watchers", "error", err)
+	} else if n > 0 {
+		slog.Info("Started design sync watchers", "count", n)
+	}
 
 	app.setupEvents()
 
@@ -196,6 +204,7 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
 			app.Integrations.Shutdown()
 			// Ends any support session so the other computer sees it end.
 			app.Support.Close()
+			app.designSyncWatchers.StopAll()
 			return nil
 		},
 	)

@@ -23,13 +23,14 @@ import { prefs, setPref, type LanguagePref } from "../state/prefs"
 import { findModel } from "../components/ModelPicker"
 import { useLanguage } from "./language"
 import { Connections } from "./app/settings/connections"
+import { RemoteControl } from "./remote-control"
 import { showToast } from "./toast"
 
-type Section = "preferences" | "appearance" | "models" | "agent" | "connections" | "extensions" | "server" | "about"
+type Section = "preferences" | "appearance" | "models" | "agent" | "connections" | "extensions" | "remote" | "server" | "about"
 
 const nav: { group: Section[] }[] = [
   { group: ["preferences", "appearance"] },
-  { group: ["models", "agent", "connections", "extensions", "server"] },
+  { group: ["models", "agent", "connections", "extensions", "remote", "server"] },
   { group: ["about"] },
 ]
 
@@ -40,6 +41,7 @@ const icons: Record<Section, IconProps["name"]> = {
   agent: "outline-worktree",
   connections: "globe",
   extensions: "extensions",
+  remote: "outline-share",
   server: "server",
   about: "info",
 }
@@ -164,6 +166,9 @@ export function SettingsPage(props: { catalog: Catalog | undefined; onCatalog: (
             </Tabs.Content>
             <Tabs.Content value="extensions" class="settings-panel">
               <Extensions />
+            </Tabs.Content>
+            <Tabs.Content value="remote" class="settings-panel">
+              <RemoteControl />
             </Tabs.Content>
             <Tabs.Content value="server" class="settings-panel">
               <Server />

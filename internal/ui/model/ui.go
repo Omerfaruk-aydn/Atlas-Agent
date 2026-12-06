@@ -3213,7 +3213,7 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 			}
 			cmds = append(cmds, tea.Suspend)
 			return true
-		case m.pendingUpdate != nil && key.Matches(msg, key.NewBinding(key.WithKeys("u"))):
+		case m.pendingUpdate != nil && (m.focus != uiFocusEditor || m.textarea.Value() == "") && key.Matches(msg, key.NewBinding(key.WithKeys("u", "U"))):
 			// "U" while the update banner is on screen launches the
 			// self-update subcommand in a foreground subprocess so the
 			// user can watch npm download the new binary. After the

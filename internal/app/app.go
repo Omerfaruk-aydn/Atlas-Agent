@@ -115,6 +115,9 @@ type App struct {
 	// herdrClient reports agent state to herdr when running inside
 	// a herdr-managed pane. Nil when not in a herdr environment.
 	herdrClient *herdr.Client
+
+	updateMu      sync.RWMutex
+	updatePending *UpdateAvailableMsg
 }
 
 // New initializes a new application instance. skillsMgr carries the
@@ -173,8 +176,9 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
 		slog.Warn("Clipboard initialization failed", "error", err)
 	}
 
-	// Check for updates in the background.
-	go app.checkForUpdates(ctx)
+	// Check for updates in the background and periodically refresh for
+	// long-running daemon workspaces.
+	go app.runUpdateChecker(ctx)
 
 	// Arm initialization synchronously before launching it so WaitForInit
 	// blocks for the in-flight init instead of racing the goroutine and
@@ -247,13 +251,43 @@ func (app *App) Store() *config.ConfigStore {
 
 // Events returns a per-caller subscription channel for application events.
 // Each caller receives its own channel; all callers receive every event.
+// If an update banner has already been discovered, it is replayed first so
+// late or reconnecting TUI/SSE clients never miss it.
 func (app *App) Events(ctx context.Context) <-chan pubsub.Event[tea.Msg] {
 	if app.events == nil {
 		ch := make(chan pubsub.Event[tea.Msg])
 		close(ch)
 		return ch
 	}
-	return app.events.Subscribe(ctx)
+	sub := app.events.Subscribe(ctx)
+	msg, ok := app.cachedUpdate()
+	if !ok {
+		return sub
+	}
+	out := make(chan pubsub.Event[tea.Msg], 1)
+	out <- pubsub.Event[tea.Msg]{
+		Type:    pubsub.UpdatedEvent,
+		Payload: msg,
+	}
+	go func() {
+		defer close(out)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case ev, open := <-sub:
+				if !open {
+					return
+				}
+				select {
+				case out <- ev:
+				case <-ctx.Done():
+					return
+				}
+			}
+		}
+	}()
+	return out
 }
 
 // SendEvent publishes a message to all event subscribers.
@@ -977,7 +1011,7 @@ func (app *App) Subscribe(program *tea.Program) {
 	})
 	defer app.tuiWG.Done()
 
-	events := app.events.Subscribe(tuiCtx)
+	events := app.Events(tuiCtx)
 	for {
 		select {
 		case <-tuiCtx.Done():
@@ -1067,18 +1101,56 @@ func (app *App) Shutdown() {
 	wg.Wait()
 }
 
+var updateCheckInterval = 6 * time.Hour
+
+func (app *App) cachedUpdate() (UpdateAvailableMsg, bool) {
+	app.updateMu.RLock()
+	defer app.updateMu.RUnlock()
+	if app.updatePending == nil {
+		return UpdateAvailableMsg{}, false
+	}
+	return *app.updatePending, true
+}
+
+func (app *App) setCachedUpdate(msg UpdateAvailableMsg) {
+	app.updateMu.Lock()
+	defer app.updateMu.Unlock()
+	cp := msg
+	app.updatePending = &cp
+}
+
+func (app *App) runUpdateChecker(ctx context.Context) {
+	app.checkForUpdates(ctx)
+	ticker := time.NewTicker(updateCheckInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			app.checkForUpdates(ctx)
+		}
+	}
+}
+
 // checkForUpdates checks for available updates.
 func (app *App) checkForUpdates(ctx context.Context) {
+	app.checkForUpdatesWith(ctx, version.Version, update.Default)
+}
+
+func (app *App) checkForUpdatesWith(ctx context.Context, current string, client update.Client) {
 	checkCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	info, err := update.Check(checkCtx, version.Version, update.Default)
+	info, err := update.Check(checkCtx, current, client)
 	if err != nil || !info.Available() {
 		return
 	}
-	app.events.Publish(pubsub.UpdatedEvent, UpdateAvailableMsg{
+	msg := UpdateAvailableMsg{
 		CurrentVersion: info.Current,
 		LatestVersion:  info.Latest,
 		IsDevelopment:  info.IsDevelopment(),
-	})
+	}
+	app.setCachedUpdate(msg)
+	app.SendEvent(msg)
 }

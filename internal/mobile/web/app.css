@@ -131,7 +131,13 @@ svg .on-fill { stroke: var(--bg); stroke-width: 2; }
   display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); text-align: center;
 }
 .btn:disabled { opacity: .5; cursor: default; }
-.btn.primary { background: var(--brand); border-color: var(--brand); color: var(--on-brand); font-weight: 600; }
+.btn.primary {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--brand) 92%, #fff 8%), var(--brand));
+  border-color: var(--brand); color: var(--on-brand); font-weight: 600;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--brand) 34%, transparent), inset 0 1px 0 rgba(255, 255, 255, .18);
+}
+.btn[data-decision="deny"] { border-color: color-mix(in srgb, var(--danger) 42%, var(--line)); color: var(--danger); }
+.btn[data-decision="deny"]:active { background: var(--danger-bg); }
 .btn.secondary { background: var(--bg); }
 .btn.quiet { background: var(--bg-2); border-color: transparent; color: var(--text-2); }
 .btn.danger-fill { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 600; }

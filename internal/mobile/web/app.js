@@ -401,13 +401,23 @@
       const fence = line.match(/^\s*```(.*)$/);
       if (fence) {
         flushPara(); flushList();
+        const lang = (fence[1] || "").trim().split(/\s+/)[0] || "code";
         const code = [];
         i++;
         while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) code.push(lines[i++]);
+        const codeText = code.join("\n");
+        const wrap = el("div", "code-block");
+        const head = el("div", "code-head");
+        head.append(el("span", "code-lang", lang));
+        const copyBtn = button("code-copy");
+        copyBtn.append(icon("copy"), el("span", "", t("copy")));
+        copyBtn.addEventListener("click", () => copyWithFeedback(copyBtn, codeText));
+        head.append(copyBtn);
         const pre = el("pre");
         pre.tabIndex = 0;
-        pre.append(el("code", "", code.join("\n")));
-        root.append(pre);
+        pre.append(el("code", "", codeText));
+        wrap.append(head, pre);
+        root.append(wrap);
         continue;
       }
       const heading = line.match(/^(#{1,6})\s+(.*)$/);

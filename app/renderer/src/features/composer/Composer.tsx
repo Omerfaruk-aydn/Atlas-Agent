@@ -306,6 +306,8 @@ export function Composer({ sessionId, autoFocus }: { sessionId: string | null; a
       { name: "new", label: "slash.new", run: () => void app().selectSession(null) },
       { name: "compact", label: "slash.compact", run: () => void app().summarize() },
       { name: "swarm", label: "slash.swarm", run: () => usePanel.getState().openTool("swarm") },
+      { name: "rc", label: "slash.remote", run: () => app().openSettings("remote") },
+      { name: "mobile", label: "slash.remote", run: () => app().openSettings("remote") },
       { name: "model", label: "slash.model", run: () => app().openDialog("models") },
       { name: "mcp", label: "settings.mcp", run: () => app().openSettings("integrations") },
       { name: "settings", label: "slash.settings", run: () => app().openSettings() },

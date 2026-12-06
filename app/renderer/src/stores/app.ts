@@ -42,7 +42,7 @@ interface Optimistic {
 }
 
 export type DialogName = "palette" | "sessions" | "models" | "settings" | "shortcuts";
-export type SettingsTab = "general" | "appearance" | "chat" | "models" | "permissions" | "integrations" | "shortcuts" | "about";
+export type SettingsTab = "general" | "appearance" | "chat" | "models" | "permissions" | "integrations" | "remote" | "shortcuts" | "about";
 
 export interface Toast {
   id: number;

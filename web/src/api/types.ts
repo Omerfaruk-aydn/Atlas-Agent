@@ -385,3 +385,46 @@ export interface SwarmStatus {
   budget?: SwarmBudget
   max_workers?: number
 }
+
+export interface HomeNetworkAddress {
+  Interface: string
+  Address: string
+}
+
+export interface RemotePairing {
+  url: string
+  qr_data_url: string
+  expires_at: number
+}
+
+export interface RemotePendingDevice {
+  id: string
+  name: string
+  code: string
+  user_agent?: string
+  remote?: string
+  expires_at: number
+}
+
+export interface RemoteDevice {
+  id: string
+  name: string
+  created_at: number
+  last_seen: number
+  previews: boolean
+  user_agent?: string
+}
+
+export interface RemoteStatus {
+  running: boolean
+  mode: "off" | "local" | "lan" | "relay" | "funnel" | string
+  urls: string[]
+  fingerprint?: string
+  relay_host?: string
+  relay_connected: boolean
+  lan_addresses: HomeNetworkAddress[]
+  selected_lan?: string
+  pending: RemotePendingDevice[]
+  devices: RemoteDevice[]
+  pairing?: RemotePairing
+}

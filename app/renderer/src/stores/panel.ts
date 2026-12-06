@@ -76,7 +76,7 @@ interface PanelState {
 }
 
 const initial = loadUI();
-const SIDE_KINDS: ReadonlySet<string> = new Set(["changes", "files", "jobs", "terminal", "side", "design"]);
+const SIDE_KINDS: ReadonlySet<string> = new Set(["changes", "files", "jobs", "terminal", "side", "design", "swarm"]);
 
 /** The main process merges one project's panel into the saved ones, so a window never erases another's. */
 function savePanel(key: string, panel: ProjectPanel) {

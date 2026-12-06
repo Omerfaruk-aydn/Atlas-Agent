@@ -8,7 +8,7 @@ import type { BrowserSettings } from "../../api/types";
 import { blurGuest } from "./webviews";
 import { clampWidth, PANEL_DEFAULT, PANEL_MIN, setSearchEngine, type PanelTab } from "../../lib/panel";
 import { allChords, useKeys } from "../../lib/shortcuts";
-import { IconChat, IconClose, IconDiff, IconDriveFile, IconExpand, IconHistory, IconJobs, IconKey2, IconMapPin, IconPlus, IconPuzzle, IconGear, IconPen, IconShrink, IconTerminal } from "../../primitives/icons";
+import { IconChat, IconClose, IconDiff, IconDriveFile, IconExpand, IconHistory, IconJobs, IconKey2, IconMapPin, IconMultitask, IconPlus, IconPuzzle, IconGear, IconPen, IconShrink, IconTerminal } from "../../primitives/icons";
 import { Tip } from "../../primitives/ui";
 import { useApp } from "../../stores/app";
 import { useBrowserUI } from "../../stores/browserui";
@@ -19,6 +19,7 @@ import { SideChatTab } from "./SideChatTab";
 import { SiteFavicon } from "./SiteIcon";
 import { TerminalTab } from "./TerminalTab";
 import { Jobs } from "./Tools";
+import { SwarmPanel } from "../swarm/SwarmPanel";
 import { WebTab } from "./WebTab";
 import { Changes, Files } from "./Workspace";
 
@@ -43,6 +44,8 @@ function useTitle(tab: PanelTab): string {
       return t("rail.jobs");
     case "design":
       return tab.title || t("design.title");
+    case "swarm":
+      return t("swarm.title");
     case "history":
       return t("web.history");
     case "passwords":
@@ -69,6 +72,8 @@ function TabIcon({ tab }: { tab: PanelTab }) {
       return <IconJobs />;
     case "design":
       return <IconPen />;
+    case "swarm":
+      return <IconMultitask />;
     case "side":
       return <IconChat />;
     case "history":
@@ -123,6 +128,8 @@ function Body({ tab }: { tab: PanelTab }) {
           <DesignTab />
         </Suspense>
       );
+    case "swarm":
+      return <SwarmPanel />;
     default:
       return <BrowserViews kind={tab.kind} />;
   }

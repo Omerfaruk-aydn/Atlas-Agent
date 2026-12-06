@@ -1,7 +1,7 @@
 // What the side panel is made of, and the rules for it. Pure functions: the
 // store (stores/panel.ts) keeps the state, the components draw it.
 
-export type PanelTool = "changes" | "files" | "terminal" | "side" | "jobs" | "design";
+export type PanelTool = "changes" | "files" | "terminal" | "side" | "jobs" | "design" | "swarm";
 /** Views of the browser's own data, one tab each. */
 export type BrowserView = "history" | "passwords" | "extensions" | "addresses" | "settings";
 export type TabKind = "web" | PanelTool | BrowserView;
@@ -55,7 +55,7 @@ export const DEFAULT_SITES: RecentSite[] = [
   { url: "https://news.ycombinator.com/", host: "news.ycombinator.com", title: "Hacker News" },
 ];
 
-const TOOLS: ReadonlySet<string> = new Set(["changes", "files", "terminal", "side", "jobs", "design", "history", "passwords", "extensions", "addresses", "settings"]);
+const TOOLS: ReadonlySet<string> = new Set(["changes", "files", "terminal", "side", "jobs", "design", "swarm", "history", "passwords", "extensions", "addresses", "settings"]);
 
 export const emptyPanel = (): ProjectPanel => ({ open: false, width: PANEL_DEFAULT, expanded: false, tabs: [], active: "" });
 

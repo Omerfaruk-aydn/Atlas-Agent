@@ -6,7 +6,7 @@ import { useMemo } from "react";
 import { t, type Key } from "../../lib/i18n";
 import { suggestedSites, type PanelTool } from "../../lib/panel";
 import { useKeys } from "../../lib/shortcuts";
-import { IconChat, IconDiff, IconFolder, IconJobs, IconMore, IconPen, IconTerminal } from "../../primitives/icons";
+import { IconChat, IconDiff, IconFolder, IconJobs, IconMore, IconMultitask, IconPen, IconTerminal } from "../../primitives/icons";
 import { Kbd, Menu } from "../../primitives/ui";
 import { usePanel, usePanelState } from "../../stores/panel";
 import { SiteFavicon } from "./SiteIcon";
@@ -17,6 +17,7 @@ const TOOLS: { tool: PanelTool; label: Key; shortcut: string; icon: typeof IconD
   { tool: "side", label: "panel.side", shortcut: "railSide", icon: IconChat },
   { tool: "files", label: "rail.files", shortcut: "rail2", icon: IconFolder },
   { tool: "design", label: "design.title", shortcut: "railDesign", icon: IconPen },
+  { tool: "swarm", label: "swarm.title", shortcut: "", icon: IconMultitask },
 ];
 
 function ToolRow({ tool, label, shortcut, icon: Icon }: (typeof TOOLS)[number]) {

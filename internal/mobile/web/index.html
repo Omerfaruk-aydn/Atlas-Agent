@@ -251,7 +251,8 @@
   <form class="composer" id="composer" novalidate>
     <div class="quick-chips hidden" id="quick-chips" role="group"></div>
     <div class="attach-chip hidden" id="attach-chip">
-      <svg aria-hidden="true"><use href="#i-file"/></svg>
+      <img class="attach-thumb hidden" id="attach-thumb" alt="">
+      <svg id="attach-icon" aria-hidden="true"><use href="#i-file"/></svg>
       <span class="attach-name" id="attach-name"></span>
       <span class="attach-state" id="attach-state" role="status"></span>
       <button class="icon-btn small" id="attach-remove" type="button" data-i18n-label="remove_attachment"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
@@ -374,6 +375,10 @@
     <p class="foot-note" id="set-version"></p>
   </div>
 </section>
+<div class="lightbox hidden" id="lightbox" role="dialog" aria-modal="true" aria-labelledby="lightbox-close">
+  <button class="icon-btn lightbox-close" id="lightbox-close" type="button" data-i18n-label="close"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+  <img id="lightbox-img" alt="">
+</div>
 <script src="/app.js"></script>
 </body>
 </html>

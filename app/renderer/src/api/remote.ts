@@ -1,0 +1,85 @@
+// Remote control & QR pairing endpoints on the local gateway.
+
+import { http } from "./http";
+
+export interface HomeNetworkAddress {
+  Interface: string;
+  Address: string;
+}
+
+export interface RemotePairing {
+  url: string;
+  qr_data_url: string;
+  expires_at: number;
+}
+
+export interface RemotePendingDevice {
+  id: string;
+  name: string;
+  code: string;
+  user_agent?: string;
+  remote?: string;
+  expires_at: number;
+}
+
+export interface RemoteDevice {
+  id: string;
+  name: string;
+  created_at: number;
+  last_seen: number;
+  previews: boolean;
+  user_agent?: string;
+}
+
+export interface RemoteStatus {
+  running: boolean;
+  mode: "off" | "local" | "lan" | "relay" | "funnel" | string;
+  urls: string[];
+  fingerprint?: string;
+  relay_host?: string;
+  relay_connected: boolean;
+  lan_addresses: HomeNetworkAddress[];
+  selected_lan?: string;
+  pending: RemotePendingDevice[];
+  devices: RemoteDevice[];
+  pairing?: RemotePairing;
+}
+
+function remoteBase(workspaceId: string): string {
+  return `/api/workspaces/${encodeURIComponent(workspaceId)}/remote`;
+}
+
+export function getRemoteStatus(workspaceId: string): Promise<RemoteStatus> {
+  return http.get<RemoteStatus>(remoteBase(workspaceId));
+}
+
+export function startRemote(workspaceId: string, lan: boolean, lanAddress?: string): Promise<RemoteStatus> {
+  return http.post<RemoteStatus>(`${remoteBase(workspaceId)}/start`, {
+    lan,
+    ...(lanAddress ? { lan_address: lanAddress } : {}),
+  });
+}
+
+export function stopRemote(workspaceId: string): Promise<RemoteStatus> {
+  return http.post<RemoteStatus>(`${remoteBase(workspaceId)}/stop`);
+}
+
+export function pairRemote(workspaceId: string): Promise<RemotePairing> {
+  return http.post<RemotePairing>(`${remoteBase(workspaceId)}/pair`);
+}
+
+export function decideRemotePending(workspaceId: string, pendingId: string, accept: boolean): Promise<RemoteStatus> {
+  return http.post<RemoteStatus>(`${remoteBase(workspaceId)}/pending/${encodeURIComponent(pendingId)}`, { accept });
+}
+
+export function setRemoteDevicePreviews(workspaceId: string, deviceId: string, enabled: boolean): Promise<RemoteStatus> {
+  return http.post<RemoteStatus>(`${remoteBase(workspaceId)}/devices/${encodeURIComponent(deviceId)}/previews`, { enabled });
+}
+
+export function revokeRemoteDevice(workspaceId: string, deviceId: string): Promise<RemoteStatus> {
+  return http.del<RemoteStatus>(`${remoteBase(workspaceId)}/devices/${encodeURIComponent(deviceId)}`);
+}
+
+export function revokeAllRemoteDevices(workspaceId: string): Promise<RemoteStatus> {
+  return http.del<RemoteStatus>(`${remoteBase(workspaceId)}/devices`);
+}

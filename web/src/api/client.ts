@@ -22,8 +22,25 @@ import type {
   Session,
   Settings,
   SlashCommand,
+  SwarmMember,
+  SwarmMemberState,
+  SwarmMessage,
+  SwarmBudget,
+  SwarmStatus,
+  SwarmWorker,
+  SwarmWorkerState,
   WorkspaceView,
 } from "./types"
+
+export type {
+  SwarmBudget,
+  SwarmMember,
+  SwarmMemberState,
+  SwarmMessage,
+  SwarmStatus,
+  SwarmWorker,
+  SwarmWorkerState,
+}
 
 export class ApiError extends Error {
   constructor(
@@ -48,6 +65,15 @@ export function setUnauthorizedHandler(fn: () => void) {
   onUnauthorized = fn
 }
 
+export function extractErrorMessage(data: unknown, fallback: string): string {
+  if (data && typeof data === "object") {
+    const record = data as { message?: unknown; error?: unknown }
+    if (typeof record.message === "string" && record.message.trim()) return record.message
+    if (typeof record.error === "string" && record.error.trim()) return record.error
+  }
+  return fallback
+}
+
 async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" }
   if (body !== undefined) headers["Content-Type"] = "application/json"
@@ -70,14 +96,47 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
   if (!rsp.ok) {
     let message = rsp.statusText
     try {
-      const data = await rsp.json()
-      if (data && typeof data.message === "string") message = data.message
+      message = extractErrorMessage(await rsp.json(), message)
     } catch {
       // Keep the status text.
     }
     throw new ApiError(rsp.status, message)
   }
   if (rsp.status === 204) return undefined as T
+  const text = await rsp.text()
+  return (text ? JSON.parse(text) : undefined) as T
+}
+
+async function requestAudio<T>(path: string, wav: ArrayBuffer, signal?: AbortSignal): Promise<T> {
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    "Content-Type": "audio/wav",
+    "X-Atlas-CSRF": csrf,
+  }
+  let rsp: Response
+  try {
+    rsp = await fetch(path, {
+      method: "POST",
+      headers,
+      body: wav,
+      credentials: "same-origin",
+      cache: "no-store",
+      signal,
+    })
+  } catch (err) {
+    if ((err as Error)?.name === "AbortError") throw err
+    throw new ApiError(0, "The Atlas web server cannot be reached.")
+  }
+  if (rsp.status === 401) onUnauthorized?.()
+  if (!rsp.ok) {
+    let message = rsp.statusText
+    try {
+      message = extractErrorMessage(await rsp.json(), message)
+    } catch {
+      // Keep the status text.
+    }
+    throw new ApiError(rsp.status, message)
+  }
   const text = await rsp.text()
   return (text ? JSON.parse(text) : undefined) as T
 }
@@ -132,6 +191,8 @@ export const api = {
   compaction: (id: string, body: { enabled?: boolean; percent?: number }) => request<void>("POST", ws(id, "/compaction"), body),
   goal: (id: string, sid: string) => request<{ active: boolean; goal?: string; used?: number; budget?: number }>("GET", sess(id, sid, "/goal")),
   setGoal: (id: string, sid: string, goal: string) => request<void>("POST", sess(id, sid, "/goal"), { goal }),
+  swarm: (id: string, sid: string) => request<SwarmStatus>("GET", sess(id, sid, "/swarm")),
+  setSwarm: (id: string, sid: string, task: string) => request<void>("POST", sess(id, sid, "/swarm"), { task }),
   userMessages: (id: string, sid: string) => request<Message[] | null>("GET", sess(id, sid, "/user-messages")),
   sessionFiles: (id: string, sid: string) => request<{ path: string }[] | null>("GET", sess(id, sid, "/files")),
   subagents: (id: string, sid: string) => request<Session[] | null>("GET", sess(id, sid, "/subagents")),
@@ -196,8 +257,6 @@ export const api = {
     request<{ auth_url: string }>("POST", ws(id, `/connections/${encodeURIComponent(connection)}/oauth`), { return_url: window.location.origin, reauth }),
   setPermissionMode: (id: string, mode: PermissionMode) =>
     request<{ mode: PermissionMode }>("POST", ws(id, "/permission-mode"), { mode }),
-  setSessionMode: (id: string, mode: string) =>
-    request<{ session_mode: string; scope: string }>("POST", ws(id, "/session-mode"), { mode }),
 
   files: (id: string, path = "") => request<DirectoryListing>("GET", ws(id, `/files?path=${encodeURIComponent(path)}`)),
   file: (id: string, path: string, maxBytes?: number) =>
@@ -209,6 +268,11 @@ export const api = {
   jobs: (id: string) => request<Job[] | null>("GET", ws(id, "/jobs")),
   jobOutput: (id: string, jid: string) => request<JobOutput>("GET", ws(id, `/jobs/${encodeURIComponent(jid)}/output`)),
   killJob: (id: string, jid: string) => request<void>("DELETE", ws(id, `/jobs/${encodeURIComponent(jid)}`)),
+
+  speechStatus: (id: string, language: string, signal?: AbortSignal) =>
+    request<unknown>("GET", ws(id, `/speech?language=${encodeURIComponent(language)}`), undefined, signal),
+  transcribeSpeech: (id: string, language: string, wav: ArrayBuffer, signal?: AbortSignal) =>
+    requestAudio<{ text?: string }>(ws(id, `/speech?language=${encodeURIComponent(language)}`), wav, signal),
 
   eventsURL: (id: string, after: number, instance: string) =>
     ws(id, `/events?after=${after}&instance=${encodeURIComponent(instance)}`),

@@ -2,6 +2,7 @@ package model
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	tea "github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-ui/v2"
@@ -93,4 +94,45 @@ func TestVoiceSendIsBlockedWhileTranscribing(t *testing.T) {
 	m.voice = voiceState{gen: 1, phase: voiceTranscribing}
 	require.NotNil(t, m.handleKeyPressMsg(tea.KeyPressMsg{Code: tea.KeyEnter}))
 	require.Equal(t, "keep me", m.textarea.Value())
+}
+
+func TestVoiceAutoDownloadsMissingVoskModelAndReportsFailure(t *testing.T) {
+	origCheck, origEnsure := voiceCheck, voiceEnsure
+	t.Cleanup(func() {
+		voiceCheck, voiceEnsure = origCheck, origEnsure
+	})
+	var ensured []string
+	voiceCheck = func(context.Context, speech.DictationOptions) (speech.Status, error) {
+		return speech.Status{Backend: "vosk"}, speech.ErrNoRecognizer
+	}
+	voiceEnsure = func(_ context.Context, o speech.DictationOptions, _ func(string)) (speech.Status, error) {
+		ensured = append(ensured, o.Language)
+		return speech.Status{}, errors.New("network unreachable")
+	}
+
+	events := make(chan voiceMsg, 4)
+	runVoice(t.Context(), speech.DictationOptions{Language: "tr"}, 1, make(chan struct{}), events)
+	var got []voiceMsg
+	for msg := range events {
+		got = append(got, msg)
+	}
+	require.Equal(t, []string{"tr"}, ensured)
+	require.Len(t, got, 2)
+	require.Equal(t, voiceDownloading, got[0].phase)
+	require.Equal(t, voiceIdle, got[1].phase)
+	require.ErrorContains(t, got[1].err, "network unreachable")
+
+	// Unsupported language or Windows backend must not trigger Vosk download.
+	ensured = nil
+	events = make(chan voiceMsg, 4)
+	runVoice(t.Context(), speech.DictationOptions{Language: "ar"}, 2, make(chan struct{}), events)
+	for range events {
+	}
+	require.Empty(t, ensured)
+
+	events = make(chan voiceMsg, 4)
+	runVoice(t.Context(), speech.DictationOptions{Backend: "windows", Language: "en-US"}, 3, make(chan struct{}), events)
+	for range events {
+	}
+	require.Empty(t, ensured)
 }

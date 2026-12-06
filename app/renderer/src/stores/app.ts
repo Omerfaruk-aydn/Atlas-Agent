@@ -145,7 +145,6 @@ export interface AppState {
   selectModel(provider: string, model: string, options?: { type?: "large" | "small"; effort?: string; think?: boolean }): Promise<void>;
   loadSettings(): Promise<void>;
   setPermissionMode(mode: PermissionMode): Promise<void>;
-  setSessionMode(mode: string): Promise<void>;
   setCompaction(change: { enabled?: boolean; percent?: number }): Promise<void>;
   summarize(): Promise<void>;
   askRewind(messageId: string): Promise<void>;
@@ -828,15 +827,6 @@ export const useApp = create<AppState>((set, get) => ({
       await http.post(`${ws()}/permission-mode`, { mode });
     } catch (err) {
       set({ settings: before });
-      get().toast(message(err), "danger");
-    }
-  },
-
-  async setSessionMode(mode) {
-    try {
-      await http.post(`${ws()}/session-mode`, { mode });
-      await get().loadSettings();
-    } catch (err) {
       get().toast(message(err), "danger");
     }
   },

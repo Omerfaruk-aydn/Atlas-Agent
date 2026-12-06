@@ -132,6 +132,24 @@ func (h *header) drawHeader(
 	view.Draw(scr, area)
 }
 
+type sessionActiveModeProvider interface {
+	ActiveMode(sessionID string) string
+}
+
+// workspaceActiveMode reads the workspace's active mode for sessionID via an
+// optional interface so the UI stays decoupled from the workspace package's
+// concrete method set.
+func workspaceActiveMode(com *common.Common, sessionID string) string {
+	if com == nil || com.Workspace == nil {
+		return ""
+	}
+	var ws any = com.Workspace
+	if provider, ok := ws.(sessionActiveModeProvider); ok {
+		return strings.TrimSpace(provider.ActiveMode(sessionID))
+	}
+	return ""
+}
+
 // renderHeaderDetails renders the details section of the header.
 func renderHeaderDetails(
 	com *common.Common,
@@ -150,6 +168,13 @@ func renderHeaderDetails(
 	}
 	if lspErrorCount > 0 {
 		parts = append(parts, t.LSP.ErrorDiagnostic.Render(fmt.Sprintf("%s%d", styles.LSPErrorIcon, lspErrorCount)))
+	}
+	sessionID := ""
+	if session != nil {
+		sessionID = session.ID
+	}
+	if mode := workspaceActiveMode(com, sessionID); mode != "" {
+		parts = append(parts, t.Header.Mode.Render(com.Text("Mode: ")+mode))
 	}
 
 	// The only other trace of a goal is a status-bar message that clears

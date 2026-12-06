@@ -14,6 +14,7 @@ import { ImagePreview } from "@atlas/ui/image-preview"
 import { Keybind } from "@atlas/ui/keybind"
 import { Tooltip } from "@atlas/ui/tooltip"
 import { ComposerEditor } from "@/composer/editor/editor"
+import { createComposerEditorActions } from "@/composer/editor/actions"
 import { createComposerEditor, type ComposerEditorModel } from "@/composer/editor/interaction"
 import { createMemoryComposerState } from "@/composer/state"
 import { createComposerHistory } from "@/composer/history/store"
@@ -30,14 +31,21 @@ import type { WorkspaceStore } from "../state/workspace"
 import { goBack, goHome, newDraft, openSettings, setHelpDialog } from "../state/app"
 import { panelOpen, setPanelOpen } from "../state/panel"
 import { prefs, setPref } from "../state/prefs"
-import { cliCommands, type CliCommand } from "./cli-commands"
+import { cliCommands, parseSwarmCommand, type CliCommand } from "./cli-commands"
 import { findModel } from "../components/ModelPicker"
 import { ContextRing, type ContextUsage } from "./context-ring"
 import { ModelPopover, type ModelPicker } from "./model-popover"
 import { openPaletteDialog, openWorkflowView, runPaletteAction, type PaletteContext } from "./palette"
 import { showToast } from "./toast"
+import { VoiceInput } from "./voice-input"
 
-export type ComposerModel = ComposerEditorModel & { readonly model: ComposerControls["model"]; readonly picker: ModelPicker; readonly usage: Accessor<ContextUsage> }
+export type ComposerModel = ComposerEditorModel & {
+  readonly model: ComposerControls["model"]
+  readonly picker: ModelPicker
+  readonly usage: Accessor<ContextUsage>
+  readonly workspaceID: Accessor<string>
+  readonly insertText: (text: string) => void
+}
 
 const mac = typeof navigator === "object" && /(Mac|iPod|iPhone|iPad)/.test(navigator.platform)
 const mod = mac ? "⌘" : "Ctrl"
@@ -164,6 +172,46 @@ export function createComposerModel(input: {
     const images = parts.filter(isAttachment)
     if (!text && images.length === 0) return
     const shell = controller.state.mode === "shell"
+    if (!shell && images.length === 0) {
+      const swarmIntent = parseSwarmCommand(text)
+      if (swarmIntent) {
+        if (swarmIntent.kind === "open") {
+          prompt().reset()
+          controller.resetHistory()
+          openPaletteDialog("swarm", palette, dialog)
+          return
+        }
+        setSending(true)
+        let sid = input.sessionID()
+        try {
+          if (swarmIntent.kind === "start") {
+            if (!sid) sid = await input.ensureSession?.()
+            if (!sid) return
+            await api.setSwarm(input.store().id, sid, swarmIntent.task)
+            showToast({ title: language.t("atlas.swarm.started") })
+          } else {
+            if (!sid) {
+              showToast({ title: language.t("atlas.swarm.noSession") })
+              return
+            }
+            await api.setSwarm(input.store().id, sid, "")
+            showToast({ title: language.t("atlas.swarm.stopped") })
+          }
+          controller.addHistory(parts, "normal")
+          prompt().reset()
+          controller.resetHistory()
+        } catch (err) {
+          showToast({
+            variant: "error",
+            title: language.t("common.requestFailed"),
+            description: err instanceof ApiError ? err.message : String((err as Error)?.message ?? err),
+          })
+        } finally {
+          setSending(false)
+        }
+        return
+      }
+    }
     setSending(true)
     let sid = input.sessionID()
     try {
@@ -467,9 +515,29 @@ export function createComposerModel(input: {
       messages: session?.message_count ?? 0,
     }
   })
+  const draftActions = createComposerEditorActions(() => prompt().store)
+  const insertText = (text: string) => {
+    const trimmed = text.trim()
+    if (!trimmed) return
+    const plain = prompt()
+      .current()
+      .map((part) => ("content" in part ? part.content : ""))
+      .join("")
+    const cursor = prompt().cursor() ?? plain.length
+    const before = plain.slice(0, cursor)
+    const after = plain.slice(cursor)
+    const leading = before.length > 0 && !/\s$/.test(before) ? " " : ""
+    const trailing = after.length > 0 && !/^\s/.test(after) ? " " : ""
+    draftActions.addText(`${leading}${trimmed}${trailing}`)
+    controller.restoreFocus()
+  }
+  const workspaceID = () => input.store().id
+
   Object.defineProperty(controller, "usage", { value: usage })
   Object.defineProperty(controller, "picker", { value: picker })
   Object.defineProperty(controller, "model", { get: () => controls().model })
+  Object.defineProperty(controller, "workspaceID", { value: workspaceID })
+  Object.defineProperty(controller, "insertText", { value: insertText })
   return controller as ComposerModel
 }
 
@@ -484,7 +552,14 @@ export function Composer(props: { class?: string; model: ComposerModel; borderUn
         readOnly={props.readOnly}
         class={props.class}
         modelControlsVisible={!props.model.model.loading}
-        actionsLead={<ContextRing usage={props.model.usage()} />}
+        actionsLead={
+          <div class="flex items-center gap-1">
+            <ContextRing usage={props.model.usage()} />
+            <Show when={!props.readOnly}>
+              <VoiceInput workspaceID={props.model.workspaceID} onText={props.model.insertText} />
+            </Show>
+          </div>
+        }
         attachKeybind={[mod, "U"]}
         attachShortcut={`${mod}+U`}
         alternateKeybind={[mod, "↵"]}

@@ -85,8 +85,8 @@ export function VoiceInput({ onText, onActive, startRef }: { onText(text: string
       release();
       request.current = new AbortController();
       const res = await fetch(endpoint, { method: "POST", headers: { [CSRF_HEADER]: csrfToken(), "Content-Type": "audio/wav" }, body: wav, signal: request.current.signal });
-      const data = await res.json() as { text?: string; error?: string };
-      if (!res.ok) throw new Error(data.error ?? res.statusText);
+      const data = await res.json().catch(() => ({})) as { text?: string; error?: string; message?: string };
+      if (!res.ok) throw new Error(data.error ?? data.message ?? res.statusText);
       if (mounted.current) {
         if (data.text?.trim()) onText(data.text.trim());
         else toast(t("compose.noSpeech"), "danger");

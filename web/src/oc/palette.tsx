@@ -14,6 +14,7 @@ import { formatCost, formatTokens, relativeTime, truncate } from "../lib/format"
 import { openSession } from "../state/app"
 import type { WorkspaceStore } from "../state/workspace"
 import type { ContextUsage } from "./context-ring"
+import { SwarmDialog } from "./swarm-dialog"
 import { showToast } from "./toast"
 
 export type PaletteContext = {
@@ -682,7 +683,7 @@ function GoalDialog(props: { ctx: PaletteContext; sid: string }) {
 
 // --- Entry points -------------------------------------------------------
 
-export type PaletteDialog = "rewind" | "jobs" | "usage" | "files" | "agents" | "history" | "search" | "find" | "snippets" | "goal" | "compact-at" | "workflow"
+export type PaletteDialog = "rewind" | "jobs" | "usage" | "files" | "agents" | "history" | "search" | "find" | "snippets" | "goal" | "swarm" | "compact-at" | "workflow"
 export type PaletteRun = "compact" | "fresh" | "correct" | "yolo" | "permissions" | "autocompact"
 
 /** The workflow views: the one dialog over the server's workflow snapshot,
@@ -694,7 +695,7 @@ export function openWorkflowView(ctx: PaletteContext, dialog: ReturnType<typeof 
 }
 
 export function openPaletteDialog(name: PaletteDialog, ctx: PaletteContext, dialog: ReturnType<typeof useDialog>) {
-  const needs = name === "rewind" || name === "files" || name === "agents" || name === "search" || name === "goal" || name === "workflow"
+  const needs = name === "rewind" || name === "files" || name === "agents" || name === "search" || name === "goal" || name === "swarm" || name === "workflow"
   const sid = needs ? needSession(ctx) : ctx.sessionID()
   if (needs && !sid) return
   switch (name) {
@@ -718,6 +719,8 @@ export function openPaletteDialog(name: PaletteDialog, ctx: PaletteContext, dial
       return dialog.show(() => <SnippetsDialog ctx={ctx} />)
     case "goal":
       return dialog.show(() => <GoalDialog ctx={ctx} sid={sid!} />)
+    case "swarm":
+      return dialog.show(() => <SwarmDialog ctx={ctx} sid={sid!} />)
     case "workflow":
       return dialog.show(() => <WorkflowDialog ctx={ctx} sid={sid!} title="Workflow" />)
     case "compact-at":

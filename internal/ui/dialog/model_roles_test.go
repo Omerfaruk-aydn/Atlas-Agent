@@ -196,3 +196,16 @@ func TestModelRolesCloseKeyClosesDialog(t *testing.T) {
 	_, ok := action.(ActionClose)
 	require.True(t, ok, "expected ActionClose, got %T", action)
 }
+
+// Every shipped mode must have a matching role row, since assigning it a
+// model is how a user gives the mode its own model. Deriving one from the
+// other in presetModelRoles is what keeps this true; the test pins it.
+func TestEveryBuiltinModeHasAPresetRole(t *testing.T) {
+	roles := make(map[string]bool)
+	for _, r := range presetModelRoles() {
+		roles[r.name] = true
+	}
+	for _, mode := range subagents.Builtin() {
+		require.True(t, roles[mode.Name], "mode %q has no model role to assign a model to", mode.Name)
+	}
+}

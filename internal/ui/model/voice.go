@@ -20,8 +20,14 @@ type voicePhase uint8
 const (
 	voiceIdle voicePhase = iota
 	voiceStarting
+	voiceDownloading
 	voiceRecording
 	voiceTranscribing
+)
+
+var (
+	voiceCheck  = speech.Check
+	voiceEnsure = speech.EnsureVosk
 )
 
 type voiceState struct {
@@ -100,7 +106,11 @@ func dictationOptionsForLanguage(o speech.DictationOptions, language string) spe
 func runVoice(ctx context.Context, o speech.DictationOptions, gen uint64, stop <-chan struct{}, events chan<- voiceMsg) {
 	defer close(events)
 	finish := func(text string, err error) { events <- voiceMsg{gen: gen, text: text, err: err, phase: voiceIdle} }
-	status, err := speech.Check(ctx, o)
+	status, err := voiceCheck(ctx, o)
+	if errors.Is(err, speech.ErrNoRecognizer) && o.Backend != "windows" && speech.SupportsVoskLanguage(o.Language) {
+		events <- voiceMsg{gen: gen, phase: voiceDownloading, language: o.Language}
+		status, err = voiceEnsure(ctx, o, nil)
+	}
 	if err != nil {
 		finish("", err)
 		return
@@ -179,7 +189,7 @@ func (m *UI) handleVoice(msg voiceMsg) tea.Cmd {
 			return nil
 		}
 		if errors.Is(msg.err, speech.ErrNoRecognizer) {
-			return util.ReportWarn(fmt.Sprintf(m.com.Text("Offline speech model is unavailable: %v"), msg.err))
+			return util.ReportWarn(fmt.Sprintf(m.com.Text("Offline speech model is unavailable: %v. Run 'atlas-agent voice install' to install it."), msg.err))
 		}
 		if errors.Is(msg.err, speech.ErrUnsupported) {
 			return util.ReportWarn(m.com.Text("Offline microphone dictation currently requires Windows."))
@@ -220,6 +230,8 @@ func (m *UI) refreshVoiceStatus() {
 	switch m.voice.phase {
 	case voiceStarting:
 		text = m.com.Text("Preparing offline microphone dictation… Esc cancels.")
+	case voiceDownloading:
+		text = m.com.Text("Downloading offline speech model… Esc cancels.")
 	case voiceRecording:
 		text = fmt.Sprintf(m.com.Text("Recording (%s) · Ctrl+K finishes · Esc cancels"), m.voice.language)
 	case voiceTranscribing:

@@ -1,7 +1,6 @@
 package dialog
 
 import (
-	"fmt"
 	"os"
 	"strings"
 
@@ -498,6 +497,7 @@ func (c *Commands) defaultCommands() []*CommandItem {
 		// the one screen where someone is most likely to reach for it.
 		NewCommandItem(c.com.Styles, "btw", "Ask a Side Question", "", ActionShowSideQuestionHelp{}).WithAliases("aside", "side question").WithSlash("/btw").WithSummary("Ask a quick question in a separate read-only context, without touching this conversation"),
 		NewCommandItem(c.com.Styles, "goal", "Set Session Goal", "", ActionShowGoal{SessionID: c.sessionID}).WithAliases("objective", "autonomous").WithSlash("/goal").WithSummary("Work towards a goal, taking turns unprompted until it is reached"),
+		NewCommandItem(c.com.Styles, "swarm", "Swarm", "", ActionShowSwarm{SessionID: c.sessionID}).WithAliases("team", "parallel").WithSlash("/swarm").WithSummary("Run a task as a swarm of parallel agents"),
 	}
 
 	commands = append(commands, NewCommandItem(c.com.Styles, "review", "Review Changes", "", ActionReview{}).WithSlash("/review").WithSummary("Review uncommitted changes, a branch or a PR: /review [target] [effort]"))
@@ -628,7 +628,6 @@ func (c *Commands) defaultCommands() []*CommandItem {
 		NewCommandItem(c.com.Styles, "durable-board", "Durable Task Board", "", ActionOpenDialog{DialogID: "durable-board"}).WithSlash("/board").WithSummary("Inspect worker ownership and evidence; accept review tasks"),
 		NewCommandItem(c.com.Styles, "source-memory", "Source Memory", "", ActionOpenDialog{DialogID: "source-memory"}).WithSlash("/source-memory").WithSummary("Inspect memory provenance, expiry and source freshness"),
 		NewCommandItem(c.com.Styles, "agent-work", "Agent Work", "", ActionOpenDialog{DialogID: "agent-work"}).WithSlash("/work").WithSummary("Show the task contract, method, hypotheses, candidates and what the agent waits for"),
-		NewCommandItem(c.com.Styles, "session-mode", sessionModeCommandLabel(c.com.Config()), "", ActionOpenDialog{DialogID: ModesID}).WithAliases("mode").WithSlash("/mode").WithSummary("Switch the session's working mode"),
 		NewCommandItem(c.com.Styles, "model-roles", "Model Roles", "", ActionOpenDialog{DialogID: ModelRolesID}).WithSlash("/roles").WithSummary("Assign models to roles like title and summary"),
 		NewCommandItem(c.com.Styles, "model-fallbacks", "Model Fallbacks", "", ActionOpenDialog{DialogID: FallbacksID}).WithSlash("/fallbacks").WithSummary("Set which models to fall back to on failure"),
 		NewCommandItem(c.com.Styles, "subagents", "Subagents", "", ActionOpenDialog{DialogID: SubagentsID}).WithSlash("/subagents").WithSummary("Configure the subagents available to Atlas"),
@@ -660,12 +659,6 @@ func (c *Commands) defaultCommands() []*CommandItem {
 	for _, command := range commands {
 		command.aliases = append(command.aliases, command.title)
 		command.title = c.com.Text(command.title)
-		if command.id == "session-mode" {
-			cfg := c.com.Config()
-			if cfg != nil && cfg.Options != nil && strings.TrimSpace(cfg.Options.SessionMode) != "" {
-				command.title = fmt.Sprintf(c.com.Text("Session Mode (%s)"), modeLabel(cfg.Options.SessionMode))
-			}
-		}
 		command.summary = c.com.Text(command.summary)
 	}
 	return commands

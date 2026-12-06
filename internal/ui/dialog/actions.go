@@ -98,6 +98,12 @@ type (
 	ActionShowGoal struct {
 		SessionID string
 	}
+	// ActionShowSwarm displays the session's swarm board status. Starting
+	// or stopping a swarm is typed inline -- "/swarm <task>" or
+	// "/swarm stop".
+	ActionShowSwarm struct {
+		SessionID string
+	}
 	// ActionReview starts a review of the uncommitted changes. Reviews of
 	// other targets are typed inline: "/review <target> [effort]".
 	ActionReview struct{}
@@ -161,12 +167,6 @@ type (
 	// ActionBackToPreviousSession returns to the session the user came
 	// from after stepping into another one (a sub-agent's run, say).
 	ActionBackToPreviousSession struct{}
-
-	// ActionSelectSessionMode puts the session into a mode, or -- with
-	// an empty Mode -- back onto the ordinary coder prompt.
-	ActionSelectSessionMode struct {
-		Mode string
-	}
 
 	// ActionOpenAutoCompactThresholdForm opens the auto-compact
 	// threshold-editing form.

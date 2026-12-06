@@ -71,6 +71,16 @@ func (s *Status) SetHideHelp(hideHelp bool) {
 func (s *Status) Draw(scr uv.Screen, area uv.Rectangle) {
 	if !s.hideHelp {
 		helpView := s.com.Styles.Status.Help.Render(s.help.View(s.helpKm))
+		if mode := workspaceActiveMode(s.com, ""); mode != "" {
+			badge := s.com.Styles.Status.Mode.Render(s.com.Text("Mode: ") + mode)
+			badgeW := lipgloss.Width(badge)
+			if area.Dx() > badgeW+2 {
+				availHelp := area.Dx() - badgeW - 1
+				helpView = ansi.Truncate(helpView, availHelp, "…")
+				gap := max(1, area.Dx()-lipgloss.Width(helpView)-badgeW)
+				helpView = helpView + strings.Repeat(" ", gap) + badge
+			}
+		}
 		uv.NewStyledString(helpView).Draw(scr, area)
 	}
 

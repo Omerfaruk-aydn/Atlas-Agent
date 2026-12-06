@@ -9,10 +9,12 @@ import { addFiles, encode, type Pending } from "../../lib/attachments";
 import { baseName } from "../../lib/format";
 import { t, type Key } from "../../lib/i18n";
 import { useKeys } from "../../lib/shortcuts";
+import { parseSwarmCommand } from "../../lib/swarm";
 import { IconArrowUp, IconBranch, IconChevronDown, IconClose, IconFile, IconLaptop, IconShield, IconStop, IconWave } from "../../primitives/icons";
-import { Picker } from "../../primitives/Picker";
 import { Menu, Modal, useDebounced } from "../../primitives/ui";
 import { useApp } from "../../stores/app";
+import { usePanel } from "../../stores/panel";
+import { useSwarm } from "../../stores/swarm";
 import { ProviderLogo } from "../models/ProviderLogo";
 import { ModelPicker } from "../models/ModelPicker";
 import { IconSteer } from "../thread/chatIcons";
@@ -303,6 +305,7 @@ export function Composer({ sessionId, autoFocus }: { sessionId: string | null; a
     return [
       { name: "new", label: "slash.new", run: () => void app().selectSession(null) },
       { name: "compact", label: "slash.compact", run: () => void app().summarize() },
+      { name: "swarm", label: "slash.swarm", run: () => usePanel.getState().openTool("swarm") },
       { name: "model", label: "slash.model", run: () => app().openDialog("models") },
       { name: "mcp", label: "settings.mcp", run: () => app().openSettings("integrations") },
       { name: "settings", label: "slash.settings", run: () => app().openSettings() },
@@ -389,6 +392,33 @@ export function Composer({ sessionId, autoFocus }: { sessionId: string | null; a
       await useApp.getState().runShell(prompt.slice(1).trim(), sessionId ?? undefined);
       return;
     }
+    if (attached.length === 0) {
+      const swarmCmd = parseSwarmCommand(prompt);
+      if (swarmCmd) {
+        update("");
+        if (swarmCmd.kind === "open") {
+          usePanel.getState().openTool("swarm");
+          return;
+        }
+        if (swarmCmd.kind === "stop") {
+          const ok = await useSwarm.getState().stop(sessionId ?? undefined);
+          if (ok) {
+            toast(t("swarm.stopped"));
+          } else {
+            const err = useSwarm.getState().error[sessionId ?? ""] || useSwarm.getState().error[""];
+            if (err) toast(err, "danger");
+          }
+          return;
+        }
+        try {
+          await useSwarm.getState().start(swarmCmd.task, sessionId ?? undefined);
+        } catch (err) {
+          update(prompt);
+          toast(err instanceof Error ? err.message : String(err), "danger");
+        }
+        return;
+      }
+    }
     update("");
     setPending([]);
     try {
@@ -425,9 +455,7 @@ export function Composer({ sessionId, autoFocus }: { sessionId: string | null; a
     take([...e.dataTransfer.files]);
   };
 
-  const sessionModes = useApp((s) => s.settings?.modes ?? []);
-  const sessionMode = useApp((s) => s.settings?.session_mode ?? "");
-  const setSessionMode = useApp((s) => s.setSessionMode);
+  const activeMode = useApp((s) => s.settings?.active_mode?.trim() ?? "");
   const selectedMode = WORK_MODES.find((mode) => mode.id === workMode);
   const ModeIcon = selectedMode?.icon;
   const placeholder = busy ? t("composer.followUp") : workMode === "plan" ? t("compose.planPlaceholder") : workMode === "debug" ? t("compose.debugPlaceholder") : workMode === "multi" ? t("compose.multiPlaceholder") : workMode === "ask" ? t("compose.askPlaceholder") : t("composer.placeholder");
@@ -620,24 +648,11 @@ export function Composer({ sessionId, autoFocus }: { sessionId: string | null; a
       {git && <button type="button" className="composer-meta-project" title={git.branch} onClick={() => useApp.getState().toggleRail("changes")}><IconBranch /><span>{git.branch}</span><IconChevronDown /></button>}
       <button type="button" className="composer-meta-project" title={project} onClick={() => void window.atlas?.reveal(project)}><IconLaptop /><span>{t("compose.local")}</span><IconChevronDown /></button>
       <PermissionChip />
-      {sessionModes.length > 1 && (
-          <Picker
-            label={t("mode.agent")}
-            value={sessionMode}
-            side="top"
-            align="start"
-            searchLabel={t("mode.search")}
-            emptyLabel={t("sidebar.noResults")}
-            onChange={(mode) => void setSessionMode(mode)}
-            trigger={
-              <button type="button" className="chip-button" title={t("mode.agent")}>
-                <span>{sessionMode || t("mode.agentDefault")}</span>
-                <IconChevronDown />
-              </button>
-            }
-            options={[{ value: "", label: t("mode.agentDefault") }, ...sessionModes.map((m) => ({ value: m.name, label: m.name, hint: m.description }))]}
-          />
-        )}
+      {activeMode && (
+        <span className="composer-meta-mode" title={t("mode.autoHint")}>
+          {t("mode.active").replace("{mode}", activeMode)}
+        </span>
+      )}
         <span className="composer-gap" />
         <ContextMeter sessionId={sessionId} />
     </div>

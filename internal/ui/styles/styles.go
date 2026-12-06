@@ -220,6 +220,7 @@ type Styles struct {
 	// Header
 	Header struct {
 		Atlas             lipgloss.Style // Style for "Atlas™" label
+		Mode              lipgloss.Style // Style for read-only active mode badge
 		Percentage        lipgloss.Style // Style for context percentage
 		HypercreditIcon   lipgloss.Style // Style for Hypercredit count (◆ N)
 		Keystroke         lipgloss.Style // Style for keystroke hints (e.g., "ctrl+d")
@@ -695,9 +696,18 @@ type Styles struct {
 		}
 	}
 
+	// Swarm board worker kind chips.
+	Swarm struct {
+		ChipSuccess lipgloss.Style // Red-team clean verdict chip.
+		ChipWarning lipgloss.Style // Red-team findings verdict chip.
+		ChipDanger  lipgloss.Style // Red-team default or invalid verdict chip.
+		ChipInfo    lipgloss.Style // Ghost-user persona chip.
+	}
+
 	// Status bar and help
 	Status struct {
 		Help lipgloss.Style
+		Mode lipgloss.Style
 
 		ErrorIndicator   lipgloss.Style
 		WarnIndicator    lipgloss.Style

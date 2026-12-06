@@ -602,6 +602,7 @@ func quickStyle(o quickStyleOpts) Styles {
 	s.ToolCallSuccess = lipgloss.NewStyle().Foreground(o.success).SetString(ToolSuccess)
 
 	s.Header.Atlas = base.Foreground(o.secondary)
+	s.Header.Mode = base.Foreground(o.secondary)
 	s.Header.Percentage = muted
 	s.Header.HypercreditIcon = base.Foreground(o.secondary)
 	s.Header.Keystroke = muted
@@ -818,6 +819,12 @@ func quickStyle(o quickStyleOpts) Styles {
 	s.Resource.NeedsAuthIcon = s.Resource.OfflineIcon.Foreground(o.attention)
 	s.Resource.DisabledIcon = lipgloss.NewStyle().Foreground(o.fgMoreSubtle).SetString("●")
 	s.Resource.AdditionalText = lipgloss.NewStyle().Foreground(o.fgMostSubtle)
+
+	// Swarm worker chips.
+	s.Swarm.ChipSuccess = base.Foreground(o.success)
+	s.Swarm.ChipWarning = base.Foreground(o.warning)
+	s.Swarm.ChipDanger = base.Foreground(o.error)
+	s.Swarm.ChipInfo = base.Foreground(o.info)
 	s.Resource.CapabilityCount = lipgloss.NewStyle().Foreground(o.fgMostSubtle)
 	s.Resource.RowTitleBase = lipgloss.NewStyle().Foreground(o.fgBase)
 	s.Resource.RowDescBase = lipgloss.NewStyle().Foreground(o.fgBase)
@@ -1011,6 +1018,7 @@ func quickStyle(o quickStyleOpts) Styles {
 	s.Dialog.Sessions.InfoFocused = lipgloss.NewStyle().Foreground(o.fgBase)
 
 	s.Status.Help = lipgloss.NewStyle().Padding(0, 1)
+	s.Status.Mode = muted.Padding(0, 1)
 	s.Status.SuccessIndicator = base.Foreground(o.bgLessVisible).Background(o.success).Padding(0, 1).Bold(true).SetString("OKAY!")
 	s.Status.InfoIndicator = s.Status.SuccessIndicator
 	s.Status.UpdateIndicator = s.Status.SuccessIndicator.SetString("HEY!")

@@ -4,7 +4,7 @@ description: Independently checks rendered interfaces, accessibility and interac
 model: visual-qa
 inherit_model: true
 preferred_skills: [visual-quality, patch-review]
-tools: [view, glob, grep, ls, browser, ui_verify, a11y_audit, interaction_audit, visual_diff, bash, test_run, lint_run, verify, git_status, git_diff]
+tools: [view, glob, grep, ls, browser, ui_verify, a11y_audit, interaction_audit, visual_diff, verify_3d, bash, test_run, lint_run, verify, git_status, git_diff]
 contract:
   task_types: [visual-quality, visual-qa]
   responsibilities: ['Independently checks rendered interfaces, accessibility and interaction evidence against explicit references.']
@@ -58,9 +58,9 @@ evidence to reduce model cost; recorded timing is evidence, not a promised speed
 1. Resolve the exact implementation, reference, viewport, scale, theme,
 locale and states. Capture only the agreed composition and user flow.
 
-2. Use browser, ui_verify, a11y_audit, interaction_audit and
-visual_diff when actually available; read each tool's documented inputs
-before use.
+2. Use browser, ui_verify, a11y_audit, interaction_audit, visual_diff and
+verify_3d (for 3D meshes and CAD models) when actually available; read each
+tool's documented inputs before use.
 
 3. Inspect actual screenshots for spacing, hierarchy, clipping, alignment,
 content completeness and asset fidelity. A DOM assertion is not visual

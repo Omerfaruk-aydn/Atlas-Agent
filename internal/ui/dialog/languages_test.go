@@ -50,7 +50,7 @@ func TestLanguageCommandsKeepAliasesAndUserContent(t *testing.T) {
 	t.Parallel()
 	sty := styles.AtlasPantera()
 	sty.Locale = i18n.New("tr")
-	com := &common.Common{Styles: &sty, Workspace: &modelRolesWorkspace{cfg: &config.Config{Options: &config.Options{SessionMode: "architect"}}}}
+	com := &common.Common{Styles: &sty, Workspace: &modelRolesWorkspace{cfg: &config.Config{Options: &config.Options{}}}}
 	d, err := NewCommands(com, "s1", true, false, true, true,
 		[]commands.CustomCommand{{ID: "mine", Name: "Language", Content: "Keep /language and D:\\Atlas unchanged"}}, nil)
 	require.NoError(t, err)
@@ -69,9 +69,6 @@ func TestLanguageCommandsKeepAliasesAndUserContent(t *testing.T) {
 			require.Equal(t, "Dil", item.title)
 			require.Equal(t, "/language", item.slash)
 			require.Contains(t, item.aliases, "Language")
-		}
-		if item.id == "session-mode" {
-			require.Equal(t, "Sohbet modu (Architect)", item.title)
 		}
 	}
 	custom := d.customCommandItems()

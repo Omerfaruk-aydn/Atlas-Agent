@@ -271,46 +271,6 @@ func (m *UI) backToPreviousSession() tea.Cmd {
 	return m.loadSession(target)
 }
 
-// -- Session mode --
-
-func (m *UI) openModesDialog() tea.Cmd {
-	if m.dialog.ContainsDialog(dialog.ModesID) {
-		m.dialog.BringToFront(dialog.ModesID)
-		return nil
-	}
-	m.dialog.OpenDialog(dialog.NewModes(m.com))
-	return nil
-}
-
-// handleSelectSessionMode writes the chosen mode and rebuilds the agent
-// around it. The rebuild is what actually applies the change: it is
-// where the mode's instructions join the system prompt and where the
-// role sharing the mode's name becomes the session's model (see
-// internal/agent's session_mode.go).
-func (m *UI) handleSelectSessionMode(msg dialog.ActionSelectSessionMode) tea.Cmd {
-	if m.isAgentBusy() {
-		return util.ReportWarn(m.com.Text("Agent is busy, please wait..."))
-	}
-	m.dialog.CloseDialog(dialog.ModesID)
-
-	mode := strings.TrimSpace(msg.Mode)
-	ws := m.com.Workspace
-	return m.updateAgentModelCmd(func() tea.Msg {
-		if err := ws.SetConfigField(config.ScopeGlobal, "options.session_mode", mode); err != nil {
-			return util.ReportError(fmt.Errorf(m.com.Text("switching mode: %w"), err))()
-		}
-		if mode == "" {
-			return util.NewInfoMsg(m.com.Text("Session mode cleared -- back to the ordinary coder prompt."))
-		}
-		if cfg := ws.Config(); cfg != nil {
-			if selected, ok := cfg.ResolveRole(mode); ok {
-				return util.NewInfoMsg(fmt.Sprintf("Session mode: %s, on %s/%s.", mode, selected.Provider, selected.Model))
-			}
-		}
-		return util.NewInfoMsg(fmt.Sprintf(m.com.Text("Session mode: %s. Assign a model to the %q role to give it its own model."), mode, mode))
-	})
-}
-
 func (m *UI) handleOpenAutoCompactThresholdForm() tea.Cmd {
 	m.dialog.CloseDialog(dialog.CommandsID)
 

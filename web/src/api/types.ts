@@ -170,6 +170,7 @@ export interface Catalog {
 
 export interface Settings {
   session_mode: string
+  active_mode?: string
   modes: { name: string; description: string }[]
   permission_mode: PermissionMode
   /** Whether sessions summarize themselves as the context window fills. */
@@ -326,4 +327,61 @@ export interface SlashCommand {
   description?: string
   kind: "custom" | "workflow" | "skill"
   arguments?: SlashArgument[]
+}
+
+export type SwarmMemberState = "working" | "waiting" | "done"
+
+export type SwarmWorkerState = "running" | "done" | "failed" | "cancelled"
+
+export interface SwarmMember {
+  name: string
+  state: SwarmMemberState
+  since: string
+  last_post?: string
+}
+
+export interface SwarmWorker {
+  id: string
+  label: string
+  state: SwarmWorkerState
+  started_at: string
+  kind?: SwarmWorkerKind
+  finished_at?: string
+  last_progress?: string
+  verdict?: SwarmVerdict
+}
+
+export type SwarmWorkerKind = "author" | "verifier" | "red" | "ghost_user" | (string & {})
+
+export type SwarmVerdict = "pass" | "changes_required" | "blocked" | "clean" | "findings" | "invalid" | (string & {})
+
+export interface SwarmBudget {
+  spent_usd: number
+  limit_usd?: number
+  tokens: number
+  limit_tokens?: number
+  /** At least 80% of a cap is used. */
+  warning?: boolean
+  /** A cap is reached; no new workers start. */
+  exhausted?: boolean
+}
+
+export interface SwarmMessage {
+  seq: number
+  name: string
+  text: string
+  time: string
+  to: string[]
+}
+
+export interface SwarmStatus {
+  active: boolean
+  task?: string
+  started_at?: string
+  members: SwarmMember[]
+  workers: SwarmWorker[]
+  messages: SwarmMessage[]
+  alerts: string[]
+  budget?: SwarmBudget
+  max_workers?: number
 }

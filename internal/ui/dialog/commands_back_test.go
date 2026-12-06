@@ -35,8 +35,8 @@ func TestCommandsOffersBackToSessionOnlyAfterSteppingIntoOne(t *testing.T) {
 	require.False(t, commandIDs(newCommandsDialog(t, false))["back_to_session"])
 }
 
-func TestCommandsAlwaysOffersSessionMode(t *testing.T) {
-	require.True(t, commandIDs(newCommandsDialog(t, false))["session-mode"])
+func TestCommandsOmitsSessionMode(t *testing.T) {
+	require.False(t, commandIDs(newCommandsDialog(t, false))["session-mode"])
 }
 
 // AllItems feeds the "/" inline completion popup: it must offer every

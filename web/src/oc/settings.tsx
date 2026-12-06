@@ -426,7 +426,7 @@ function Agent() {
       <Show when={store()} fallback={<NeedsProject />}>
         <Show when={settings()} fallback={<p class="text-14-regular text-v2-text-text-muted">{language.t("common.loading")}</p>}>
           {(s) => {
-            const sessionModes = () => [{ value: "", label: at("mode.none") }, ...s().modes.map((m) => ({ value: m.name, label: m.name }))]
+            const activeMode = () => s().active_mode?.trim() || ""
             return (
               <Section title={store()!.state.view.name}>
                 <SettingsRow title={at("mode.permission")} description={`${at(`mode.${s().permission_mode}Hint` as MessageKey)} ${at("mode.workspaceNote")}`}>
@@ -448,24 +448,14 @@ function Agent() {
                     }}
                   />
                 </SettingsRow>
-                <SettingsRow title={at("mode.session")} description={`${s().modes.find((m) => m.name === s().session_mode)?.description ?? at("mode.noneHint")} ${at("mode.globalNote")}`}>
-                  <Select
-                    options={sessionModes()}
-                    current={sessionModes().find((o) => o.value === s().session_mode)}
-                    value={(o) => o.value}
-                    label={(o) => o.label}
-                    placement="bottom-end"
-                    gutter={6}
-                    onSelect={async (o) => {
-                      if (!o) return
-                      try {
-                        const res = await api.setSessionMode(store()!.id, o.value)
-                        mutate((v) => (v ? { ...v, session_mode: res.session_mode } : v))
-                      } catch (err) {
-                        fail(err)
-                      }
-                    }}
-                  />
+                <SettingsRow title={at("mode.session")} description={at("mode.autoDescription")}>
+                  <Show when={activeMode()}>
+                    {(active) => (
+                      <span class="inline-flex items-center rounded-full border border-v2-border-border-muted bg-v2-surface-surface-subtle px-2.5 py-0.5 text-12-regular text-v2-text-text-muted">
+                        {at("mode.active", { mode: active() })}
+                      </span>
+                    )}
+                  </Show>
                 </SettingsRow>
               </Section>
             )

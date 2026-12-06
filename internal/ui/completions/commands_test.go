@@ -13,7 +13,7 @@ func TestSetCommandItemsOpensThePopup(t *testing.T) {
 
 	c := New(lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle())
 	c.SetCommandItems([]CommandCompletionValue{
-		{Name: "Session Mode", Action: dialog.ActionOpenDialog{DialogID: "modes"}},
+		{Name: "Model Roles", Action: dialog.ActionOpenDialog{DialogID: dialog.ModelRolesID}},
 		{Name: "Summarize Session", Action: dialog.ActionSummarize{SessionID: "s1"}},
 	})
 
@@ -26,7 +26,7 @@ func TestSetCommandItemsFilterMatchesByLabel(t *testing.T) {
 
 	c := New(lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle())
 	c.SetCommandItems([]CommandCompletionValue{
-		{Name: "Session Mode", Action: dialog.ActionOpenDialog{DialogID: "modes"}},
+		{Name: "Model Roles", Action: dialog.ActionOpenDialog{DialogID: dialog.ModelRolesID}},
 		{Name: "Summarize Session", Action: dialog.ActionSummarize{SessionID: "s1"}},
 	})
 
@@ -45,9 +45,9 @@ func TestSelectCurrentReturnsTheCommandsAction(t *testing.T) {
 	t.Parallel()
 
 	c := New(lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle())
-	action := dialog.ActionOpenDialog{DialogID: "modes"}
+	action := dialog.ActionOpenDialog{DialogID: dialog.ModelRolesID}
 	c.SetCommandItems([]CommandCompletionValue{
-		{Name: "Session Mode", Action: action},
+		{Name: "Model Roles", Action: action},
 	})
 
 	msg := c.selectCurrent(false)

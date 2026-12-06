@@ -9,7 +9,7 @@ export type CliAction =
   | { type: "help" }
   | { type: "settings"; section: "preferences" | "appearance" | "models" | "agent" | "extensions" | "server" }
   | { type: "prompt"; text: string }
-  | { type: "dialog"; name: "rewind" | "jobs" | "usage" | "files" | "agents" | "history" | "search" | "find" | "snippets" | "goal" | "compact-at" | "workflow" }
+  | { type: "dialog"; name: "rewind" | "jobs" | "usage" | "files" | "agents" | "history" | "search" | "find" | "snippets" | "goal" | "swarm" | "compact-at" | "workflow" }
   | { type: "workflow"; section?: "board" | "batches" | "interactions" | "source_memories" | "work" | "platform_jobs"; title: string }
   | { type: "run"; name: "compact" | "fresh" | "correct" | "yolo" | "permissions" | "autocompact" }
   | { type: "ui"; name: "sidebar" | "pills" | "attach" | "back" | "transparent" | "quit" | "editor" }
@@ -32,6 +32,7 @@ export const cliCommands: CliCommand[] = [
   { name: "language", description: "Choose interface language", action: settings("preferences") },
   { name: "settings", description: "Open settings", action: settings("preferences") },
   { name: "goal", description: "Work towards a goal, taking turns unprompted until it is reached", action: dialog("goal") },
+  { name: "swarm", description: "Run the task as a swarm of parallel agents on a shared board", action: dialog("swarm") },
   { name: "back", description: "Return to the session you stepped in from", action: ui("back") },
   { name: "compact", description: "Summarize the session to free up context", action: run("compact") },
   { name: "fresh", description: "Recover a session stuck mid-run", action: run("fresh") },
@@ -86,3 +87,22 @@ export const cliCommands: CliCommand[] = [
   { name: "transparent", description: "Use the terminal's own background", action: ui("transparent") },
   { name: "quit", description: "Exit Atlas", action: ui("quit"), aliases: ["exit"] },
 ]
+
+export type SwarmCommandIntent =
+  | { kind: "open" }
+  | { kind: "stop" }
+  | { kind: "start"; task: string }
+
+const swarmStopWords = new Set(["stop", "off", "clear"])
+
+/** Parses a typed `/swarm` slash command from the prompt box. Returns null if
+ * the input is not a `/swarm` command. */
+export function parseSwarmCommand(raw: string): SwarmCommandIntent | null {
+  const trimmed = raw.trim()
+  const match = /^\/swarm(?:$|\s+([\s\S]*))$/i.exec(trimmed)
+  if (!match) return null
+  const arg = (match[1] ?? "").trim()
+  if (!arg) return { kind: "open" }
+  if (swarmStopWords.has(arg.toLowerCase())) return { kind: "stop" }
+  return { kind: "start", task: arg }
+}

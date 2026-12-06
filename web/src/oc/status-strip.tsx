@@ -5,6 +5,7 @@
 import { createMemo, createResource, createSignal, For, Show, type Accessor } from "solid-js"
 import { api } from "../api/client"
 import type { Catalog, PermissionMode } from "../api/types"
+import { t as at } from "../i18n"
 import { formatCost, formatTokens } from "../lib/format"
 import { prefs } from "../state/prefs"
 import type { WorkspaceStore } from "../state/workspace"
@@ -87,6 +88,8 @@ export function StatusLine(props: { store: WorkspaceStore; sessionID: string; ca
   const model = () => findModel(props.catalog(), active()?.provider, active()?.model)
   const tokens = () => (session() ? session()!.prompt_tokens + session()!.completion_tokens : 0)
 
+  const activeMode = () => settings.latest?.active_mode?.trim() || ""
+
   const part = (text: string | undefined) => (
     <Show when={text}>
       <span class="truncate">{text}</span>
@@ -95,7 +98,7 @@ export function StatusLine(props: { store: WorkspaceStore; sessionID: string; ca
   return (
     <div data-component="status-line" class="mt-1.5 flex min-w-0 items-center gap-3 px-1 text-[11px] text-v2-text-text-muted">
       {part(model()?.name ?? active()?.model)}
-      {part(settings.latest?.session_mode)}
+      {part(activeMode() ? at("mode.active", { mode: activeMode() }) : undefined)}
       <Show when={settings.latest}>
         <span classList={{ "text-[#ef4444]": settings.latest!.permission_mode === "bypass" }}>{permissionName[settings.latest!.permission_mode]}</span>
       </Show>

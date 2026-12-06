@@ -905,6 +905,14 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// actually kick off.
 			cmds = append(cmds, util.ReportSuccess(m.com.Text("Goal set.")), m.sendMessage(msg.prompt))
 		}
+	case swarmSetMsg:
+		if cmd := m.handleSwarmSet(msg); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	case swarmStatusMsg:
+		if cmd := m.handleSwarmStatus(msg); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 	case agentModelChangedMsg:
 		// The coordinator model changed (selection, thinking, reasoning):
 		// re-fetch the memoized ready/model state off-thread.
@@ -2613,10 +2621,6 @@ func (m *UI) dispatchDialogAction(action dialog.Action) tea.Cmd {
 		if cmd := m.backToPreviousSession(); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
-	case dialog.ActionSelectSessionMode:
-		if cmd := m.handleSelectSessionMode(msg); cmd != nil {
-			cmds = append(cmds, cmd)
-		}
 	case dialog.ActionSaveUsageProfile:
 		if cmd := m.handleSaveUsageProfile(msg); cmd != nil {
 			cmds = append(cmds, cmd)
@@ -2629,6 +2633,10 @@ func (m *UI) dispatchDialogAction(action dialog.Action) tea.Cmd {
 		m.dismissSideQuestion()
 	case dialog.ActionShowGoal:
 		if cmd := m.handleShowGoal(msg); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	case dialog.ActionShowSwarm:
+		if cmd := m.handleShowSwarm(msg); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
 	case dialog.ActionReview:
@@ -5257,6 +5265,9 @@ func (m *UI) sendMessage(content string, attachments ...message.Attachment) tea.
 	if cmd, handled := m.interceptGoalCommand(content); handled {
 		return cmd
 	}
+	if cmd, handled := m.interceptSwarmCommand(content); handled {
+		return cmd
+	}
 	if cmd, handled := m.interceptReviewCommand(content); handled {
 		return cmd
 	}
@@ -5643,10 +5654,6 @@ func (m *UI) openDialog(id string) tea.Cmd {
 		}
 	case dialog.ToolSettingsID:
 		if cmd := m.openToolSettingsDialog(); cmd != nil {
-			cmds = append(cmds, cmd)
-		}
-	case dialog.ModesID:
-		if cmd := m.openModesDialog(); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
 	case dialog.ChatSearchID:

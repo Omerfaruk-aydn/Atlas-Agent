@@ -244,10 +244,12 @@
     </div>
   </div>
   <button class="new-msgs hidden" id="new-msgs" type="button"><svg aria-hidden="true"><use href="#i-down"/></svg><span data-i18n="new_messages"></span></button>
+  <button class="scroll-fab hidden" id="scroll-bottom" type="button" data-i18n-label="scroll_bottom"><svg aria-hidden="true"><use href="#i-down"/></svg><span class="fab-dot hidden" id="scroll-fab-dot" aria-hidden="true"></span></button>
 
   <div class="scroll pending-pane hidden" id="pending-pane" tabindex="-1"></div>
 
   <form class="composer" id="composer" novalidate>
+    <div class="quick-chips hidden" id="quick-chips" role="group"></div>
     <div class="attach-chip hidden" id="attach-chip">
       <svg aria-hidden="true"><use href="#i-file"/></svg>
       <span class="attach-name" id="attach-name"></span>
@@ -259,6 +261,7 @@
         <input type="file" id="attach" accept="image/png,image/jpeg,image/gif,image/webp,text/plain,application/pdf" class="sr-only" data-i18n-label="attach">
         <svg aria-hidden="true"><use href="#i-clip"/></svg>
       </label>
+      <button class="icon-btn round hidden" id="mic-btn" type="button" aria-pressed="false" data-i18n-label="voice_input"><svg aria-hidden="true"><use href="#i-mic"/></svg></button>
       <div class="prompt-box">
         <label class="sr-only" for="prompt" data-i18n="message"></label>
         <textarea id="prompt" rows="1" maxlength="16000" enterkeyhint="enter"></textarea>

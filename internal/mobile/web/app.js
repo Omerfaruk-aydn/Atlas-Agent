@@ -1051,6 +1051,33 @@
   }
 
   // ---------- Composer ----------
+  function renderQuickChips() {
+    const box = $("quick-chips");
+    const online = state.conn === "connected";
+    const empty = !$("prompt").value.trim();
+    const show = online && !!state.current && empty && state.view === "chat" && !state.pendingOpen;
+    box.classList.toggle("hidden", !show);
+    if (!show || box.childElementCount) return;
+    const chips = [
+      { key: "chip_continue", text: t("chip_continue") },
+      { key: "chip_tests", text: t("chip_tests") },
+      { key: "chip_compact", text: "/compact" },
+      { key: "chip_diff", text: t("chip_diff") },
+    ];
+    for (const ch of chips) {
+      const b = button("quick-chip", t(ch.key));
+      b.addEventListener("click", () => {
+        haptic();
+        const ta = $("prompt");
+        ta.value = ch.text;
+        autoGrow();
+        saveDraft();
+        updateComposer();
+        ta.focus();
+      });
+      box.append(b);
+    }
+  }
   function updateComposer() {
     const online = state.conn === "connected";
     const ta = $("prompt");
@@ -1061,6 +1088,7 @@
     $("attach-label").classList.toggle("disabled", !online);
     if (!online) $("composer-note").textContent = t("offline_note");
     else if ($("composer-note").textContent === t("offline_note")) $("composer-note").textContent = "";
+    renderQuickChips();
   }
   function autoGrow() {
     const ta = $("prompt");

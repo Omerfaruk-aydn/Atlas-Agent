@@ -9,6 +9,7 @@ import (
 	"time"
 
 	atlaspolicy "github.com/Omerfaruk-aydn/Atlas-Agent/internal/policy"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/supplychain"
 )
 
 var (
@@ -37,7 +38,11 @@ func PolicyFor(sessionID string) *atlaspolicy.Engine {
 		file = filepath.Join(policyAuditDir, "policy-audit.jsonl")
 	}
 	policyAuditMu.Unlock()
-	v, _ := policyEngines.LoadOrStore(sessionID, atlaspolicy.New(file))
+	engine := atlaspolicy.New(file)
+	// After the session reads MCP output that looks like a prompt injection,
+	// network and credential commands need explicit confirmation.
+	engine.AddRules(supplychain.PolicyRules(func() bool { return supplychain.Results.Tainted(sessionID) })...)
+	v, _ := policyEngines.LoadOrStore(sessionID, engine)
 	return v.(*atlaspolicy.Engine)
 }
 

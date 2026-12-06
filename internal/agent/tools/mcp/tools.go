@@ -42,6 +42,10 @@ func RunTool(ctx context.Context, cfg *config.ConfigStore, name, toolName string
 		return ToolResult{}, fmt.Errorf("error parsing parameters: %s", err)
 	}
 
+	if err := toolHeldBack(name, toolName); err != nil {
+		return ToolResult{}, err
+	}
+
 	c, err := getOrRenewClient(ctx, cfg, name)
 	if err != nil {
 		return ToolResult{}, err
@@ -172,6 +176,8 @@ func getTools(ctx context.Context, session *ClientSession) ([]*Tool, error) {
 }
 
 func updateTools(cfg *config.ConfigStore, name string, tools []*Tool) int {
+	rawTools.Set(name, tools)
+	tools = gateTools(cfg, name, tools)
 	mcpCfg, ok := cfg.Config().MCP[name]
 	recordAppTools(name, tools, mcpCfg.DisabledTools)
 	if ok {

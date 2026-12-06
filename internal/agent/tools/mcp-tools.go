@@ -134,6 +134,10 @@ func (m *Tool) Run(ctx context.Context, params fantasy.ToolCall) (fantasy.ToolRe
 		}
 		return fantasy.NewTextErrorResponse(err.Error() + ". Nothing was sent"), nil
 	}
+	// Scan what the server sent back for prompt-injection markers. A tagged
+	// result is wrapped as untrusted and remembered for the session.
+	scanned, taintMetadata := mcp.InspectResult(sessionID, m.mcpName, m.tool.Name, result.Content)
+	result.Content = scanned
 	if result.IsError {
 		return mcpServerError(result.Content), nil
 	}
@@ -152,9 +156,12 @@ func (m *Tool) Run(ctx context.Context, params fantasy.ToolCall) (fantasy.ToolRe
 			response = fantasy.NewMediaResponse(result.Data, result.MediaType)
 		}
 		response.Content = result.Content
+		response.Metadata = taintMetadata
 		return response, nil
 	default:
-		return fantasy.NewTextResponse(result.Content), nil
+		response := fantasy.NewTextResponse(result.Content)
+		response.Metadata = taintMetadata
+		return response, nil
 	}
 }
 

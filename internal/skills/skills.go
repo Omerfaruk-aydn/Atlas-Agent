@@ -270,6 +270,11 @@ func DiscoverWithStates(paths []string) ([]*Skill, []*SkillState) {
 				addState(skill.Name, path, StateError, err)
 				return nil
 			}
+			if err := gateSkill(skill); err != nil {
+				slog.Warn("Skill held back by load gate", "name", skill.Name, "path", path, "error", err)
+				addState(skill.Name, path, StateError, err)
+				return nil
+			}
 			slog.Debug("Successfully loaded skill", "name", skill.Name, "path", path)
 			mu.Lock()
 			skills = append(skills, skill)

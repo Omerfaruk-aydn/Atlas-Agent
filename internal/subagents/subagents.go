@@ -236,6 +236,9 @@ func Discover(dirs []string) []*Subagent {
 			if err := s.Validate(); err != nil {
 				continue
 			}
+			if err := gateSubagent(s); err != nil {
+				continue
+			}
 			all = append(all, s)
 		}
 	}

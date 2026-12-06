@@ -32,6 +32,11 @@ func Routes() []Route {
 		{"GET /design/kit/icons", DesignKitIcons},
 		{"GET /design/kit/preview", DesignKitPreview},
 		{"POST /design/kit/apply", DesignKitApply},
+		{"GET /design/sync/status", DesignSyncStatus},
+		{"POST /design/sync/push", DesignSyncPush},
+		{"POST /design/sync/pull", DesignSyncPull},
+		{"POST /design/sync/contract/check", DesignSyncContractCheck},
+		{"GET /design/sync/artifact", DesignSyncArtifact},
 	}
 }
 

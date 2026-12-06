@@ -15,6 +15,8 @@ import { Present } from "./Present";
 import { loadKitFonts } from "./fonts";
 import { Library } from "./Library";
 import { Swarm } from "./Swarm";
+import { SyncIndicator, SyncPanel, useDesignSyncStatus } from "./SyncPanel";
+import type { SyncStatusReport } from "./sync";
 import { setMeasure } from "./text";
 import "./design.css";
 
@@ -108,7 +110,7 @@ function FilePicker() {
   );
 }
 
-function Toolbar() {
+function Toolbar({ syncStatus, syncOpen, onToggleSync }: { syncStatus: SyncStatusReport | null; syncOpen: boolean; onToggleSync: () => void }) {
   const tool = useDesign((s) => s.tool);
   const setTool = useDesign((s) => s.setTool);
   const camera = useDesign((s) => s.camera);
@@ -162,6 +164,7 @@ function Toolbar() {
           <IconRedo />
         </button>
       </div>
+      <SyncIndicator status={syncStatus} open={syncOpen} onToggle={onToggleSync} />
       <span className="design-status" role="status" aria-live="polite">
         {saving ? t("design.saving") : dirty ? t("design.unsaved") : t("design.saved")}
       </span>
@@ -327,6 +330,9 @@ export function DesignTab() {
   const target = useDesign((s) => s.target);
   const root = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
+  const wsId = useDesign((s) => s.wsId) || (workspace ?? "");
+  const sync = useDesignSyncStatus(file, wsId);
 
   useEffect(() => watchDesign(), []);
   useEffect(() => {
@@ -414,12 +420,21 @@ export function DesignTab() {
     >
       {file && doc ? (
         <>
-          <Toolbar />
+          <Toolbar syncStatus={sync.status} syncOpen={syncOpen} onToggleSync={() => setSyncOpen((v) => !v)} />
           <div className="design-main">
             <LeftPanel />
             <Canvas />
             <Inspector />
           </div>
+          {syncOpen && (
+            <SyncPanel
+              status={sync.status}
+              busy={sync.busy}
+              onBusy={sync.setBusy}
+              onRefresh={sync.refresh}
+              onClose={() => setSyncOpen(false)}
+            />
+          )}
           {swarming && <Swarm onClose={() => useDesign.getState().setSwarming(false)} />}
           {library && <Library onClose={() => useDesign.getState().setLibrary(false)} />}
           {presenting && <Present onClose={() => useDesign.getState().setPresenting(false)} />}

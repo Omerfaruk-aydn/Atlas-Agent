@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -29,9 +31,73 @@ var speechAssets = []speechAsset{
 	{URL: "https://github.com/alphacep/vosk-api/releases/download/v0.3.45/vosk-win64-0.3.45.zip", SHA256: "f1dcc9cca460630f81ea8f71794f69c80bed6556d2a4e6237b5785e1d2dff34b", Folder: "vosk-win64-0.3.45", Required: []string{"libvosk.dll", "libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll"}, Runtime: true},
 }
 
+// SupportsVoskLanguage reports whether language is backed by a pinned Vosk
+// model. An empty language selects the default en-US model.
+func SupportsVoskLanguage(language string) bool {
+	return voskModelFolder(language) != ""
+}
+
+func voskModelFolder(language string) string {
+	if language == "" {
+		language = "en-US"
+	}
+	for _, model := range voskModels {
+		if language == model.language || language == strings.Split(model.language, "-")[0] {
+			return model.folder
+		}
+	}
+	return ""
+}
+
+func selectVoskAssets(language string) []speechAsset {
+	folder := voskModelFolder(language)
+	if folder == "" {
+		return nil
+	}
+	var selected []speechAsset
+	for _, asset := range speechAssets {
+		if asset.Runtime || asset.Folder == folder {
+			selected = append(selected, asset)
+		}
+	}
+	return selected
+}
+
+// EnsureVosk checks offline Vosk availability and, when the requested
+// supported language or runtime is missing on Windows x64, downloads only the
+// required verified model and runtime assets before re-checking.
+func EnsureVosk(ctx context.Context, o DictationOptions, progress func(string)) (Status, error) {
+	status, err := Check(ctx, o)
+	if err == nil || o.Backend == "windows" || !errors.Is(err, ErrNoRecognizer) {
+		return status, err
+	}
+	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" || !SupportsVoskLanguage(o.Language) {
+		return status, err
+	}
+	assets := selectVoskAssets(o.Language)
+	if len(assets) == 0 {
+		return status, err
+	}
+	// The TUI and the gateway can both ask at once; one download at a time,
+	// and whoever waited re-checks before downloading again.
+	ensureMu.Lock()
+	defer ensureMu.Unlock()
+	if status, err := Check(ctx, o); err == nil {
+		return status, nil
+	}
+	return installVoskAssets(ctx, o, assets, progress)
+}
+
+// ensureMu serializes EnsureVosk downloads within the process.
+var ensureMu sync.Mutex
+
 // InstallVosk downloads pinned official archives without administrator access.
 // Complete existing assets are reused; incomplete destinations are preserved.
 func InstallVosk(ctx context.Context, o DictationOptions, progress func(string)) (Status, error) {
+	return installVoskAssets(ctx, o, speechAssets, progress)
+}
+
+func installVoskAssets(ctx context.Context, o DictationOptions, assets []speechAsset, progress func(string)) (Status, error) {
 	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
 		return Status{}, ErrUnsupported
 	}
@@ -46,7 +112,7 @@ func InstallVosk(ctx context.Context, o DictationOptions, progress func(string))
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	defer cancel()
 	client := &http.Client{Timeout: 5 * time.Minute}
-	for _, asset := range speechAssets {
+	for _, asset := range assets {
 		dest := filepath.Join(models, asset.Folder)
 		if asset.Runtime {
 			dest = runtimeDir

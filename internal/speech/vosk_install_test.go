@@ -67,3 +67,29 @@ func TestInstallSpeechArchiveRejectsHashMismatchAndPathTraversal(t *testing.T) {
 	cancel()
 	require.ErrorIs(t, installSpeechAsset(ctx, http.DefaultClient, speechAsset{URL: "https://example.invalid"}, filepath.Join(t.TempDir(), "model")), context.Canceled)
 }
+
+func TestSupportsVoskLanguageAndSelectVoskAssets(t *testing.T) {
+	t.Parallel()
+	for _, lang := range []string{"", "en", "en-US", "tr", "tr-TR", "it", "it-IT", "fr", "fr-FR"} {
+		require.True(t, SupportsVoskLanguage(lang), lang)
+		assets := selectVoskAssets(lang)
+		require.Len(t, assets, 2, lang)
+	}
+	for _, lang := range []string{"ar", "de-DE", "ja"} {
+		require.False(t, SupportsVoskLanguage(lang), lang)
+		require.Empty(t, selectVoskAssets(lang), lang)
+	}
+}
+
+func TestEnsureVoskSkipsDownloadForUnsupportedLanguage(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	_, err := EnsureVosk(t.Context(), DictationOptions{
+		Language:   "ar",
+		ModelDir:   filepath.Join(root, "models"),
+		RuntimeDir: filepath.Join(root, "runtime"),
+	}, nil)
+	require.ErrorIs(t, err, ErrNoRecognizer)
+	require.NoDirExists(t, filepath.Join(root, "models"))
+	require.NoDirExists(t, filepath.Join(root, "runtime"))
+}

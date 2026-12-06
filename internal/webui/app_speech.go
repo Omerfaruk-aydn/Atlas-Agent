@@ -15,9 +15,14 @@ func speechOptions(r *http.Request) speech.DictationOptions {
 }
 
 func (g *Gateway) handleSpeechStatus(w http.ResponseWriter, r *http.Request, _ *hub) {
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	opts := speechOptions(r)
+	if err := opts.Validate(); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
 	defer cancel()
-	status, err := speech.Check(ctx, speechOptions(r))
+	status, err := speech.EnsureVosk(ctx, opts, nil)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, err.Error())
 		return
@@ -34,16 +39,26 @@ func (g *Gateway) handleSpeechTranscribe(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, speech.MaxAudioBytes)
+	raw, err := io.ReadAll(r.Body)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "could not read audio; maximum size is 24 MB")
+		return
+	}
+	normalized, err := speech.NormalizeWAV(raw)
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
 	file, err := os.CreateTemp("", "atlas-dictation-*.wav")
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not create temporary audio")
 		return
 	}
 	defer os.Remove(file.Name())
-	_, copyErr := io.Copy(file, r.Body)
+	_, writeErr := file.Write(normalized)
 	closeErr := file.Close()
-	if copyErr != nil || closeErr != nil {
-		writeError(w, http.StatusBadRequest, "could not read audio; maximum size is 24 MB")
+	if writeErr != nil || closeErr != nil {
+		writeError(w, http.StatusInternalServerError, "could not write temporary audio")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)

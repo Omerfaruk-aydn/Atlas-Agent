@@ -9,7 +9,8 @@ function setupWindowsSpeech(binary, options = {}) {
   const env = options.env || process.env;
   const spawn = options.spawn || spawnSync;
   const log = options.log || console;
-  if (platform !== 'win32' || env.ATLAS_AGENT_SKIP_SPEECH_SETUP === '1') return;
+  const isCI = Boolean(env.CI && env.CI !== '0' && String(env.CI).toLowerCase() !== 'false');
+  if (platform !== 'win32' || env.ATLAS_AGENT_SKIP_SPEECH_SETUP === '1' || isCI) return;
   const backend = env.ATLAS_AGENT_VOICE_BACKEND === 'windows' ? 'setup' : 'install';
   const args = ['voice', backend, '--automatic'];
   if (env.ATLAS_AGENT_VOICE_LANGUAGE) {

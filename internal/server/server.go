@@ -47,6 +47,7 @@ type Server struct {
 	backend         *backend.Backend
 	logger          *slog.Logger
 	tokenConfigured bool
+	remote          *remoteHub
 }
 
 // SetLogger sets the logger for the server.
@@ -216,6 +217,14 @@ func (s *Server) installHandler() {
 	mux.HandleFunc("POST /v1/workspaces/{id}/mcp/refresh-resources", c.handlePostWorkspaceMCPRefreshResources)
 	mux.HandleFunc("POST /v1/workspaces/{id}/mcp/docker/enable", c.handlePostWorkspaceMCPEnableDocker)
 	mux.HandleFunc("POST /v1/workspaces/{id}/mcp/docker/disable", c.handlePostWorkspaceMCPDisableDocker)
+	mux.HandleFunc("GET /v1/workspaces/{id}/remote", c.handleGetWorkspaceRemote)
+	mux.HandleFunc("POST /v1/workspaces/{id}/remote/start", c.handlePostWorkspaceRemoteStart)
+	mux.HandleFunc("POST /v1/workspaces/{id}/remote/stop", c.handlePostWorkspaceRemoteStop)
+	mux.HandleFunc("POST /v1/workspaces/{id}/remote/pair", c.handlePostWorkspaceRemotePair)
+	mux.HandleFunc("POST /v1/workspaces/{id}/remote/pending/{pid}", c.handlePostWorkspaceRemotePending)
+	mux.HandleFunc("POST /v1/workspaces/{id}/remote/devices/{did}/previews", c.handlePostWorkspaceRemoteDevicePreviews)
+	mux.HandleFunc("DELETE /v1/workspaces/{id}/remote/devices/{did}", c.handleDeleteWorkspaceRemoteDevice)
+	mux.HandleFunc("DELETE /v1/workspaces/{id}/remote/devices", c.handleDeleteWorkspaceRemoteDevices)
 	mux.Handle("/v1/docs/", httpswagger.WrapHandler)
 	s.h = &http.Server{
 		Protocols: &p,
@@ -272,14 +281,20 @@ func (s *Server) closeListener() {
 
 // Close force closes all listeners and connections.
 func (s *Server) Close() error {
-	defer func() { s.closeListener() }()
+	defer func() {
+		s.remote.closeAll()
+		s.closeListener()
+	}()
 	return s.h.Close()
 }
 
 // Shutdown gracefully shuts down the server without interrupting active
 // connections.
 func (s *Server) Shutdown(ctx context.Context) error {
-	defer func() { s.closeListener() }()
+	defer func() {
+		s.remote.closeAll()
+		s.closeListener()
+	}()
 	return s.h.Shutdown(ctx)
 }
 

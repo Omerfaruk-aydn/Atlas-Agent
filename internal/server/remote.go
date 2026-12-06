@@ -449,3 +449,61 @@ func (c *controllerV1) handlePostWorkspaceRemoteDevicePreviews(w http.ResponseWr
 	jsonEncode(w, st)
 }
 
+func (c *controllerV1) handleDeleteWorkspaceRemoteDevice(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	did := r.PathValue("did")
+	if _, err := c.backend.GetWorkspace(id); err != nil {
+		c.handleError(w, r, err)
+		return
+	}
+	var auth *mobile.Auth
+	if e, ok := c.server.remoteManager().get(id); ok && e.gw != nil {
+		auth = e.gw.Auth
+	} else {
+		var err error
+		auth, err = mobile.LoadAuth(remoteStateDir())
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+	if err := auth.Revoke(did); err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	st, err := c.remoteStatus(id, false)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonEncode(w, st)
+}
+
+func (c *controllerV1) handleDeleteWorkspaceRemoteDevices(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, err := c.backend.GetWorkspace(id); err != nil {
+		c.handleError(w, r, err)
+		return
+	}
+	var auth *mobile.Auth
+	if e, ok := c.server.remoteManager().get(id); ok && e.gw != nil {
+		auth = e.gw.Auth
+	} else {
+		var err error
+		auth, err = mobile.LoadAuth(remoteStateDir())
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+	if _, err := auth.RevokeAll(); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	st, err := c.remoteStatus(id, false)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonEncode(w, st)
+}

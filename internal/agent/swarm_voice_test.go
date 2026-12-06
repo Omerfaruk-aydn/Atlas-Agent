@@ -300,7 +300,7 @@ func TestBuildTools_IncludesSwarmControlWhenVoiceEnabled(t *testing.T) {
 		if enabled {
 			voiceBlock = `,"tools":{"voice_calls":{"enabled":true}}`
 		}
-		atlasJSON := `{"options":{"disable_default_providers":true,"disable_provider_auto_update":true}` + voiceBlock + `}`
+		atlasJSON := `{"options":{"disable_default_providers":true,"disable_provider_auto_update":true},"providers":{"mock":{"id":"mock","name":"Mock","type":"openai","base_url":"http://127.0.0.1","api_key":"test","models":[{"id":"m1","name":"m1"}]}}` + voiceBlock + `}`
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "atlas.json"), []byte(atlasJSON), 0o644))
 		cfg, err := config.Init(dir, "", false)
 		require.NoError(t, err)

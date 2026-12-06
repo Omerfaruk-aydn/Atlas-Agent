@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -89,7 +90,11 @@ func TestEnsureVoskSkipsDownloadForUnsupportedLanguage(t *testing.T) {
 		ModelDir:   filepath.Join(root, "models"),
 		RuntimeDir: filepath.Join(root, "runtime"),
 	}, nil)
-	require.ErrorIs(t, err, ErrNoRecognizer)
+	wantErr := ErrNoRecognizer
+	if runtime.GOOS != "windows" {
+		wantErr = ErrUnsupported
+	}
+	require.ErrorIs(t, err, wantErr)
 	require.NoDirExists(t, filepath.Join(root, "models"))
 	require.NoDirExists(t, filepath.Join(root, "runtime"))
 }

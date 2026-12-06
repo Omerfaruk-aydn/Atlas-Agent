@@ -6,8 +6,10 @@ import (
 	"encoding/binary"
 	"io"
 	"net/http"
+	"runtime"
 	"testing"
 
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/speech"
 	"github.com/stretchr/testify/require"
 )
 
@@ -19,10 +21,15 @@ func TestSpeechStatusValidatesLanguageAndRejectsUnsupported(t *testing.T) {
 	status, _ := b.raw(http.MethodGet, wsPath(ws.ID, "/speech?language=../../invalid"), nil)
 	require.Equal(t, http.StatusBadRequest, status)
 
+	wantMsg := "no offline speech recognizer"
+	if runtime.GOOS != "windows" {
+		wantMsg = speech.ErrUnsupported.Error()
+	}
+
 	t.Setenv("ATLAS_AGENT_SPEECH_HOME", t.TempDir())
 	status, body := b.raw(http.MethodGet, wsPath(ws.ID, "/speech?language=ar"), nil)
 	require.Equal(t, http.StatusServiceUnavailable, status)
-	require.Contains(t, body, "no offline speech recognizer")
+	require.Contains(t, body, wantMsg)
 }
 
 func TestSpeechTranscribeNormalizes48kWAVAndRejectsMalformed(t *testing.T) {
@@ -45,11 +52,16 @@ func TestSpeechTranscribeNormalizes48kWAVAndRejectsMalformed(t *testing.T) {
 		return rsp.StatusCode, string(raw)
 	}
 
+	wantMsg := "no offline speech recognizer"
+	if runtime.GOOS != "windows" {
+		wantMsg = speech.ErrUnsupported.Error()
+	}
+
 	// Malformed WAV is rejected before transcription with a WAV format error.
 	status, body := postWAV([]byte("not-a-valid-wav-file"))
 	require.Equal(t, http.StatusUnprocessableEntity, status)
 	require.Contains(t, body, "WAV")
-	require.NotContains(t, body, "no offline speech recognizer")
+	require.NotContains(t, body, wantMsg)
 
 	// Valid 48 kHz mono 16-bit WAV passes normalization and reaches the
 	// recognizer (which fails because no recognizer is installed in the empty
@@ -57,7 +69,7 @@ func TestSpeechTranscribeNormalizes48kWAVAndRejectsMalformed(t *testing.T) {
 	wav48k := makeTestWAV48k(4800)
 	status, body = postWAV(wav48k)
 	require.Equal(t, http.StatusUnprocessableEntity, status)
-	require.Contains(t, body, "no offline speech recognizer")
+	require.Contains(t, body, wantMsg)
 }
 
 func makeTestWAV48k(samples int) []byte {

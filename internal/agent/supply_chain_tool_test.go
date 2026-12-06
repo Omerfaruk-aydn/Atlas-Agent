@@ -362,7 +362,9 @@ func TestSupplyChainApproveRefreshesActiveToolsAndBumpsRevision(t *testing.T) {
 	// Denied approval must not trigger refresh or bump revision.
 	denyCtx, cancelDeny := context.WithCancel(t.Context())
 	chDeny := perms.Subscribe(denyCtx)
+	denyDone := make(chan struct{})
 	go func() {
+		defer close(denyDone)
 		for ev := range chDeny {
 			if ev.Type == pubsub.CreatedEvent {
 				perms.Deny(ev.Payload)
@@ -371,6 +373,7 @@ func TestSupplyChainApproveRefreshesActiveToolsAndBumpsRevision(t *testing.T) {
 	}()
 	resp := run(SupplyChainParams{Action: "approve", Server: "fs", Name: "read_file"})
 	cancelDeny()
+	<-denyDone
 	require.True(t, resp.IsError)
 	require.Empty(t, refreshed)
 	require.Equal(t, uint64(0), router.Revision(sid))

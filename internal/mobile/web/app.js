@@ -898,11 +898,18 @@
       const now = head.getAttribute("aria-expanded") !== "true";
       state.activityOpen.set(sid, now);
       head.setAttribute("aria-expanded", String(now));
-      body.classList.toggle("hidden", !now);
+      body.classList.toggle("collapsed", !now);
     });
-    const body = el("div", "activity-body" + (open ? "" : " hidden"));
+    const body = el("div", "activity-body" + (open ? "" : " collapsed"));
     body.id = "activity-body";
+    const inner = el("div", "activity-body-inner");
     if (todos.length) {
+      const doneCount = todos.filter((x) => x.status === "completed").length;
+      const prog = el("div", "activity-progress");
+      const fill = el("div", "activity-progress-fill");
+      fill.style.width = Math.round((doneCount / todos.length) * 100) + "%";
+      prog.append(fill);
+      card.append(head, prog);
       const ul = el("ul", "steps-list");
       for (const td of todos) {
         const done = td.status === "completed", act = td.status === "in_progress";
@@ -911,7 +918,9 @@
         li.append(el("span", "", act ? td.active_form || td.content : td.content));
         ul.append(li);
       }
-      body.append(ul);
+      inner.append(ul);
+    } else {
+      card.append(head);
     }
     if (files.size) {
       const ul = el("ul", "files");
@@ -925,10 +934,22 @@
         li.append(el("span", "fstate", edit ? t(tc.finished ? "edited" : "editing") : /view|read/i.test(tc.name) ? t("read") : tc.name));
         ul.append(li);
       }
-      body.append(ul);
+      inner.append(ul);
     }
-    card.append(head, body);
-    box.append(card);
+    body.append(inner);
+    card.append(body);
+    if (todos.length || files.size) box.append(card);
+    if (live) {
+      const trow = el("div", "typing-row");
+      const av = el("div", "avatar live-ring");
+      av.append(icon("mark"));
+      const tb = el("div", "typing-bubble");
+      const dots = el("span", "typing-dots");
+      dots.append(el("span"), el("span"), el("span"));
+      tb.append(dots, el("span", "", t("typing_working")));
+      trow.append(av, tb);
+      box.append(trow);
+    }
     if (live && time.dataset.since) startTick(); else stopTick();
   }
   function startTick() {

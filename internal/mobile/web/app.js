@@ -821,6 +821,15 @@
       n.append(icon("alert"), document.createTextNode(t("reply_error")));
       body.append(n);
     }
+    if (m.role === "assistant" && m.text && m.text.trim()) {
+      const foot = el("div", "msg-foot");
+      if (m.created_at) foot.append(el("span", "", fmtClock(m.created_at)));
+      const copyBtn = button("msg-copy");
+      copyBtn.append(icon("copy"), el("span", "", t("copy")));
+      copyBtn.addEventListener("click", () => copyWithFeedback(copyBtn, m.text));
+      foot.append(copyBtn);
+      body.append(foot);
+    }
     li.append(body);
     return li;
   }

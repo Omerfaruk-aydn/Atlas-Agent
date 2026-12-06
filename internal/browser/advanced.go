@@ -132,7 +132,11 @@ func (s *chromedpSession) Advanced(parent context.Context, p Request) (json.RawM
 	}
 	switch p.Action {
 	case "capture_region", "find", "assert", "text", "html", "accessibility", "inspect", "frames", "read", "snapshot":
-		restore, err := s.suspendActivity()
+		suspend := s.suspendActivity
+		if p.Action == "capture_region" {
+			suspend = func(...bool) (func(), error) { return s.suspendActivityForCapture() }
+		}
+		restore, err := suspend()
 		if err != nil {
 			return nil, nil, err
 		}

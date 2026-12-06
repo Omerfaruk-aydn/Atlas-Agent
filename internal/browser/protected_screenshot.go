@@ -120,7 +120,7 @@ func (s *chromedpSession) ProtectedScreenshot(ctx context.Context, full, annotat
 	if redact == nil {
 		return nil, 0, errors.New("credential_redaction_unavailable")
 	}
-	restore, err := s.suspendActivity()
+	restore, err := s.suspendActivityForCapture()
 	if err != nil {
 		return nil, 0, err
 	}

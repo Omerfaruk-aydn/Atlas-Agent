@@ -103,6 +103,9 @@ function(event) {
         this.frame=requestAnimationFrame(t=>this.animate(t));
       },
       start(){if(!this.frame)this.frame=requestAnimationFrame(t=>this.animate(t))},
+      // Hides the overlay for one pixel capture without leaving the page.
+      conceal(){host.style.setProperty('visibility','hidden','important');mascotCanvas.style.setProperty('visibility','hidden','important');mascotStatic.style.setProperty('visibility','hidden','important');return new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))},
+      reveal(){host.style.removeProperty('visibility');mascotCanvas.style.removeProperty('visibility');mascotStatic.style.removeProperty('visibility')},
       remove(){cancelAnimationFrame(this.frame);this.frame=0;clearInterval(this.clock);this.clock=0;host.remove();mascotCanvas.hidden=true;mascotStatic.hidden=false},
       // The run timer counts from Atlas's monotonic elapsed time.
       tick(){const t=banner.querySelector('.timer');if(this.elapsedAt===undefined){t.textContent='';return}

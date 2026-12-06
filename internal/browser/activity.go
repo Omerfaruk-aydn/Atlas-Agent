@@ -21,6 +21,8 @@ var activityScript string
 const (
 	activityRemove  = `(() => { const a=window[Symbol.for('atlas.agent.activity.v1')]; if(a) a.remove(); })()`
 	activityRestore = `(() => { const a=window[Symbol.for('atlas.agent.activity.v1')]; if(a) a.restore(); })()`
+	activityConceal = `(() => { const a=window[Symbol.for('atlas.agent.activity.v1')]; return a ? a.conceal() : true; })()`
+	activityReveal  = `(() => { const a=window[Symbol.for('atlas.agent.activity.v1')]; if(a) a.reveal(); })()`
 )
 
 type browserActivityRenderer struct{ session *chromedpSession }
@@ -248,6 +250,39 @@ func (s *chromedpSession) getActivityManager() *activity.Manager {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.activityManager
+}
+
+// suspendActivityForCapture keeps the activity overlay out of a pixel
+// capture. A screenshot is evidence of the page, so a persistent overlay,
+// which observations leave in the document to avoid flicker, is made
+// invisible for the capture without being removed and shown again after.
+func (s *chromedpSession) suspendActivityForCapture() (func(), error) {
+	manager := s.getActivityManager()
+	if manager == nil || s.activityNative != nil {
+		return func() {}, nil
+	}
+	if e := manager.Snapshot(); !e.Persistent || !e.Visible {
+		return s.suspendActivity()
+	}
+	// Suspending the manager would render the overlay hidden, which
+	// removes it from the page; the concealed overlay keeps animating
+	// unseen instead.
+	ctx, cancel := context.WithTimeout(s.currentContext(), activityCleanupTimeout)
+	defer cancel()
+	err := chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
+		_, exception, err := runtime.Evaluate(activityConceal).WithAwaitPromise(true).Do(ctx)
+		if err != nil {
+			return err
+		}
+		if exception != nil {
+			return fmt.Errorf("conceal activity: %s", exception.Error())
+		}
+		return nil
+	}))
+	if err != nil {
+		return nil, fmt.Errorf("cannot exclude activity from capture: %w", err)
+	}
+	return func() { _ = s.activityCleanup(activityReveal) }, nil
 }
 
 func (s *chromedpSession) suspendActivity(force ...bool) (func(), error) {

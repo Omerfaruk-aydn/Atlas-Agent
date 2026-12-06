@@ -225,8 +225,11 @@ func TestActivityDoesNotPolluteInputExtractionOrCapture(t *testing.T) {
 	}, time.Second, 20*time.Millisecond)
 	_, err = s.Eval(`window.activityRemovals=0;window.activityObserver=new MutationObserver(rs=>{for(const r of rs)for(const n of r.removedNodes)if(n===window[Symbol.for('atlas.agent.activity.v1')].host)window.activityRemovals++});window.activityObserver.observe(document.documentElement,{childList:true})`)
 	require.NoError(t, err)
-	_, err = s.Screenshot(false)
+	var withOverlay []byte
+	require.NoError(t, s.run(chromedp.CaptureScreenshot(&withOverlay)))
+	persistentShot, err := s.Screenshot(false)
 	require.NoError(t, err)
+	require.NotEqual(t, withOverlay, persistentShot, "The persistent overlay must not reach a screenshot")
 	html, err = s.HTML("html")
 	require.NoError(t, err)
 	require.NotContains(t, html, "data-atlas-activity")
@@ -240,6 +243,9 @@ func TestActivityDoesNotPolluteInputExtractionOrCapture(t *testing.T) {
 		v, _ := s.Eval(`document.querySelectorAll('[data-atlas-activity]').length`)
 		return v == "0"
 	}, time.Second, 20*time.Millisecond)
+	cleanShot, err := s.Screenshot(false)
+	require.NoError(t, err)
+	require.Equal(t, cleanShot, persistentShot, "A screenshot under a persistent overlay shows the page as it is without one")
 	cursor, err = s.Eval(`getComputedStyle(document.querySelector('#name')).cursor`)
 	require.NoError(t, err)
 	require.NotEqual(t, `"none"`, cursor)

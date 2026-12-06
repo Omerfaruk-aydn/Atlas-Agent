@@ -831,7 +831,7 @@ func (s *chromedpSession) HTML(selector string) (string, error) {
 }
 
 func (s *chromedpSession) Screenshot(fullPage bool) ([]byte, error) {
-	restore, hideErr := s.suspendActivity()
+	restore, hideErr := s.suspendActivityForCapture()
 	if hideErr != nil {
 		return nil, hideErr
 	}

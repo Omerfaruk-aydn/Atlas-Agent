@@ -333,7 +333,15 @@ textarea.input { resize: vertical; min-height: 72px; }
 .activity-time { color: var(--text-2); font-variant-numeric: tabular-nums; font-size: 15px; }
 .activity-head .chev-up { width: 20px; height: 20px; color: var(--text-2); transition: transform var(--dur); }
 .activity-head[aria-expanded="true"] .chev-up { transform: rotate(180deg); }
-.activity-body { border-top: 1px solid var(--line); padding: var(--s2) 14px var(--s2); }
+.activity-progress { height: 3px; background: var(--line); overflow: hidden; }
+.activity-progress-fill { height: 100%; background: linear-gradient(90deg, var(--brand), var(--brand-text)); transition: width 320ms cubic-bezier(.22, 1, .36, 1); }
+.activity-body { display: grid; grid-template-rows: 1fr; border-top: 1px solid var(--line); padding: var(--s2) 14px; transition: grid-template-rows 220ms cubic-bezier(.22, 1, .36, 1), opacity 180ms ease, padding 220ms ease; }
+.activity-body-inner { overflow: hidden; min-height: 0; }
+.activity-body.collapsed { grid-template-rows: 0fr; opacity: 0; border-top-color: transparent; padding-top: 0; padding-bottom: 0; }
+.typing-row { display: grid; grid-template-columns: 36px 1fr; column-gap: var(--s3); align-items: center; margin: 0 0 var(--s4); }
+.typing-bubble { display: inline-flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: var(--r-pill); background: var(--bg-2); border: 1px solid var(--line); width: fit-content; color: var(--text-2); font-size: 14px; }
+.typing-dots { display: inline-flex; align-items: center; gap: 4px; }
+.typing-dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--brand-text); opacity: .45; }
 .spin { width: 20px; height: 20px; color: var(--brand); }
 .steps-list { list-style: none; margin: 0; padding: var(--s1) 0; position: relative; }
 .step { display: flex; gap: var(--s3); align-items: flex-start; padding: 7px 0; position: relative; }

@@ -361,3 +361,22 @@ func (c *controllerV1) handlePostWorkspaceRemoteStop(w http.ResponseWriter, r *h
 	jsonEncode(w, st)
 }
 
+func (c *controllerV1) handlePostWorkspaceRemotePair(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, err := c.backend.GetWorkspace(id); err != nil {
+		c.handleError(w, r, err)
+		return
+	}
+	e, ok := c.server.remoteManager().get(id)
+	if !ok || e.gw == nil {
+		http.Error(w, "remote control is not running", http.StatusConflict)
+		return
+	}
+	p, err := buildRemotePairing(e.gw)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonEncode(w, p)
+}
+

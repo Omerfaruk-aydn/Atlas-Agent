@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-llm"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/ghpr"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/gitx"
 )
 
@@ -73,7 +74,7 @@ func NewPRDescribeTool(workingDir string) fantasy.AgentTool {
 			}
 
 			return fantasy.WithResponseMetadata(
-				fantasy.NewTextResponse(formatPRDescription(summary)),
+				fantasy.NewTextResponse(ghpr.AppendProofCard(ctx, dir, formatPRDescription(summary))),
 				PRDescribeResponseMetadata{
 					Commits:      len(summary.Commits),
 					FilesChanged: len(summary.Diff.Files),

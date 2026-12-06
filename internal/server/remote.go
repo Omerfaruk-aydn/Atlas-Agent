@@ -413,3 +413,39 @@ func (c *controllerV1) handlePostWorkspaceRemotePending(w http.ResponseWriter, r
 	jsonEncode(w, st)
 }
 
+func (c *controllerV1) handlePostWorkspaceRemoteDevicePreviews(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	did := r.PathValue("did")
+	if _, err := c.backend.GetWorkspace(id); err != nil {
+		c.handleError(w, r, err)
+		return
+	}
+	var req remotePreviewsRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
+		http.Error(w, "invalid JSON body", http.StatusBadRequest)
+		return
+	}
+
+	var auth *mobile.Auth
+	if e, ok := c.server.remoteManager().get(id); ok && e.gw != nil {
+		auth = e.gw.Auth
+	} else {
+		var err error
+		auth, err = mobile.LoadAuth(remoteStateDir())
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+	if err := auth.SetPreviews(did, req.Enabled); err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	st, err := c.remoteStatus(id, false)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonEncode(w, st)
+}
+

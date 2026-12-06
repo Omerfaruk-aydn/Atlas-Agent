@@ -172,7 +172,7 @@ var readOnlyTools = map[string]bool{
 	"semantic_code_search": true, "inspect_file": true, "git_status": true,
 	"git_log": true, "git_diff": true, "git_blame": true, "session_read": true,
 	"session_search": true, "list_mcp_resources": true, "read_mcp_resource": true,
-	"log_tail": true, "doc_index": true, "import_graph": true,
+	"log_tail": true, "doc_index": true, "import_graph": true, "mode_switch": true,
 }
 
 // ReadOnlyTool reports whether the named built-in tool never changes the

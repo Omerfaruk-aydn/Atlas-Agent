@@ -1,6 +1,8 @@
 package mobile
 
 import (
+	"encoding/base64"
+	"fmt"
 	"mime"
 	"strings"
 	"sync"
@@ -57,3 +59,28 @@ func QRLines(text string) ([]string, error) {
 	}
 	return lines, nil
 }
+
+// QRSVG renders text as a crisp, self-contained SVG QR code with a 2-module
+// quiet zone so it can be displayed in web and desktop UIs.
+func QRSVG(text string) (string, error) {
+	code, err := qr.Encode(text, qr.M)
+	if err != nil {
+		return "", err
+	}
+	const quiet = 2
+	n := code.Size
+	size := n + quiet*2
+	var path strings.Builder
+	for y := range n {
+		for x := range n {
+			if code.Black(x, y) {
+				fmt.Fprintf(&path, "M%d %dh1v1h-1z", x+quiet, y+quiet)
+			}
+		}
+	}
+	return fmt.Sprintf(
+		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" shape-rendering="crispEdges"><rect width="%d" height="%d" fill="#ffffff"/><path fill="#000000" d="%s"/></svg>`,
+		size, size, size, size, path.String(),
+	), nil
+}
+

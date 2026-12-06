@@ -52,6 +52,7 @@ import (
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/message"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/permission"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/policy"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/proto"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/pubsub"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/session"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/stringext"
@@ -267,8 +268,16 @@ type sessionAgent struct {
 	tools               *csync.Slice[fantasy.AgentTool]
 
 	isSubAgent bool
-	sessions   session.Service
-	messages   message.Service
+	isSwarm    func(sessionID string) bool
+	swarmTask  func(sessionID string) (string, bool)
+	// swarmContext and swarmStatus come from SessionAgentOptions.
+	swarmContext func(sessionID string) string
+	swarmStatus  func(sessionID string) proto.SwarmStatus
+	modeOverlay  func(sessionID string) string
+	modeRevision func(sessionID string) uint64
+	modeEnvelope func(sessionID string) string
+	sessions     session.Service
+	messages     message.Service
 	// disableAutoSummarize and autoSummarizeAt are *csync.Value, not plain
 	// fields, so that a chat-driven config change (atlas_config) takes
 	// effect on the next turn of an already-running session instead of
@@ -386,7 +395,10 @@ type sessionAgent struct {
 	harness *harnessmetrics.Recorder
 	// router is the automatic model router, nil while options.router is
 	// off. See model_router.go.
-	router      atomic.Pointer[routerRuntime]
+	router atomic.Pointer[routerRuntime]
+	// arbitrage is model arbitrage, nil while options.arbitrage is off.
+	// See arbitrage_runtime.go.
+	arbitrage   atomic.Pointer[arbitrageRuntime]
 	isYolo      bool
 	permissions permission.Service
 	notify      pubsub.Publisher[notify.Notification]
@@ -468,8 +480,15 @@ type SessionAgentOptions struct {
 	// DomainGuide returns an active skill's instructions by name, so a
 	// request in a recognized domain (3D work) carries its guide without a
 	// load step. Nil disables it. SkillLoaded reports a guide loaded this way.
-	DomainGuide          func(name string) (string, bool)
-	SkillLoaded          func(name string)
+	DomainGuide func(name string) (string, bool)
+	SkillLoaded func(name string)
+	IsSwarm     func(sessionID string) bool
+	SwarmTask   func(sessionID string) (string, bool)
+	// SwarmContext returns the coordinator's per-step swarm block (budget,
+	// unblocked assignments, stalled workers); SwarmStatus the swarm
+	// snapshot the completion gates read.
+	SwarmContext         func(sessionID string) string
+	SwarmStatus          func(sessionID string) proto.SwarmStatus
 	IsSubAgent           bool
 	DisableAutoSummarize bool
 	// AutoSummarizeAt is the fraction of the context window that may be
@@ -509,6 +528,15 @@ type SessionAgentOptions struct {
 	// with no further model fallback to move to. Nil means no credential
 	// rotation is wired up.
 	OnProviderExhausted func(providerID string)
+	// ModeOverlay returns a <mode> block when the agent switched modes mid-turn
+	// via mode_switch so subsequent steps of the same turn see it.
+	ModeOverlay func(sessionID string) string
+	// ModeRevision returns a per-session revision counter that advances only
+	// when the active mode changes via Select, Use, or Clear.
+	ModeRevision func(sessionID string) uint64
+	// ModeEnvelope returns the formatted <mode> envelope for the session's
+	// currently active mode, or "" when running the ordinary coder prompt.
+	ModeEnvelope func(sessionID string) string
 	// AdvisorModel is the model the advisor reviews each turn with. Nil
 	// means the advisor is disabled or has nothing to run on.
 	AdvisorModel *Model
@@ -569,6 +597,13 @@ func NewSessionAgent(
 		systemPromptPrefix:     csync.NewValue(opts.SystemPromptPrefix),
 		systemPrompt:           csync.NewValue(opts.SystemPrompt),
 		isSubAgent:             opts.IsSubAgent,
+		isSwarm:                opts.IsSwarm,
+		swarmTask:              opts.SwarmTask,
+		swarmContext:           opts.SwarmContext,
+		swarmStatus:            opts.SwarmStatus,
+		modeOverlay:            opts.ModeOverlay,
+		modeRevision:           opts.ModeRevision,
+		modeEnvelope:           opts.ModeEnvelope,
 		sessions:               opts.Sessions,
 		messages:               opts.Messages,
 		disableAutoSummarize:   csync.NewValue(opts.DisableAutoSummarize),
@@ -1132,6 +1167,9 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			systemPrompt += "\n\n<usage-profile>\n" + profile.Instructions + "\n</usage-profile>"
 		}
 	}
+	if a.isSwarmSession(call.SessionID) {
+		systemPrompt += "\n\n<mode name=\"swarm\">\n" + swarmProtocol + "\n</mode>"
+	}
 	promptPrefix := a.systemPromptPrefix.Get()
 	// With deferred schemas a server's instructions travel with its tools
 	// (see mcpInstructionsFor): a connected server whose tools the turn
@@ -1170,6 +1208,14 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 	}
 	if goal := strings.TrimSpace(currentSession.Goal); goal != "" {
 		dynamicContext.WriteString("\n\n<goal>\n" + goal + "\n</goal>")
+	}
+	if task, ok := a.swarmTaskFor(call.SessionID); ok {
+		dynamicContext.WriteString("\n\n<swarm_task>\n" + task + "\n</swarm_task>")
+		if a.swarmContext != nil {
+			if block := strings.TrimSpace(a.swarmContext(call.SessionID)); block != "" {
+				dynamicContext.WriteString("\n\n<swarm_state>\n" + block + "\n</swarm_state>")
+			}
+		}
 	}
 	dynamicContext.WriteString(buildTaskLedger(currentSession.Todos))
 	if a.workingDir != "" && !a.isSubAgent {
@@ -1226,9 +1272,16 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 		pinWorkflow = pinWorkflow || workTier(ctx, a.engineering, engineering.GetScope(ctx, call.SessionID).SessionID) != engineering.TierDirect
 	}
 	deferral := a.beginToolDeferral(ctx, call, currentSession, a.tools.Copy(), pendingOperations, pinWorkflow)
-	// The index is fixed for the turn, so it travels with the cached system
-	// prefix rather than being re-billed uncached on every step.
+	// The index is fixed for the turn unless the session mode changes mid-turn,
+	// so it travels with the cached system prefix rather than being re-billed
+	// uncached on every step.
 	capabilityIndex := strings.TrimSpace(deferral.capabilityIndex(tools.ScopeToolsForDesktop(ctx, a.tools.Copy())))
+	lastModeRev := a.currentModeRevision(call.SessionID)
+	initialModeEnvelope := ""
+	if !a.isSubAgent && a.modeEnvelope != nil {
+		initialModeEnvelope = a.modeEnvelope(call.SessionID)
+	}
+	activeModeEnvelope := initialModeEnvelope
 	timing.mark("tool_setup")
 
 	agent := fantasy.NewAgent(
@@ -1415,10 +1468,8 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			// The router picks this step's model before anything below reads
 			// chain.Current(). See model_router.go.
 			a.routeStep(call.SessionID, call.Prompt, chain, largeModel, options, currentSession.PromptTokens, promptPrefix != "")
-			if a.routedFast(chain) {
-				// Fast steps only read; see fast_tier_guard.go.
-				callContext = withFastTier(callContext)
-			}
+			// Fast steps only read; see fast_tier_guard.go.
+			callContext = withFastTier(callContext, a.routedFast(chain))
 			if a.harnessOptions().RewriteGuardEnabled() {
 				callContext = tools.WithRewriteGuard(callContext)
 			}
@@ -1453,6 +1504,19 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			// tool disabled mid-turn disappears from the next request.
 			deferral.touchUsed(callContext, options.Steps, stepPalette)
 			authorized := a.tools.Copy()
+			if !a.isSubAgent {
+				if rev := a.currentModeRevision(call.SessionID); rev != lastModeRev {
+					lastModeRev = rev
+					if deferral != nil {
+						deferral.refreshed = false
+					}
+					a.stableToolLists.Delete(call.SessionID)
+					capabilityIndex = strings.TrimSpace(deferral.capabilityIndex(tools.ScopeToolsForDesktop(callContext, authorized)))
+					if a.modeEnvelope != nil {
+						activeModeEnvelope = a.modeEnvelope(call.SessionID)
+					}
+				}
+			}
 			var palette, stubs []fantasy.AgentTool
 			var advertisedFull []string
 			if deferral != nil && deferral.stable {
@@ -1546,6 +1610,10 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			prepared.Messages = a.workaroundProviderMediaLimitations(prepared.Messages, chain.Current())
 			prepared.Messages = redactRegisteredSecrets(call.SessionID, prepared.Messages)
 
+			if !a.isSubAgent && a.modeEnvelope != nil && activeModeEnvelope != initialModeEnvelope {
+				prepared.Messages = replaceSystemModeEnvelope(prepared.Messages, initialModeEnvelope, activeModeEnvelope)
+			}
+
 			lastSystemRoleInx := 0
 			systemMessageUpdated := false
 			for i, msg := range prepared.Messages {
@@ -1563,7 +1631,13 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 
 			// Runtime state follows the cached prefix and changes without
 			// altering the provider system prompt or persisted history.
-			prepared.Messages = withDynamicContext(prepared.Messages, dynamicContext.String())
+			dyn := dynamicContext.String()
+			if !a.isSubAgent && a.modeEnvelope == nil && a.modeOverlay != nil {
+				if overlay := a.modeOverlay(call.SessionID); overlay != "" {
+					dyn += overlay
+				}
+			}
+			prepared.Messages = withDynamicContext(prepared.Messages, dyn)
 
 			if !a.isSubAgent && a.harnessOptions().BudgetLineEnabled() {
 				// After the cache breakpoints: the line changes every step.
@@ -1612,6 +1686,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 		},
 		OnReasoningDelta: func(id string, text string) error {
 			streamStarted = true
+			touchBackgroundRun(ctx)
 			currentAssistant.AppendReasoningContent(text)
 			return a.messages.Update(genCtx, *currentAssistant)
 		},
@@ -1641,6 +1716,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 		},
 		OnTextDelta: func(id string, text string) error {
 			streamStarted = true
+			touchBackgroundRun(ctx)
 			// Strip leading newline from initial text content. This is is
 			// particularly important in non-interactive mode where leading
 			// newlines are very visible.
@@ -1735,6 +1811,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			}}
 		},
 		OnToolCall: func(tc fantasy.ToolCallContent) error {
+			backgroundToolStarted(ctx)
 			input, wasSanitized := sanitizeToolInput(tc.ToolName, tc.ToolCallID, tc.Input)
 			if wasSanitized {
 				sanitizedToolCalls[tc.ToolCallID] = true
@@ -1752,6 +1829,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			return a.messages.Update(ctx, *currentAssistant)
 		},
 		OnToolResult: func(result fantasy.ToolResultContent) error {
+			backgroundToolFinished(ctx)
 			trace.toolResult(result)
 			toolResult := a.convertToToolResult(result)
 			if redactStoredToolCall(currentAssistant, result.ToolCallID) {
@@ -1776,6 +1854,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			return createMsgErr
 		},
 		OnStepFinish: func(stepResult fantasy.StepResult) (finishErr error) {
+			backgroundStepFinished(ctx)
 			a.recordEvaluatorEvidence(call.SessionID, []fantasy.StepResult{stepResult})
 			a.postInvocation(ctx, call.SessionID)
 			producer := originOf(chain.Current())
@@ -3002,6 +3081,7 @@ func hasUserTextMessage(msgs []message.Message) bool {
 
 // GenerateTitle generates a session title based on the initial prompt.
 func (a *sessionAgent) GenerateTitle(ctx context.Context, sessionID string, userPrompt string) {
+	userPrompt = titleSource(userPrompt)
 	if userPrompt == "" {
 		return
 	}
@@ -3106,10 +3186,10 @@ func (a *sessionAgent) GenerateTitle(ctx context.Context, sessionID string, user
 	title = orphanThinkTagRegex.ReplaceAllString(title, "")
 
 	title = strings.TrimSpace(title)
-	if title == "" {
-		// LLM returned empty content. Use the prompt itself as a
-		// fallback title, truncated to 50 chars, before resorting to
-		// the generic default.
+	if !usableTitle(title) {
+		// LLM returned empty content or answered the prompt with JSON.
+		// Use the prompt itself as a fallback title, truncated to 50
+		// chars, before resorting to the generic default.
 		fallback := strings.ReplaceAll(userPrompt, "\n", " ")
 		fallback = strings.TrimSpace(fallback)
 		if len(fallback) > 50 {
@@ -3117,6 +3197,7 @@ func (a *sessionAgent) GenerateTitle(ctx context.Context, sessionID string, user
 		}
 		title = cmp.Or(fallback, DefaultSessionName)
 	}
+	title = clampTitle(title)
 
 	// Calculate usage and cost.
 	var openrouterCost *float64
@@ -3210,6 +3291,7 @@ func (a *sessionAgent) updateSessionUsage(model Model, session *session.Session,
 
 	session.Cost += cost
 	updateSessionTokenCounters(session, usage)
+	recordSessionUsage(session.ID, session.ParentSessionID, usage, cost)
 }
 
 func updateSessionTokenCounters(session *session.Session, usage fantasy.Usage) {
@@ -3372,6 +3454,49 @@ func (a *sessionAgent) SetTools(tools []fantasy.AgentTool) {
 
 func (a *sessionAgent) SetSystemPrompt(systemPrompt string) {
 	a.systemPrompt.Set(systemPrompt)
+}
+
+func (a *sessionAgent) currentModeRevision(sessionID string) uint64 {
+	if a.modeRevision == nil {
+		return 0
+	}
+	return a.modeRevision(sessionID)
+}
+
+// replaceSystemModeEnvelope updates the first system message in messages when
+// a session mode changed mid-turn, replacing initialEnvelope with nextEnvelope
+// (or appending nextEnvelope when the turn started without a mode) without
+// mutating the caller's slice.
+func replaceSystemModeEnvelope(messages []fantasy.Message, initialEnvelope, nextEnvelope string) []fantasy.Message {
+	if initialEnvelope == nextEnvelope || len(messages) == 0 {
+		return messages
+	}
+	for i, msg := range messages {
+		if msg.Role != fantasy.MessageRoleSystem || len(msg.Content) == 0 {
+			continue
+		}
+		tp, ok := msg.Content[0].(fantasy.TextPart)
+		if !ok {
+			continue
+		}
+		updated := tp.Text
+		if initialEnvelope != "" {
+			if strings.Contains(updated, initialEnvelope) {
+				updated = strings.Replace(updated, initialEnvelope, nextEnvelope, 1)
+			} else if nextEnvelope != "" {
+				updated += nextEnvelope
+			}
+		} else {
+			updated += nextEnvelope
+		}
+		out := slices.Clone(messages)
+		content := slices.Clone(msg.Content)
+		content[0] = fantasy.TextPart{Text: updated}
+		msg.Content = content
+		out[i] = msg
+		return out
+	}
+	return messages
 }
 
 // SetSummarizeOptions updates the auto-summarize threshold, the

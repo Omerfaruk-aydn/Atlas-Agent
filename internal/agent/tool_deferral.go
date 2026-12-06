@@ -146,6 +146,11 @@ func (a *sessionAgent) beginToolDeferral(ctx context.Context, call SessionAgentC
 		d.pinned = append(d.pinned, "goal")
 		d.stateBound = append(d.stateBound, "goal")
 	}
+	if a.isSwarmSession(call.SessionID) {
+		swarmTools := []string{tools.TeamSendToolName, tools.TeamReadToolName, AgentToolName, AgentResultToolName, "todos"}
+		d.pinned = append(d.pinned, swarmTools...)
+		d.stateBound = append(d.stateBound, swarmTools...)
+	}
 	if stateWork {
 		d.pinned = append(d.pinned, "workflow")
 		d.stateBound = append(d.stateBound, "workflow")
@@ -165,7 +170,10 @@ func (a *sessionAgent) beginToolDeferral(ctx context.Context, call SessionAgentC
 	if a.sessionUsesBlender(ctx, call.SessionID) {
 		// Modelling under a Blender guide goes through the live session;
 		// its schema is in every request rather than found by search.
-		d.pinned = append(d.pinned, tools.BlenderToolName)
+		d.pinned = append(d.pinned, tools.BlenderToolName, tools.Verify3DToolName)
+	} else if a.sessionUses3D(ctx, call.SessionID) {
+		// A 3D build outside Blender still needs the verifier at hand.
+		d.pinned = append(d.pinned, tools.Verify3DToolName)
 	}
 	return d
 }
@@ -310,7 +318,12 @@ func (d *toolDeferral) stableTools(ctx context.Context, a *sessionAgent, palette
 		}
 		d.refreshed = true
 	}
-	a.stableToolLists.Store(d.sessionID, heldToolList{full: d.full, order: d.order, at: time.Now()})
+	a.stableToolLists.Store(d.sessionID, heldToolList{
+		full:    d.full,
+		order:   d.order,
+		at:      time.Now(),
+		modeRev: a.currentModeRevision(d.sessionID),
+	})
 	live := make(map[string]fantasy.AgentTool, len(palette))
 	for _, tool := range palette {
 		live[tool.Info().Name] = tool
@@ -337,15 +350,17 @@ func (d *toolDeferral) stableTools(ctx context.Context, a *sessionAgent, palette
 }
 
 // heldToolList is a session's last stable tool list: the tools it named in
-// order, those of them with full schemas, and when it was sent.
+// order, those of them with full schemas, when it was sent, and the session's
+// mode revision when it was captured.
 type heldToolList struct {
-	full  []string
-	order []string
-	at    time.Time
+	full    []string
+	order   []string
+	at      time.Time
+	modeRev uint64
 }
 
 // heldToolList returns the session's last stable tool list while its cache
-// is still warm.
+// is still warm and the session's active mode has not changed.
 func (a *sessionAgent) heldToolList(sessionID string, hold time.Duration) (heldToolList, bool) {
 	value, ok := a.stableToolLists.Load(sessionID)
 	if !ok {
@@ -353,6 +368,9 @@ func (a *sessionAgent) heldToolList(sessionID string, hold time.Duration) (heldT
 	}
 	held := value.(heldToolList)
 	if time.Since(held.at) >= hold {
+		return heldToolList{}, false
+	}
+	if held.modeRev != a.currentModeRevision(sessionID) {
 		return heldToolList{}, false
 	}
 	return held, true

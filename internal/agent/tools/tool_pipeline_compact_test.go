@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-llm"
@@ -43,8 +44,11 @@ func TestPipelineSchemaWritesTheBrowserRequestOnce(t *testing.T) {
 	require.Contains(t, verify["description"], "same fields as target")
 
 	flowStep := stepProperties(t, info.Parameters, "flow")
-	require.NotContains(t, flowStep, "properties")
 	require.Contains(t, flowStep["description"], "browser.steps[] item")
+	require.ElementsMatch(t, []string{"id", "action"}, flowStep["required"], "a flow step keeps its required list")
+	flowFields := flowStep["properties"].(map[string]any)
+	require.Len(t, flowFields, 2, "a flow step writes out only the fields it requires")
+	require.Equal(t, map[string]any{"type": "string"}, flowFields["id"])
 
 	raw := info.Parameters["steps"].(map[string]any)["items"].(map[string]any)["properties"].(map[string]any)
 	when := raw["when"].(map[string]any)
@@ -87,4 +91,53 @@ func TestShortPipelineIsNotScopedForBrowser(t *testing.T) {
 	out := ScopePipelineForBrowser([]fantasy.AgentTool{short})
 	require.Equal(t, short.Info().Description, out[0].Info().Description)
 	require.Less(t, len(out[0].Info().Description), 300)
+}
+
+// Every required list in the advertised schema names a property defined
+// next to it: Gemini rejects a whole request otherwise.
+func TestPipelineSchemaRequiresOnlyDefinedProperties(t *testing.T) {
+	t.Parallel()
+	for _, params := range []map[string]any{nopPipeline().Info().Parameters} {
+		root := map[string]any{"type": "object", "properties": params}
+		require.Empty(t, undefinedRequired("", root))
+	}
+}
+
+func undefinedRequired(path string, node any) []string {
+	m, ok := node.(map[string]any)
+	if !ok {
+		if list, ok := node.([]any); ok {
+			var out []string
+			for i, child := range list {
+				out = append(out, undefinedRequired(fmt.Sprintf("%s[%d]", path, i), child)...)
+			}
+			return out
+		}
+		return nil
+	}
+	var out []string
+	props, _ := m["properties"].(map[string]any)
+	var names []string
+	switch v := m["required"].(type) {
+	case []string:
+		names = v
+	case []any:
+		for _, name := range v {
+			names = append(names, name.(string))
+		}
+	}
+	for _, name := range names {
+		if _, ok := props[name]; !ok {
+			out = append(out, path+".required."+name)
+		}
+	}
+	for name, child := range props {
+		out = append(out, undefinedRequired(path+"."+name, child)...)
+	}
+	for _, key := range []string{"items", "anyOf", "oneOf", "allOf"} {
+		if child, ok := m[key]; ok {
+			out = append(out, undefinedRequired(path+"."+key, child)...)
+		}
+	}
+	return out
 }

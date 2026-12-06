@@ -82,15 +82,42 @@ func compactPipelineParameters(params map[string]any) map[string]any {
 		step["properties"] = props
 	}
 	if step, ok := schemaPath(out, "flow", "steps"); ok {
-		required := step["required"]
-		for key := range step {
-			delete(step, key)
+		compact := compactFlowStep(step)
+		clear(step)
+		maps.Copy(step, compact)
+	}
+	return out
+}
+
+// compactFlowStep is the advertised item schema of a saved flow's steps: a
+// note pointing to browser.steps[], plus the fields the step requires, so
+// every name in its required list is defined. Strict providers (Gemini)
+// reject a schema whose required list names an undefined property.
+func compactFlowStep(step map[string]any) map[string]any {
+	out := map[string]any{"type": "object", "description": pipelineFlowStepNote}
+	props, _ := step["properties"].(map[string]any)
+	var required []string
+	switch names := step["required"].(type) {
+	case []string:
+		required = names
+	case []any:
+		for _, name := range names {
+			if s, ok := name.(string); ok {
+				required = append(required, s)
+			}
 		}
-		step["type"] = "object"
-		step["description"] = pipelineFlowStepNote
-		if required != nil {
-			step["required"] = required
+	}
+	kept := map[string]any{}
+	var keptNames []string
+	for _, name := range required {
+		if field, ok := props[name]; ok {
+			kept[name] = stripDescriptions(field)
+			keptNames = append(keptNames, name)
 		}
+	}
+	if len(keptNames) > 0 {
+		out["properties"] = kept
+		out["required"] = keptNames
 	}
 	return out
 }

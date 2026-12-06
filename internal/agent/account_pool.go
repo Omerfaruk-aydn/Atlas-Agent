@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/arbitrage"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/config"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/credentials"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-llm"
@@ -86,6 +87,10 @@ type accountPoolDeps struct {
 	// start is the member index a new session starts on when the
 	// tracker has no working account recorded (round-robin spreading).
 	start int
+	// ranker and observer are the optional spot-market arbitrage hooks (nil
+	// when arbitrage is off).
+	ranker   arbitrage.AccountRanker
+	observer arbitrage.Observer
 }
 
 // accountPool is a LanguageModel that serves one model from several
@@ -206,7 +211,60 @@ func (p *accountPool) order() (ready []int, allBlocked bool) {
 	if len(ready) == 0 && soonest >= 0 {
 		return []int{soonest}, true
 	}
+	if p.deps.ranker != nil && len(ready) > 1 {
+		ready = p.rankReady(ready)
+	}
 	return ready, false
+}
+
+// rankReady lets the arbitrage ranker reorder the ready members. A ranking
+// that does not name exactly the ready slots is ignored.
+func (p *accountPool) rankReady(ready []int) []int {
+	slots := make([]string, len(ready))
+	idxBySlot := make(map[string]int, len(ready))
+	for k, idx := range ready {
+		slot := p.members[idx].slot
+		slots[k] = slot
+		idxBySlot[slot] = idx
+	}
+	ranked := p.deps.ranker.RankAccounts("", p.deps.providerID, p.deps.modelID, slots, time.Now())
+	if len(ranked) != len(ready) {
+		return ready
+	}
+	out := make([]int, 0, len(ready))
+	seen := make(map[int]bool, len(ready))
+	for _, slot := range ranked {
+		idx, ok := idxBySlot[slot]
+		if !ok || seen[idx] {
+			return ready
+		}
+		seen[idx] = true
+		out = append(out, idx)
+	}
+	return out
+}
+
+// observed runs call on model and reports the latency and outcome to the
+// arbitrage observer, if one is set.
+func (p *accountPool) observed(m *poolMember, model fantasy.LanguageModel, call func(fantasy.LanguageModel) error) error {
+	started := time.Now()
+	err := call(model)
+	if p.deps.observer != nil {
+		var headers map[string]string
+		var pe *fantasy.ProviderError
+		if errors.As(err, &pe) {
+			headers = pe.ResponseHeaders
+		}
+		p.deps.observer.Observe(arbitrage.RequestObservation{
+			Key:             arbitrage.CandidateKey{Provider: p.deps.providerID, Account: m.slot, Model: p.deps.modelID},
+			Latency:         time.Since(started),
+			Succeeded:       err == nil,
+			Err:             err,
+			ResponseHeaders: headers,
+			Now:             time.Now(),
+		})
+	}
+	return err
 }
 
 func (p *accountPool) setActive(i int) {
@@ -265,7 +323,7 @@ func (p *accountPool) run(ctx context.Context, call func(fantasy.LanguageModel) 
 			return err
 		}
 		model := p.prepare(ctx, m)
-		err := call(model)
+		err := p.observed(m, model, call)
 		if err == nil {
 			p.setActive(i)
 			return nil
@@ -273,7 +331,7 @@ func (p *accountPool) run(ctx context.Context, call func(fantasy.LanguageModel) 
 		kind := classifyAccountFailure(err)
 		if kind == failureAuth {
 			if fresh, rerr := p.renew(ctx, m); rerr == nil {
-				if err = call(fresh); err == nil {
+				if err = p.observed(m, fresh, call); err == nil {
 					p.setActive(i)
 					return nil
 				}

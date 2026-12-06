@@ -104,3 +104,20 @@ func TestResolveRoleAcceptsDisplayNames(t *testing.T) {
 		t.Errorf("an unknown selection changed: %+v", got)
 	}
 }
+
+func TestResolveRoleDirectProviderModel(t *testing.T) {
+	providers := csync.NewMap[string, ProviderConfig]()
+	providers.Set("openai", ProviderConfig{ID: "openai", Models: []catwalk.Model{{ID: "o3"}}})
+	providers.Set("off", ProviderConfig{ID: "off", Disable: true, Models: []catwalk.Model{{ID: "m"}}})
+	c := &Config{Providers: providers}
+
+	got, ok := c.ResolveRole("openai/o3")
+	if !ok || got.Provider != "openai" || got.Model != "o3" {
+		t.Errorf("ResolveRole(\"openai/o3\") = %+v, %v", got, ok)
+	}
+	for _, ref := range []string{"openai/missing", "nope/o3", "off/m", "openai/", "/o3"} {
+		if _, ok := c.ResolveRole(ref); ok {
+			t.Errorf("ResolveRole(%q) resolved, want not found", ref)
+		}
+	}
+}

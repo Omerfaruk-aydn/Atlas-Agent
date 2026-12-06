@@ -95,6 +95,7 @@ type AgentParams struct {
 	RequiredTools   []string         `json:"required_tools,omitempty" description:"Tool capabilities the selected specialist must support."`
 	ExpectedOutput  string           `json:"expected_output,omitempty" description:"Required role output, e.g. implementation, findings, test-results or plan."`
 	QualityOnly     bool             `json:"quality_only,omitempty" description:"Run the named specialist with direct edits, MCP and delegation disabled for independent validation."`
+	RedTeam         bool             `json:"red_team,omitempty" description:"Run the named specialist as a red-team attacker: it may only add or modify test files and fuzz corpora and run commands, never edit product code."`
 	RunInBackground bool             `json:"run_in_background,omitempty" description:"Start the agent and return at once with an id; read its answer later with agent_result. Single mode only. Use it for work you do not need before your next step, such as a long review or a parallel investigation."`
 	WorkspaceID     string           `json:"workspace_id,omitempty" description:"Registered isolated workspace ID; tools are rebuilt with this workspace as their root."`
 	Isolation       string           `json:"isolation,omitempty" description:"\"worktree\": run the named specialist in its own fresh Git worktree, so agents running in parallel never write to the same files. Needs agent_name. The agent starts from HEAD (uncommitted changes are not copied). Its answer ends with the workspace id and the files it changed; nothing reaches your checkout until you review the patch with the worktree tool and apply it."`
@@ -104,10 +105,16 @@ type AgentParams struct {
 	// internal/subagents and `atlas agent list`) to run the task with,
 	// instead of the default agent.
 	AgentName string `json:"agent_name,omitempty" description:"Name of a configured subagent to hand this task to, instead of the default agent"`
-	// Auto, when true and agent_name is empty, picks the best-matching
-	// configured subagent automatically instead of naming one -- see
-	// subagents.Match for how "best-matching" is decided.
-	Auto bool `json:"auto,omitempty" description:"When true and agent_name is empty, automatically route to whichever configured subagent's description best matches this prompt by keyword overlap, instead of running the default agent. Falls back to the default agent if no subagent matches. Ignored when agent_name is set."`
+	// Auto, when true and agent_name is empty, forces automatic routing with
+	// structured constraints. Even when omitted, an agent_name-less call
+	// automatically routes to a high-confidence specialist when one matches.
+	Auto bool `json:"auto,omitempty" description:"When true and agent_name is empty, automatically route to whichever configured subagent best matches this prompt and structured constraints. Even when omitted, an agent_name-less call auto-routes on a high-confidence match and falls back to the default agent otherwise. Ignored when agent_name is set."`
+
+	// Swarm-only fields, set by applySwarmModel and never read from the
+	// model's JSON.
+	modelOverride  string `json:"-"`
+	assignmentKey  string `json:"-"`
+	escalationNote string `json:"-"`
 }
 
 // AgentResponseMetadata reports which agent actually ran, useful only
@@ -122,6 +129,8 @@ type AgentResponseMetadata struct {
 	RoutedTo string `json:"routed_to,omitempty"`
 	// Run reports what the delegated run did.
 	Run *SubAgentRun `json:"run,omitempty"`
+	// Fallback says the run was retried on another model in a swarm, and why.
+	Fallback string `json:"fallback,omitempty"`
 }
 
 const (
@@ -149,11 +158,7 @@ func (c *coordinator) agentTool(ctx context.Context, available ...func() []strin
 	// is built lazily on first use and cached for the rest of the
 	// session, since building one resolves a provider/model and a system
 	// prompt -- worth doing once, not on every call.
-	var opts *config.Options
-	if opts = c.cfg.Config().Options; opts == nil {
-		opts = &config.Options{}
-	}
-	discovered := subagents.Discover(opts.SubagentsPaths)
+	discovered := c.discoverModes()
 	subagentInstances := csync.NewMap[string, SessionAgent]()
 
 	// One limiter for the whole coordinator, shared with the orchestrate,
@@ -178,6 +183,9 @@ func (c *coordinator) agentTool(ctx context.Context, available ...func() []strin
 			if agentMessageID == "" {
 				return fantasy.ToolResponse{}, errors.New("agent message id missing from context")
 			}
+			if refusal := c.prepareSwarmSpawn(ctx, sessionID, &params); refusal != "" {
+				return fantasy.NewTextErrorResponse(refusal), nil
+			}
 
 			compiled, err := compileResultSchema(params.ResultSchema)
 			if err != nil {
@@ -199,9 +207,10 @@ func (c *coordinator) agentTool(ctx context.Context, available ...func() []strin
 				}(),
 				route:             subagents.RouteRequest{Prompt: params.Prompt, TaskType: params.TaskType, RequiredTools: params.RequiredTools, Output: params.ExpectedOutput},
 				qualityOnly:       params.QualityOnly,
+				redTeam:           params.RedTeam,
 				workspaceID:       params.WorkspaceID,
 				agentCfg:          agentCfg,
-				discovered:        discovered,
+				discovered:        c.discoverModes(),
 				subagentInstances: subagentInstances,
 				defaultAgent:      agent,
 				limiter:           limiter,
@@ -211,24 +220,28 @@ func (c *coordinator) agentTool(ctx context.Context, available ...func() []strin
 				agentName:         params.AgentName,
 				auto:              params.Auto,
 				prompt:            params.Prompt,
+				modelOverride:     params.modelOverride,
+				swarm:             c.isSwarmSession(sessionID),
 			}
 			if params.RunInBackground {
 				if params.Mode != "" && params.Mode != "single" {
 					return fantasy.NewTextErrorResponse("run_in_background works with single mode only"), nil
 				}
-				label := params.Prompt
-				if params.AgentName != "" {
-					label = params.AgentName + ": " + label
-				}
-				id, err := sharedBackgroundRuns.startNamed(ctx, sessionID, label, func(bg context.Context) (fantasy.ToolResponse, error) {
-					return c.runAgentMode(bg, params, p)
+				id, err := sharedBackgroundRuns.startNamed(ctx, sessionID, workerLabel(params), func(bg context.Context) (fantasy.ToolResponse, error) {
+					return c.runSwarmWorker(bg, params, p)
 				})
 				if err != nil {
 					return fantasy.NewTextErrorResponse(err.Error()), nil
 				}
-				return fantasy.NewTextResponse(fmt.Sprintf("Started in the background as %s. Carry on with other work; read its answer with %s (id %q), with wait=true when you have nothing else to do.", id, AgentResultToolName, id)), nil
+				if c.isSwarmSession(sessionID) {
+					sharedBackgroundRuns.setKind(id, swarmWorkerKind(params))
+				}
+				return fantasy.NewTextResponse(fmt.Sprintf("Started in the background as %s. Carry on with other work; read its answer with %s (id %q), with wait=true when you have nothing else to do.", id, AgentResultToolName, id) + params.escalationNote), nil
 			}
-			return c.runAgentMode(ctx, params, p)
+			if c.isSwarmSession(sessionID) && (params.Mode == "" || params.Mode == "single") {
+				return c.runTrackedSwarmWorker(ctx, sessionID, params, p)
+			}
+			return c.runSwarmWorker(ctx, params, p)
 		},
 	), nil
 }
@@ -247,6 +260,7 @@ type agentToolCallParams struct {
 	availableTools    []string
 	route             subagents.RouteRequest
 	qualityOnly       bool
+	redTeam           bool
 	workspaceID       string
 	agentCfg          config.Agent
 	discovered        []*subagents.Subagent
@@ -259,23 +273,41 @@ type agentToolCallParams struct {
 	agentName         string
 	auto              bool
 	prompt            string
+	// modelOverride is a model role reference a swarm picked for this run.
+	modelOverride string
+	// swarm marks a run started by a swarm coordinator.
+	swarm bool
+}
+
+// buildOpts are the swarm adjustments to how a subagent is built.
+func (p agentToolCallParams) buildOpts() subagentBuildOpts {
+	return subagentBuildOpts{modelRef: p.modelOverride, swarm: p.swarm, redTeam: p.redTeam}
 }
 
 func (c *coordinator) runAgentToolCall(ctx context.Context, p agentToolCallParams) (fantasy.ToolResponse, error) {
 	var persistentID string
 	var routingReason string
 	var routedTo string
-	if p.auto && p.agentName == "" {
+	if p.agentName == "" {
 		p.route.Prompt = p.prompt
+		if len(p.route.Exclude) == 0 {
+			p.route.Exclude = []string{subagents.OrchestratorMode}
+		}
 		available := p.availableTools
 		if coder, ok := c.cfg.Config().Agents[config.AgentCoder]; ok && available == nil {
 			available = coder.AllowedTools
 		}
-		if matched, ok := subagents.Route(p.discovered, p.route, available); ok {
+		hasStructured := p.route.TaskType != "" || len(p.route.RequiredTools) > 0 || p.route.Output != ""
+		if p.auto || hasStructured {
+			if matched, ok := subagents.Route(p.discovered, p.route, available); ok {
+				p.agentName, routingReason = matched.Name, matched.Reason
+				routedTo = matched.Name
+			} else if hasStructured {
+				return fantasy.NewTextErrorResponse("no specialist satisfies the requested task type, tools and output"), nil
+			}
+		} else if matched, ok := subagents.AutoRoute(p.discovered, p.prompt, available); ok {
 			p.agentName, routingReason = matched.Name, matched.Reason
 			routedTo = matched.Name
-		} else if p.route.TaskType != "" || len(p.route.RequiredTools) > 0 || p.route.Output != "" {
-			return fantasy.NewTextErrorResponse("no specialist satisfies the requested task type, tools and output"), nil
 		}
 		p.auto = false
 	}
@@ -295,6 +327,9 @@ func (c *coordinator) runAgentToolCall(ctx context.Context, p agentToolCallParam
 			}
 		}
 	}
+	if p.qualityOnly && p.redTeam {
+		return fantasy.NewTextErrorResponse("red_team and quality_only cannot both be true"), nil
+	}
 	if p.qualityOnly {
 		sub, ok := subagents.Find(p.discovered, p.agentName)
 		if !ok {
@@ -312,7 +347,25 @@ func (c *coordinator) runAgentToolCall(ctx context.Context, p agentToolCallParam
 			copy.Contract = &contract
 		}
 		if p.workspaceID == "" {
-			built, err := c.buildSubagentSessionAgent(ctx, p.agentCfg, &copy)
+			built, err := c.buildSubagentSessionAgentWith(ctx, p.agentCfg, &copy, p.buildOpts())
+			if err != nil {
+				return fantasy.NewTextErrorResponse(err.Error()), nil
+			}
+			p.defaultAgent, p.agentName = built, ""
+		} else {
+			p.discovered = []*subagents.Subagent{&copy}
+		}
+	}
+	if p.redTeam {
+		sub, ok := subagents.Find(p.discovered, p.agentName)
+		if !ok {
+			return fantasy.NewTextErrorResponse("red_team runs require a named specialist"), nil
+		}
+		copy := *sub
+		copy.ReadOnly, copy.AllowCommands = false, true
+		copy.Instructions += redTeamWorkerInstructions(c.swarmOptions().RedTeam)
+		if p.workspaceID == "" {
+			built, err := c.buildSubagentSessionAgentWith(ctx, p.agentCfg, &copy, p.buildOpts())
 			if err != nil {
 				return fantasy.NewTextErrorResponse(err.Error()), nil
 			}
@@ -329,8 +382,8 @@ func (c *coordinator) runAgentToolCall(ctx context.Context, p agentToolCallParam
 		p.workspaceID = isolatedID
 	}
 	if p.sessionKey != "" {
-		if len(p.sessionKey) > 128 || p.qualityOnly || p.agentName == "" || c.engineering == nil {
-			return fantasy.NewTextErrorResponse("session_key requires a named specialist, durable storage, at most 128 characters and a non-quality invocation"), nil
+		if len(p.sessionKey) > 128 || p.qualityOnly || p.redTeam || p.agentName == "" || c.engineering == nil {
+			return fantasy.NewTextErrorResponse("session_key requires a named specialist, durable storage, at most 128 characters and a non-quality, non-red-team invocation"), nil
 		}
 		sub, _ := subagents.Find(p.discovered, p.agentName)
 		scope := engineering.GetScope(ctx, p.sessionID)
@@ -348,11 +401,18 @@ func (c *coordinator) runAgentToolCall(ctx context.Context, p agentToolCallParam
 		}
 		persistentID = "specialist-" + engineering.Hash(p.sessionID+"\x00"+p.sessionKey+"\x00"+c.cfg.WorkingDir()+"\x00"+string(identity))
 	}
+	var integrityRoot string
+	if p.redTeam && c.cfg != nil {
+		integrityRoot = c.cfg.WorkingDir()
+	}
 	if p.workspaceID != "" {
 		scope := engineering.GetScope(ctx, p.sessionID)
 		workspace, err := c.engineering.Workspace(ctx, scope.SessionID, p.workspaceID)
 		if err != nil {
 			return fantasy.NewTextErrorResponse(err.Error()), nil
+		}
+		if p.redTeam {
+			integrityRoot = workspace.Path
 		}
 		ctx = engineering.WithScope(ctx, scope.SessionID, scope.TaskID)
 		ctx = engineering.WithOwnership(ctx, workspace.Path, scope.OwnedPaths)
@@ -361,7 +421,7 @@ func (c *coordinator) runAgentToolCall(ctx context.Context, p agentToolCallParam
 			return fantasy.NewTextErrorResponse("isolated agent calls require a named specialist"), nil
 		}
 		scoped := c.scopedCoordinator(workspace.Path)
-		built, err := scoped.buildSubagentSessionAgent(ctx, p.agentCfg, sub)
+		built, err := scoped.buildSubagentSessionAgentWith(ctx, p.agentCfg, sub, p.buildOpts())
 		if err != nil {
 			return fantasy.NewTextErrorResponse(err.Error()), nil
 		}
@@ -374,7 +434,7 @@ func (c *coordinator) runAgentToolCall(ctx context.Context, p agentToolCallParam
 
 	switch {
 	case p.agentName != "":
-		resolved, err := c.resolveSubagent(ctx, p.agentCfg, p.discovered, p.subagentInstances, p.agentName)
+		resolved, err := c.resolveSubagentWith(ctx, p.agentCfg, p.discovered, p.subagentInstances, p.agentName, p.buildOpts())
 		if err != nil {
 			return fantasy.NewTextErrorResponse(err.Error()), nil
 		}
@@ -423,6 +483,14 @@ func (c *coordinator) runAgentToolCall(ctx context.Context, p agentToolCallParam
 			ownTimeout = named.TimeoutSeconds
 		}
 	}
+	var preRedSnapshot *productSnapshot
+	var redStarted time.Time
+	if p.redTeam && integrityRoot != "" {
+		redStarted = time.Now()
+		if snap, snapErr := snapshotProductCode(ctx, integrityRoot); snapErr == nil {
+			preRedSnapshot = snap
+		}
+	}
 	resp, err := c.runSubAgent(ctx, subAgentParams{
 		PersistentSessionID: persistentID,
 		Agent:               runAgent,
@@ -435,6 +503,16 @@ func (c *coordinator) runAgentToolCall(ctx context.Context, p agentToolCallParam
 		ResultSchema:        p.resultSchema,
 		BoardName:           p.agentName,
 	})
+	if err == nil && preRedSnapshot != nil {
+		if diff, diffErr := preRedSnapshot.diff(context.WithoutCancel(ctx)); diffErr == nil && !diff.Empty() {
+			var excludeID string
+			if bg := backgroundRunFrom(ctx); bg != nil {
+				excludeID = bg.id
+			}
+			attributable := !sharedBackgroundRuns.hasConcurrentNonRedWorker(p.sessionID, excludeID, redStarted, time.Now())
+			resp.Content += formatRedTeamIntegrityViolation(diff, attributable)
+		}
+	}
 	if err == nil && isolatedID != "" && !resp.IsError {
 		resp.Content += c.isolatedFooter(ctx, p.sessionID, isolatedID)
 	}
@@ -462,7 +540,22 @@ func (c *coordinator) resolveSubagent(
 	cache *csync.Map[string, SessionAgent],
 	name string,
 ) (SessionAgent, error) {
-	if cached, ok := cache.Get(name); ok {
+	return c.resolveSubagentWith(ctx, taskCfg, discovered, cache, name, subagentBuildOpts{})
+}
+
+// resolveSubagentWith is resolveSubagent with swarm build options. An agent
+// built on an overriding model is cached under its own key, so it never
+// replaces or reuses an instance built on another model.
+func (c *coordinator) resolveSubagentWith(
+	ctx context.Context,
+	taskCfg config.Agent,
+	discovered []*subagents.Subagent,
+	cache *csync.Map[string, SessionAgent],
+	name string,
+	opts subagentBuildOpts,
+) (SessionAgent, error) {
+	key := subagentCacheKey(name, opts.modelRef)
+	if cached, ok := cache.Get(key); ok {
 		return cached, nil
 	}
 
@@ -471,11 +564,11 @@ func (c *coordinator) resolveSubagent(
 		return nil, fmt.Errorf("no subagent named %q is configured; see the list of configured subagents at the end of this tool's description", name)
 	}
 
-	built, err := c.buildSubagentSessionAgent(ctx, taskCfg, sub)
+	built, err := c.buildSubagentSessionAgentWith(ctx, taskCfg, sub, opts)
 	if err != nil {
 		return nil, err
 	}
-	cache.Set(name, built)
+	cache.Set(key, built)
 	return built, nil
 }
 
@@ -485,12 +578,19 @@ func (c *coordinator) resolveSubagent(
 // subagent names a model role, running on that model instead of the
 // session's primary one.
 func (c *coordinator) buildSubagentSessionAgent(ctx context.Context, taskCfg config.Agent, sub *subagents.Subagent) (SessionAgent, error) {
+	return c.buildSubagentSessionAgentWith(ctx, taskCfg, sub, subagentBuildOpts{})
+}
+
+// buildSubagentSessionAgentWith is buildSubagentSessionAgent with swarm
+// options: a model role reference that overrides the subagent's own model,
+// and the swarm's inheritance of the coordinator's model.
+func (c *coordinator) buildSubagentSessionAgentWith(ctx context.Context, taskCfg config.Agent, sub *subagents.Subagent, opts subagentBuildOpts) (SessionAgent, error) {
 	large, small, largeFallbacks, smallFallbacks, err := c.buildAgentModels(ctx, true)
 	if err != nil {
 		return nil, err
 	}
 
-	if sub.Model == "" {
+	if sub.Model == "" && opts.modelRef == "" {
 		// Without an explicit model, a role named after the subagent
 		// ("reviewer", "explorer") routes it, so assigning a model to a
 		// kind of work needs no edit to every subagent definition.
@@ -514,7 +614,7 @@ func (c *coordinator) buildSubagentSessionAgent(ctx context.Context, taskCfg con
 		// An orchestrator's workers run on the session's model when their
 		// role has none: the team would otherwise fail on every specialist
 		// the user has not routed yet.
-		if !ok && !sub.InheritModel && !c.orchestrating() {
+		if !ok && !sub.InheritModel && !c.orchestrating() && !opts.swarm {
 			return nil, fmt.Errorf(
 				"subagent %q needs the %q model role assigned before it can run; call atlas_config with action \"set_role\" and role %q to assign it a provider and model",
 				sub.Name, sub.Model, config.StripRoleReference(sub.Model))
@@ -530,6 +630,19 @@ func (c *coordinator) buildSubagentSessionAgent(ctx context.Context, taskCfg con
 			// The provider's own plan fallbacks still back it up.
 			largeFallbacks = c.withPlanFallbacks(ctx, large, nil, true)
 		}
+	}
+
+	if opts.modelRef != "" {
+		// A swarm's chosen model wins over the subagent's own.
+		modelCfg, ok := c.cfg.Config().ResolveRole(opts.modelRef)
+		if !ok {
+			return nil, fmt.Errorf("subagent %q: swarm model %q is not a configured model role", sub.Name, opts.modelRef)
+		}
+		large, err = c.resolveModel(ctx, modelCfg, true)
+		if err != nil {
+			return nil, fmt.Errorf("subagent %q: resolving swarm model %q: %w", sub.Name, opts.modelRef, err)
+		}
+		largeFallbacks = c.withPlanFallbacks(ctx, large, nil, true)
 	}
 
 	taskSystemPrompt, err := taskPrompt(prompt.WithWorkingDir(c.cfg.WorkingDir()))
@@ -555,10 +668,10 @@ func (c *coordinator) buildSubagentSessionAgent(ctx context.Context, taskCfg con
 	// means none) -- a subagent is meant to actually do the work it was
 	// defined for, not just search.
 	subCfg.AllowedMCP = nil
-	if sub.ReadOnly {
+	if sub.ReadOnly || opts.redTeam {
 		subCfg.AllowedMCP = map[string][]string{}
 	}
-	if len(sub.MCP) > 0 {
+	if len(sub.MCP) > 0 && !opts.redTeam {
 		// A listed server gives all of its tools, and only listed servers are used.
 		subCfg.AllowedMCP = make(map[string][]string, len(sub.MCP))
 		for _, name := range sub.MCP {
@@ -568,6 +681,9 @@ func (c *coordinator) buildSubagentSessionAgent(ctx context.Context, taskCfg con
 	agentTools, err := c.buildTools(ctx, subCfg, true)
 	if err != nil {
 		return nil, err
+	}
+	if opts.redTeam {
+		agentTools = wrapRedTeamTools(agentTools, c.cfg.WorkingDir())
 	}
 
 	largeProviderCfg, _ := c.cfg.Config().Providers.Get(large.ModelCfg.Provider)

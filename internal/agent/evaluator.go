@@ -698,6 +698,10 @@ func (a *sessionAgent) evaluateTurn(ctx context.Context, sessionID, report strin
 		ledger.mu.Unlock()
 		return decision
 	}
+	if decision, stop := a.swarmCompletionGate(ctx, sessionID, ledger); stop {
+		ledger.mu.Unlock()
+		return decision
+	}
 	if !ledger.changed && !ledger.lastFailed && ledger.projectError == "" {
 		ledger.mu.Unlock()
 		return evaluatorDecision{}

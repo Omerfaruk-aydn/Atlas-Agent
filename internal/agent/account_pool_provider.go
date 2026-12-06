@@ -84,14 +84,21 @@ func (p *pooledProvider) LanguageModel(ctx context.Context, modelID string) (fan
 	for i, m := range members {
 		slots[i] = m.slot
 	}
-	return newAccountPool(accountPoolDeps{
+	deps := accountPoolDeps{
 		providerID: p.providerCfg.ID,
 		modelID:    modelID,
 		tracker:    accountTrackerFor(p.c.cfg.Config().Options.DataDirectory),
 		build:      build,
 		refresh:    p.c.refreshAccount(p.providerCfg.ID),
 		start:      p.c.accountStart(p.providerCfg, slots),
-	}, members), nil
+	}
+	if opts := p.c.cfg.Config().Options; opts != nil && opts.Arbitrage.IsEnabled() {
+		if arb := buildArbiter(opts.DataDirectory, opts.Arbitrage); arb != nil {
+			deps.ranker = arb
+			deps.observer = arb
+		}
+	}
+	return newAccountPool(deps, members), nil
 }
 
 // accountsFor returns the credentials whose plan may use modelID.

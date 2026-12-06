@@ -124,6 +124,7 @@ func (a *sessionAgent) routeStep(sessionID, prompt string, chain *modelChain, la
 	if decision.Tier == modelrouter.TierFast {
 		chosen = rt.fast
 	}
+	chosen = a.arbitrateStep(sessionID, decision.Tier, chosen, chain, options.Messages, contextTokens)
 	previous := chain.Current()
 	if sameModel(chosen, chain.models[0]) {
 		chain.Route(nil)
@@ -165,6 +166,7 @@ func routerCost(m Model, usage fantasy.Usage) float64 {
 // noteRouterStep records the saving of a finished step when the router had
 // moved it to the fast model.
 func (a *sessionAgent) noteRouterStep(sessionID string, chain *modelChain, large Model, usage fantasy.Usage, estimated bool) {
+	a.noteArbitrageStep(sessionID, chain, usage, estimated)
 	rt := a.router.Load()
 	if rt == nil || estimated || chain.routed == nil || chain.active != 0 || !sameModel(*chain.routed, rt.fast) {
 		return

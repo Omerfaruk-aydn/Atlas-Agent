@@ -47,9 +47,11 @@ type (
 // preparePromptContext preserves task guidance for short continuation turns
 // without storing the user's text or duplicating the conversation ledger.
 func (c *coordinator) preparePromptContext(ctx context.Context, id, text string) (context.Context, error) {
+	ctx = withModeSessionID(ctx, id)
 	role := ""
 	if c.cfg != nil {
-		if mode, ok := c.sessionMode(); ok {
+		c.selectSessionMode(id, text)
+		if mode, ok := c.sessionModeFor(id); ok {
 			role = mode.Name
 			ctx = prompt.WithRoleSkills(ctx, mode.PreferredSkills)
 		}

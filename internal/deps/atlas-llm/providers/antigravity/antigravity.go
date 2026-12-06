@@ -411,7 +411,7 @@ func (m *languageModel) buildEnvelope(call fantasy.Call) (envelope, []fantasy.Ca
 			decls = append(decls, functionDeclaration{
 				Name:        ft.Name,
 				Description: ft.Description,
-				Parameters:  ft.InputSchema,
+				Parameters:  definedRequired(ft.InputSchema),
 			})
 		}
 		if len(decls) > 0 {

@@ -233,7 +233,17 @@ func (a *sessionAgent) decideTurnCompletion(ctx context.Context, sessionID strin
 		})
 	}
 	continueWork := evaluation.Continue == "" && evaluation.Unresolved == "" && evaluation.Unverified == ""
+	if continueWork && a.swarmVerified(sessionID) {
+		// A swarm whose final state an independent verifier passed, and
+		// whose lead announced it done, is not sent back over stale task
+		// bookkeeping; the decision itself is still recorded.
+		continueWork = false
+		a.traceSwarmFinish(sessionID, "completion_continuation_skipped")
+	}
 	prompt, err := a.persistCompletion(ctx, sessionID, input, decision, continueWork)
+	if err == nil && decision.Complete() {
+		a.autoBuildProof(ctx, sessionID, input.Requirements)
+	}
 	if err != nil {
 		decision.Verdict = unverifiedVerdict
 		decision.Reasons = append(decision.Reasons, "completion could not be committed against the current evidence: "+err.Error())

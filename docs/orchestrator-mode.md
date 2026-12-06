@@ -8,7 +8,8 @@ commands itself; the workers do the hands-on work.
 
 It is the same idea as the "Orchestrator" entry in some model pickers: one
 model coordinating a swarm of workers instead of doing everything in one
-context.
+context. To run a single task that way without switching the session's mode,
+use [`/swarm`](swarm.md).
 
 ## Turning it on
 

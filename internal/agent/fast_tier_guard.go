@@ -20,10 +20,15 @@ const fastTierHandoff = "[handoff to strong model]"
 
 type fastTierKey struct{}
 
-// withFastTier marks the context of a step that runs on the router's fast
-// model.
-func withFastTier(ctx context.Context) context.Context {
-	return context.WithValue(ctx, fastTierKey{}, true)
+// withFastTier marks whether the context of a step runs on the router's
+// fast model. The step context carries over to the next step, so every step
+// sets the mark: a step the router moved back to the strong model must not
+// inherit the fast mark of the step before it.
+func withFastTier(ctx context.Context, fast bool) context.Context {
+	if onFastTier(ctx) == fast {
+		return ctx
+	}
+	return context.WithValue(ctx, fastTierKey{}, fast)
 }
 
 func onFastTier(ctx context.Context) bool {

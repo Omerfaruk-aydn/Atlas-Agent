@@ -80,7 +80,7 @@ func (s *resultSchema) retryPrompt(problems string) string {
 // instruction is appended to the sub-agent's task so it answers in the
 // right shape the first time.
 func (s *resultSchema) instruction() string {
-	return "\n\nYour final reply must be only a JSON value that matches this JSON Schema: no prose, no code fence.\n" + s.raw
+	return resultSchemaInstructionPrefix + " that matches this JSON Schema: no prose, no code fence.\n" + s.raw
 }
 
 // extractJSON finds the JSON value in a reply: the whole reply, the body of

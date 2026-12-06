@@ -26,12 +26,28 @@ func (a *sessionAgent) orchestrating() bool {
 	return strings.EqualFold(strings.TrimSpace(cfg.Options.SessionMode), subagents.OrchestratorMode)
 }
 
-// workersGate keeps an orchestrator from ending its turn while workers it
-// started in the background are still running or their answers are unread:
-// a report written then would claim results nobody has seen. The caller
-// holds l.mu.
+// isSwarmSession reports whether sessionID is a top-level swarm coordinator.
+func (a *sessionAgent) isSwarmSession(sessionID string) bool {
+	if a.isSubAgent || a.isSwarm == nil || sessionID == "" {
+		return false
+	}
+	return a.isSwarm(sessionID)
+}
+
+// swarmTaskFor returns the active swarm task for sessionID, if any.
+func (a *sessionAgent) swarmTaskFor(sessionID string) (string, bool) {
+	if a.isSubAgent || a.swarmTask == nil || sessionID == "" {
+		return "", false
+	}
+	return a.swarmTask(sessionID)
+}
+
+// workersGate keeps an orchestrator or swarm coordinator from ending its turn
+// while workers it started in the background are still running or their answers
+// are unread: a report written then would claim results nobody has seen. The
+// caller holds l.mu.
 func (a *sessionAgent) workersGate(sessionID string, l *evaluatorLedger) (evaluatorDecision, bool) {
-	if !a.orchestrating() || !a.harnessOptions().GateEnabled("background_workers") {
+	if !(a.orchestrating() || a.isSwarmSession(sessionID)) || !a.harnessOptions().GateEnabled("background_workers") {
 		return evaluatorDecision{}, false
 	}
 	decision, stop := workersDecision(sharedBackgroundRuns.pending(sessionID), l)

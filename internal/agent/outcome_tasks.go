@@ -217,6 +217,13 @@ func (a *sessionAgent) sharedCompletionPrompt(ctx context.Context, sessionID str
 	if a.isSubAgent || a.engineering == nil || a.sessions == nil || result == nil || ctx.Err() != nil || queued > 0 || len(result.Steps) == 0 {
 		return sharedContinuation{}
 	}
+	// A swarm that was independently verified and announced done has no
+	// further work: its todos stay in the applied phase but re-verifying
+	// them would only repeat the verifier's checks.
+	if a.swarmVerified(sessionID) {
+		a.traceSwarmFinish(sessionID, "shared_continuation_skipped")
+		return sharedContinuation{}
+	}
 	steps := result.Steps
 	worked := turnWorkedOnSharedTask(steps) || len(continuation) > 0 && continuation[0]
 	// A desktop turn without a task plan still answers for effects the

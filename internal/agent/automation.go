@@ -45,6 +45,7 @@ func (c *coordinator) automationLoop(ctx context.Context) {
 			return
 		case <-ticker.C:
 			c.idleCompactionTick(ctx)
+			c.harnessTuneTick(ctx)
 			if err := c.AutomationTick(ctx); err != nil && ctx.Err() == nil {
 				slog.Warn("Automation tick failed", "error", err)
 			}

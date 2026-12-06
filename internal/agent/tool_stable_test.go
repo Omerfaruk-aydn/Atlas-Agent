@@ -178,14 +178,16 @@ func TestStableToolListKeepsItsOrderWhenThePaletteChanges(t *testing.T) {
 // these limits keep a change that grows it from passing unnoticed. Raise one
 // only with the measured reason in the commit.
 //
-// Measured when they were set: tools 71.4 KB (100 tools), system 47.5 KB,
+// Measured when they were set: tools 71.4 KB (100 tools), system 47.5 KB
+// (68.6 KB after automatic mode selection folds the matching browser-operator
+// mode and its role skill into the cached system prompt),
 // capability index 2.1 KB, tool_pipeline 13.5 KB, browser 23.7 KB. Before
 // the pipeline wrote the browser request out once and the short schemas
 // carried their own hints, the same request had tools 81 KB, pipeline
 // 23.8 KB and index 6.6 KB.
 var prefixBudget = struct {
 	tools, system, index, pipeline, browser int
-}{tools: 74_000, system: 50_000, index: 2_400, pipeline: 14_000, browser: 24_500}
+}{tools: 74_000, system: 72_000, index: 2_400, pipeline: 14_000, browser: 24_500}
 
 func TestStablePrefixStaysWithinBudget(t *testing.T) {
 	h := newPayloadCoordinator(t, wireOpenAI, stableTools, automationToolsBrowserOnly,

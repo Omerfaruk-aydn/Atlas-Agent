@@ -84,3 +84,11 @@ func QRSVG(text string) (string, error) {
 	), nil
 }
 
+// QRDataURL renders text as a base64-encoded SVG data URL suitable for <img src>.
+func QRDataURL(text string) (string, error) {
+	svg, err := QRSVG(text)
+	if err != nil {
+		return "", err
+	}
+	return "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(svg)), nil
+}

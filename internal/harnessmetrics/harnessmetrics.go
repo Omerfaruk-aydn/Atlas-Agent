@@ -206,6 +206,8 @@ type Summary struct {
 	Checks map[string][]string
 	// Router is what the automatic model router did.
 	Router RouterTotals
+	// Arbitrage is what model arbitrage did.
+	Arbitrage ArbitrageTotals
 }
 
 // Summarize aggregates events.
@@ -229,6 +231,7 @@ func Summarize(events []Event) Summary {
 	}
 	s.Sessions = len(sessions)
 	s.Router = RouterSavings(events, "")
+	s.Arbitrage = ArbitrageSavings(events, "")
 	s.Checks = map[string][]string{}
 	for kind, counts := range checksByKind(events) {
 		for _, c := range counts[:min(len(counts), 5)] {
@@ -297,6 +300,11 @@ func Format(s Summary, since time.Time) string {
 
 	if line := FormatRouterSavings(s.Router); line != "" {
 		section("\nModel router")
+		b.WriteString("  " + line + "\n")
+	}
+
+	if line := FormatArbitrageSavings(s.Arbitrage); line != "" {
+		section("\nModel arbitrage")
 		b.WriteString("  " + line + "\n")
 	}
 

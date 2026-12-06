@@ -118,7 +118,7 @@ func RecurringSignatures(root string) map[string]bool {
 // MineOptions control MineCorpus.
 type MineOptions struct {
 	// MinHardness is the lowest score a case needs; zero means
-	// DefaultMinHardness.
+	// DefaultMinHardness and a negative value means no minimum.
 	MinHardness int
 	// MaxTasks caps how many tasks are exported; zero means no cap beyond
 	// the bench limit.
@@ -137,8 +137,12 @@ type MineOptions struct {
 // every case considered, hardest first.
 func MineCorpus(ctx context.Context, cases []harnessmetrics.Case, suite string, opts MineOptions) ([]MinedTask, error) {
 	minHardness := opts.MinHardness
-	if minHardness <= 0 {
+	switch {
+	case minHardness == 0:
 		minHardness = DefaultMinHardness
+	case minHardness < 0:
+		// A negative minimum keeps every case; hardness only orders them.
+		minHardness = 0
 	}
 	limit := opts.MaxTasks
 	if limit <= 0 || limit > benchMaxTasks {

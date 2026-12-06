@@ -312,6 +312,16 @@ textarea.input { resize: vertical; min-height: 72px; }
 .md code { font-family: var(--mono); font-size: 14px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; overflow-wrap: anywhere; }
 .md pre { margin: var(--s2) 0; padding: var(--s3); background: var(--code-bg); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; max-width: 100%; }
 .md pre code { border: 0; padding: 0; background: none; white-space: pre; overflow-wrap: normal; font-size: 13px; line-height: 1.5; display: block; }
+.code-block { margin: var(--s2) 0; border: 1px solid var(--line); border-radius: 12px; background: var(--code-bg); overflow: hidden; }
+.code-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); padding: 6px 10px 6px 12px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--bg-3) 55%, var(--code-bg)); }
+.code-lang { font-family: var(--mono); font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--text-2); }
+.code-copy, .msg-copy { display: inline-flex; align-items: center; gap: 5px; border: 1px solid transparent; background: transparent; color: var(--text-2); border-radius: var(--r-pill); padding: 3px 9px; font-size: 12.5px; font-weight: 500; cursor: pointer; min-height: 28px; }
+.code-copy svg, .msg-copy svg { width: 14px; height: 14px; }
+.code-copy:active, .msg-copy:active { background: var(--overlay); }
+.code-copy[data-copied="true"], .msg-copy[data-copied="true"] { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 35%, transparent); background: color-mix(in srgb, var(--ok) 10%, transparent); }
+.code-block pre { margin: 0; border: 0; border-radius: 0; }
+.msg-foot { display: flex; align-items: center; gap: var(--s2); margin-top: 6px; color: var(--text-2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.msg-foot .msg-copy { margin-left: auto; }
 .md a { overflow-wrap: anywhere; }
 .msg-note { color: var(--text-2); font-size: 13px; margin-top: var(--s1); display: flex; align-items: center; gap: 6px; }
 .msg-note.bad { color: var(--danger); }

@@ -1,14 +1,20 @@
 package server
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net"
 	"net/http"
 	"path/filepath"
 	"sync"
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/config"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/mobile"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/version"
 )
 
+// RemotePairing holds a short-lived pairing URL and its SVG QR data URL.
 type RemotePairing struct {
 	URL       string `json:"url"`
 	QRDataURL string `json:"qr_data_url"`
@@ -230,6 +236,122 @@ func (c *controllerV1) handleGetWorkspaceRemote(w http.ResponseWriter, r *http.R
 	if _, err := c.backend.GetWorkspace(id); err != nil {
 		c.handleError(w, r, err)
 		return
+	}
+	st, err := c.remoteStatus(id, false)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonEncode(w, st)
+}
+
+func (c *controllerV1) handlePostWorkspaceRemoteStart(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	ws, err := c.backend.GetWorkspace(id)
+	if err != nil {
+		c.handleError(w, r, err)
+		return
+	}
+
+	var req remoteStartRequest
+	if r.Body != nil && r.ContentLength != 0 {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
+			http.Error(w, "invalid JSON body", http.StatusBadRequest)
+			return
+		}
+	}
+
+	if req.LANAddress != "" && !mobile.IsHomeNetworkAddress(req.LANAddress) {
+		http.Error(w, "invalid LAN address", http.StatusBadRequest)
+		return
+	}
+
+	if e, ok := c.server.remoteManager().get(id); ok && e.gw != nil {
+		// Already running with matching network selection; return current status + fresh QR.
+		if e.lan == req.LAN && e.selectedLAN == req.LANAddress {
+			st, err := c.remoteStatus(id, true)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			jsonEncode(w, st)
+			return
+		}
+	}
+
+	backendAPI, events, preview, err := mobile.FromApp(ws.App)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	opts := mobile.Options{
+		StateDir: remoteStateDir(),
+		Version:  version.Version,
+		Backend:  backendAPI,
+		Events:   events,
+		Preview:  preview,
+	}
+	if preview != nil {
+		opts.Screen = mobile.DesktopScreen()
+	}
+	if ws.Cfg != nil {
+		if ccfg := ws.Cfg.Config(); ccfg != nil {
+			dev := ccfg.Tools.Devices
+			opts.Listen = dev.MobileListen
+			opts.LAN = dev.MobileLAN
+			opts.Hosts = dev.MobileHosts
+			opts.TLSCert = dev.MobileTLSCert
+			opts.TLSKey = dev.MobileTLSKey
+			opts.RelayURL = dev.MobileRelayURL
+			opts.RelayTokenFile = dev.MobileRelayTokenFile
+		}
+	}
+
+	if req.LAN {
+		opts.LAN = true
+		if req.LANAddress != "" {
+			opts.Listen = net.JoinHostPort(req.LANAddress, "0")
+		} else if opts.Listen == "" {
+			opts.Listen = "0.0.0.0:0"
+		}
+	} else {
+		opts.LAN = false
+		if opts.Listen == "" {
+			opts.Listen = "127.0.0.1:0"
+		}
+	}
+
+	gw, err := mobile.Start(context.Background(), opts)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	if prev := c.server.remoteManager().set(id, &remoteEntry{
+		gw:          gw,
+		lan:         req.LAN,
+		selectedLAN: req.LANAddress,
+	}); prev != nil && prev.gw != nil {
+		_ = prev.gw.Close()
+	}
+
+	st, err := c.remoteStatus(id, true)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonEncode(w, st)
+}
+
+func (c *controllerV1) handlePostWorkspaceRemoteStop(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, err := c.backend.GetWorkspace(id); err != nil {
+		c.handleError(w, r, err)
+		return
+	}
+	if prev := c.server.remoteManager().remove(id); prev != nil && prev.gw != nil {
+		_ = prev.gw.Close()
 	}
 	st, err := c.remoteStatus(id, false)
 	if err != nil {

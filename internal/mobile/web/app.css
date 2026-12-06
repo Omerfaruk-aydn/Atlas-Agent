@@ -213,11 +213,23 @@ textarea.input { resize: vertical; min-height: 72px; }
 .search svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--text-2); width: 22px; height: 22px; }
 .search .input { padding-left: 46px; background: var(--bg-2); border-color: transparent; -webkit-appearance: none; appearance: none; }
 .search .input::placeholder { color: var(--text-2); }
+.list-filters { display: flex; align-items: center; gap: var(--s2); margin: var(--s2) 0 var(--s1); overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.list-filters::-webkit-scrollbar { display: none; }
+.filter-pill {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border-radius: var(--r-pill);
+  border: 1px solid var(--line); background: var(--bg-2); color: var(--text-2); font-size: 13.5px; font-weight: 500; cursor: pointer; white-space: nowrap; flex: none;
+}
+.filter-pill[aria-selected="true"] { background: var(--select); border-color: color-mix(in srgb, var(--brand) 45%, var(--line)); color: var(--brand-text); font-weight: 600; }
+.filter-count { font-size: 12px; opacity: .8; font-variant-numeric: tabular-nums; }
 .groups h2 { font-size: 15px; font-weight: 400; color: var(--text-2); margin: var(--s5) 0 0; padding-bottom: var(--s2); border-bottom: 1px solid var(--line); }
 .groups ul { list-style: none; margin: 0; padding: 0; }
 .task-row {
-  width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto auto 20px; align-items: center; gap: var(--s1) var(--s3); padding: 14px 2px; min-height: 64px; border: 0;
-  border-bottom: 1px solid var(--line); background: transparent; text-align: left; cursor: pointer;
+  width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto auto 20px; align-items: center; gap: var(--s1) var(--s3); padding: 14px 4px; min-height: 64px; border: 0;
+  border-bottom: 1px solid var(--line); background: transparent; text-align: left; cursor: pointer; border-radius: 10px;
+}
+.task-row[data-status="waiting"] {
+  box-shadow: inset 3px 0 0 var(--warn-dot); padding-left: 12px;
+  background: color-mix(in srgb, var(--warn-bg) 42%, transparent);
 }
 .task-row:active { background: var(--bg-2); }
 .task-main { flex: 1; min-width: 0; }

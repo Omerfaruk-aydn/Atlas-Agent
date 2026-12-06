@@ -543,6 +543,8 @@
     if (s.todos_total > 0 && s.todos_done === s.todos_total) return ["done", t("st_done"), "check"];
     return ["", t("st_ready"), ""];
   }
+  const haptic = () => { try { if (!reduceMotion.matches && navigator.vibrate) navigator.vibrate(8); } catch {} };
+
   function renderList() {
     const box = $("task-list");
     const msg = $("list-state");
@@ -977,6 +979,7 @@
   async function sendPrompt() {
     const text = $("prompt").value.trim();
     if (!text || !state.current || state.sending || state.conn !== "connected") return;
+    haptic();
     const id = state.current;
     state.sending = true;
     $("composer-note").textContent = t("sending");
@@ -1009,6 +1012,7 @@
     const d = state.detail;
     if (!d || !d.workflow || !d.workflow.available) return;
     if (action === "stop" && !confirm(t("stop_confirm"))) return;
+    haptic();
     if (b) b.disabled = true;
     try {
       await act("/api/sessions/" + encodeURIComponent(state.current) + "/control", { action, revision: d.workflow.revision });

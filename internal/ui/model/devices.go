@@ -129,7 +129,11 @@ func (m *UI) gatewayOptions() mobile.Options {
 // startGateway starts the phone gateway for the local workspace; it runs
 // inside a command, never on the UI goroutine.
 func startGateway(ws workspace.Workspace, opts mobile.Options) (*mobile.Gateway, error) {
-	backend, events, preview, err := mobile.FromWorkspace(ws)
+	aw, ok := ws.(*workspace.AppWorkspace)
+	if !ok || aw.App() == nil {
+		return nil, mobile.ErrRemoteWorkspace
+	}
+	backend, events, preview, err := mobile.FromApp(aw.App())
 	if err != nil {
 		return nil, err
 	}

@@ -9,9 +9,14 @@ import (
 	"image/png"
 	"time"
 
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/app"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/computer"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/engineering"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/message"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/permission"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/pubsub"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/question"
-	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/workspace"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/session"
 	xdraw "golang.org/x/image/draw"
 )
 
@@ -20,27 +25,83 @@ import (
 var ErrRemoteWorkspace = errors.New("phone control needs Atlas running in local mode (not ATLAS_AGENT_CLIENT_SERVER)")
 
 type appBackend struct {
-	workspace.Workspace
-	app *workspace.AppWorkspace
+	app *app.App
+}
+
+func (b appBackend) ListSessions(ctx context.Context) ([]session.Session, error) {
+	return b.app.Sessions.List(ctx)
+}
+
+func (b appBackend) GetSession(ctx context.Context, id string) (session.Session, error) {
+	return b.app.Sessions.Get(ctx, id)
+}
+
+func (b appBackend) ListMessages(ctx context.Context, sessionID string) ([]message.Message, error) {
+	return b.app.Messages.List(ctx, sessionID)
+}
+
+func (b appBackend) AgentRun(ctx context.Context, sessionID, prompt string, attachments ...message.Attachment) error {
+	if b.app.AgentCoordinator == nil {
+		return errors.New("agent coordinator not initialized")
+	}
+	_, err := b.app.AgentCoordinator.Run(ctx, sessionID, prompt, attachments...)
+	return err
+}
+
+func (b appBackend) AgentIsSessionBusy(sessionID string) bool {
+	return b.app.AgentCoordinator != nil && b.app.AgentCoordinator.IsSessionBusy(sessionID)
+}
+
+func (b appBackend) PermissionGrant(perm permission.PermissionRequest) bool {
+	return b.app.Permissions.Grant(perm)
+}
+
+func (b appBackend) PermissionGrantPersistent(perm permission.PermissionRequest) bool {
+	return b.app.Permissions.GrantPersistent(perm)
+}
+
+func (b appBackend) PermissionDeny(perm permission.PermissionRequest) bool {
+	return b.app.Permissions.Deny(perm)
 }
 
 func (b appBackend) QuestionAnswerRequest(id string, answers []question.Answer) bool {
-	return b.app.App().Questions.AnswerRequest(id, answers)
+	return b.app.Questions.AnswerRequest(id, answers)
 }
 
 func (b appBackend) QuestionCancelRequest(id string) bool {
-	return b.app.App().Questions.CancelRequest(id)
+	return b.app.Questions.CancelRequest(id)
 }
 
-// FromWorkspace adapts the running local workspace: the backend, the event
-// stream (the same one the TUI consumes) and a screen preview source.
-func FromWorkspace(ws workspace.Workspace) (Backend, func(context.Context) <-chan any, func() ([]byte, error), error) {
-	aw, ok := ws.(*workspace.AppWorkspace)
-	if !ok || aw.App() == nil {
+func (b appBackend) WorkflowSnapshot(ctx context.Context, id string) (engineering.WorkflowSnapshot, error) {
+	if b.app.AgentCoordinator == nil {
+		return engineering.WorkflowSnapshot{}, errors.New("agent coordinator not initialized")
+	}
+	return b.app.AgentCoordinator.WorkflowSnapshot(ctx, id)
+}
+
+func (b appBackend) WorkflowControl(ctx context.Context, id string, control engineering.WorkflowControl) error {
+	if b.app.AgentCoordinator == nil {
+		return errors.New("agent coordinator not initialized")
+	}
+	if err := b.app.AgentCoordinator.WorkflowControl(ctx, id, control); err != nil {
+		return err
+	}
+	snapshot, _ := b.app.AgentCoordinator.WorkflowSnapshot(ctx, id)
+	b.app.SendEvent(pubsub.Event[engineering.WorkflowChanged]{
+		Type:    pubsub.UpdatedEvent,
+		Payload: engineering.WorkflowChanged{SessionID: id, Revision: snapshot.Revision},
+	})
+	return nil
+}
+
+// FromApp adapts the running local app: the backend, the event stream (the
+// same one the TUI consumes) and a screen preview source.
+func FromApp(a *app.App) (Backend, func(context.Context) <-chan any, func() ([]byte, error), error) {
+	if a == nil {
 		return nil, nil, nil, ErrRemoteWorkspace
 	}
 	events := func(ctx context.Context) <-chan any {
-		src := aw.App().Events(ctx)
+		src := a.Events(ctx)
 		out := make(chan any, 256)
 		go func() {
 			defer close(out)
@@ -66,7 +127,7 @@ func FromWorkspace(ws workspace.Workspace) (Backend, func(context.Context) <-cha
 	if backend := computer.OpenOrNil(); backend != nil {
 		preview = func() ([]byte, error) { return screenPreview(backend) }
 	}
-	return appBackend{Workspace: ws, app: aw}, events, preview, nil
+	return appBackend{app: a}, events, preview, nil
 }
 
 // DesktopScreen returns the live screen source of this computer, or nil

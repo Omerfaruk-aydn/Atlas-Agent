@@ -842,6 +842,7 @@
       link.href = media.url;
       link.target = "_blank";
       link.rel = "noopener";
+      link.addEventListener("click", (e) => { e.preventDefault(); openLightbox(media.url); });
       const img = el("img");
       img.src = media.url;
       img.alt = t("view");
@@ -2308,7 +2309,12 @@
     if (open) { const first = $("task-menu").querySelector("button:not(.hidden):not(:disabled)"); if (first) first.focus(); }
   });
   document.addEventListener("click", (e) => { if (!$("task-menu").contains(e.target)) closeMenu(); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("task-menu").classList.contains("hidden")) { closeMenu(); $("menu-btn").focus(); } });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (!$("lightbox").classList.contains("hidden")) { closeLightbox(); return; }
+      if (!$("task-menu").classList.contains("hidden")) { closeMenu(); $("menu-btn").focus(); }
+    }
+  });
   $("m-pause").addEventListener("click", (e) => { closeMenu(); control("pause", e.currentTarget); });
   $("m-resume").addEventListener("click", (e) => { closeMenu(); control("resume", e.currentTarget); });
   $("m-refresh").addEventListener("click", () => { closeMenu(); manualRetry(); });

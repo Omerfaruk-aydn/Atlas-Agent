@@ -248,6 +248,22 @@
 .shortcut-prompt { color: var(--atlas-ink-3); font-size: var(--atlas-text-small); }
 .shortcut-clash { display: flex; align-items: center; flex-wrap: wrap; gap: var(--atlas-space-2); padding-block-end: var(--atlas-space-2); color: var(--atlas-ink-2); font-size: var(--atlas-text-small); }
 
+/* Remote Control */
+.remote-settings { display: flex; flex-direction: column; gap: var(--atlas-space-2); }
+.remote-status-head { display: flex; align-items: center; gap: var(--atlas-space-2); }
+.remote-actions { display: flex; gap: var(--atlas-space-2); }
+.remote-error { color: var(--atlas-danger); font-size: var(--atlas-text-small); margin: var(--atlas-space-1) 0; }
+.remote-qr-section { margin-block-start: var(--atlas-space-3); }
+.remote-qr-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--atlas-space-3); margin-block-end: var(--atlas-space-3); }
+.remote-qr-header .settings-heading { margin: 0; }
+.remote-qr-card { display: flex; align-items: center; gap: var(--atlas-space-4); padding: var(--atlas-space-4); border-radius: var(--atlas-radius-md); background: var(--atlas-surface-1); border: 1px solid var(--atlas-line-1); flex-wrap: wrap; }
+.remote-qr-frame { position: relative; padding: 14px; border-radius: var(--atlas-radius-md); background: #ffffff; line-height: 0; flex: none; box-shadow: 0 4px 16px rgba(0, 0, 0, .12); }
+.remote-qr-corner { position: absolute; inline-size: 14px; block-size: 14px; border-color: var(--atlas-ink-3); border-style: solid; pointer-events: none; }
+.remote-qr-corner.tl { top: 6px; left: 6px; border-width: 2px 0 0 2px; border-top-left-radius: 4px; }
+.remote-qr-corner.tr { top: 6px; right: 6px; border-width: 2px 2px 0 0; border-top-right-radius: 4px; }
+.remote-qr-corner.bl { bottom: 6px; left: 6px; border-width: 0 0 2px 2px; border-bottom-left-radius: 4px; }
+.remote-qr-corner.br { bottom: 6px; right: 6px; border-width: 0 2px 2px 0; border-bottom-right-radius: 4px; }
+
 /* Providers */
 .providers { display: flex; flex-direction: column; gap: var(--atlas-space-4); min-block-size: 0; }
 .provider-group-head { display: flex; flex-direction: column; gap: 2px; padding-block-end: var(--atlas-space-2); border-block-end: 1px solid var(--atlas-line-1); font-weight: var(--atlas-weight-medium); }

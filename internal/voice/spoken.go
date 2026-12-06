@@ -11,66 +11,84 @@ import (
 // Phrases are the fixed sentences the gateway says itself. They are never
 // produced by the model, so they cannot leak internal detail.
 type Phrases struct {
-	Greeting       string
-	Goodbye        string
-	Thinking       string
-	AgentError     string
-	ProviderError  string
-	Permission     string
-	ConfirmPrompt  string // %s is the action summary
-	Declined       string
-	Silence        string
-	TimeUp         string
-	CodeOmitted    string
-	TableOmitted   string
-	MoreItems      string // %d is the number of items left out
-	Link           string
-	NotUnderstood  string
-	BudgetExceeded string
-	SiteDown       string // %s site, %s error code
-	SiteRecovered  string // %s site
+	Greeting             string
+	Goodbye              string
+	Thinking             string
+	AgentError           string
+	ProviderError        string
+	Permission           string
+	ConfirmPrompt        string // %s is the action summary
+	Declined             string
+	Silence              string
+	TimeUp               string
+	CodeOmitted          string
+	TableOmitted         string
+	MoreItems            string // %d is the number of items left out
+	Link                 string
+	NotUnderstood        string
+	BudgetExceeded       string
+	SiteDown             string // %s site, %s error code
+	SiteRecovered        string // %s site
+	SwarmDone            string // %s workspace, %s task
+	SwarmStopped         string // %s workspace, %s task
+	SwarmFailed          string // %s workspace, %s detail
+	SwarmBudgetWarning   string // %s workspace, %s detail
+	SwarmBudgetExhausted string // %s workspace, %s detail
+	SwarmStalled         string // %s workspace, %s detail
 }
 
 var phraseTable = map[string]Phrases{
 	"tr": {
-		Greeting:       "Merhaba, ben Atlas. Seni dinliyorum.",
-		Goodbye:        "Görüşmek üzere.",
-		Thinking:       "Bir saniye, bakıyorum.",
-		AgentError:     "Üzgünüm, bu isteği şu an tamamlayamadım.",
-		ProviderError:  "Ses hizmetinde bir sorun oluştu, görüşmeyi kapatıyorum.",
-		Permission:     "Bu işlem için izin gerekiyor; telefondan onaylayamıyorum. Bilgisayardan devam edebilirsin.",
-		ConfirmPrompt:  "Onay gerekiyor: %s. Onaylıyor musun? Evet ya da hayır de.",
-		Declined:       "Tamam, yapmıyorum.",
-		Silence:        "Seni duyamıyorum, görüşmeyi kapatıyorum.",
-		TimeUp:         "Görüşme süresi doldu, kapatıyorum.",
-		CodeOmitted:    "Kod kısmını sesli okumuyorum.",
-		TableOmitted:   "Tabloyu sesli okumuyorum.",
-		MoreItems:      "ve %d madde daha.",
-		Link:           "bağlantı",
-		NotUnderstood:  "Anlayamadım, tekrar söyler misin?",
-		BudgetExceeded: "Bugünkü görüşme süresi doldu.",
-		SiteDown:       "%s sitesine ulaşılamıyor, hata: %s.",
-		SiteRecovered:  "%s sitesi yeniden çalışıyor.",
+		Greeting:             "Merhaba, ben Atlas. Seni dinliyorum.",
+		Goodbye:              "Görüşmek üzere.",
+		Thinking:             "Bir saniye, bakıyorum.",
+		AgentError:           "Üzgünüm, bu isteği şu an tamamlayamadım.",
+		ProviderError:        "Ses hizmetinde bir sorun oluştu, görüşmeyi kapatıyorum.",
+		Permission:           "Bu işlem için izin gerekiyor; telefondan onaylayamıyorum. Bilgisayardan devam edebilirsin.",
+		ConfirmPrompt:        "Onay gerekiyor: %s. Onaylıyor musun? Evet ya da hayır de.",
+		Declined:             "Tamam, yapmıyorum.",
+		Silence:              "Seni duyamıyorum, görüşmeyi kapatıyorum.",
+		TimeUp:               "Görüşme süresi doldu, kapatıyorum.",
+		CodeOmitted:          "Kod kısmını sesli okumuyorum.",
+		TableOmitted:         "Tabloyu sesli okumuyorum.",
+		MoreItems:            "ve %d madde daha.",
+		Link:                 "bağlantı",
+		NotUnderstood:        "Anlayamadım, tekrar söyler misin?",
+		BudgetExceeded:       "Bugünkü görüşme süresi doldu.",
+		SiteDown:             "%s sitesine ulaşılamıyor, hata: %s.",
+		SiteRecovered:        "%s sitesi yeniden çalışıyor.",
+		SwarmDone:            "%s projesindeki swarm tamamlandı: %s.",
+		SwarmStopped:         "%s projesindeki swarm durduruldu: %s.",
+		SwarmFailed:          "%s projesindeki swarm başarısız oldu: %s.",
+		SwarmBudgetWarning:   "%s projesindeki swarm bütçe uyarısına ulaştı: %s.",
+		SwarmBudgetExhausted: "%s projesindeki swarm bütçesi tükendi: %s.",
+		SwarmStalled:         "%s projesindeki swarm durakladı: %s.",
 	},
 	"en": {
-		Greeting:       "Hi, this is Atlas. I'm listening.",
-		Goodbye:        "Talk to you later.",
-		Thinking:       "One moment, let me check.",
-		AgentError:     "Sorry, I couldn't finish that right now.",
-		ProviderError:  "The voice service had a problem, so I'm ending the call.",
-		Permission:     "That needs a permission I can't grant over the phone. You can continue on your computer.",
-		ConfirmPrompt:  "Confirmation needed: %s. Do you confirm? Say yes or no.",
-		Declined:       "Okay, I won't do it.",
-		Silence:        "I can't hear you, so I'm ending the call.",
-		TimeUp:         "We're out of time for this call. Goodbye.",
-		CodeOmitted:    "I'm skipping the code.",
-		TableOmitted:   "I'm skipping the table.",
-		MoreItems:      "and %d more.",
-		Link:           "a link",
-		NotUnderstood:  "Sorry, could you say that again?",
-		BudgetExceeded: "Today's call time is used up.",
-		SiteDown:       "%s is unreachable, error: %s.",
-		SiteRecovered:  "%s is back up.",
+		Greeting:             "Hi, this is Atlas. I'm listening.",
+		Goodbye:              "Talk to you later.",
+		Thinking:             "One moment, let me check.",
+		AgentError:           "Sorry, I couldn't finish that right now.",
+		ProviderError:        "The voice service had a problem, so I'm ending the call.",
+		Permission:           "That needs a permission I can't grant over the phone. You can continue on your computer.",
+		ConfirmPrompt:        "Confirmation needed: %s. Do you confirm? Say yes or no.",
+		Declined:             "Okay, I won't do it.",
+		Silence:              "I can't hear you, so I'm ending the call.",
+		TimeUp:               "We're out of time for this call. Goodbye.",
+		CodeOmitted:          "I'm skipping the code.",
+		TableOmitted:         "I'm skipping the table.",
+		MoreItems:            "and %d more.",
+		Link:                 "a link",
+		NotUnderstood:        "Sorry, could you say that again?",
+		BudgetExceeded:       "Today's call time is used up.",
+		SiteDown:             "%s is unreachable, error: %s.",
+		SiteRecovered:        "%s is back up.",
+		SwarmDone:            "Swarm in %s finished: %s.",
+		SwarmStopped:         "Swarm in %s was stopped: %s.",
+		SwarmFailed:          "Swarm in %s failed: %s.",
+		SwarmBudgetWarning:   "Swarm in %s reached a budget warning: %s.",
+		SwarmBudgetExhausted: "Swarm in %s exhausted its budget: %s.",
+		SwarmStalled:         "Swarm in %s appears stalled: %s.",
 	},
 }
 

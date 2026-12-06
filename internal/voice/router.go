@@ -277,6 +277,59 @@ func (r *Router) attempt(ctx context.Context, req OwnerCallRequest, owner string
 	}
 }
 
+// NotifyOwner sends a deduplicated written notification to the owner over the
+// first working configured written channel (WhatsApp, Telegram, or SMS).
+func (r *Router) NotifyOwner(ctx context.Context, eventID, text string) ([]string, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return nil, Errorf(CodeInvalidInput, "notify owner", errors.New("message is required"))
+	}
+	if eventID == "" {
+		eventID = DefaultEventID(text, r.opts.Now())
+	}
+	if !r.cfg.Enabled {
+		return nil, ErrServiceDisabled
+	}
+	marker := "notify:" + eventID
+	_, claimed, err := r.opts.Store.ClaimEvent(eventID, marker)
+	if err != nil {
+		return nil, err
+	}
+	if !claimed {
+		return nil, nil
+	}
+	channels := r.cfg.Outbound.Fallback
+	if len(channels) == 0 {
+		for _, ch := range []string{ChannelWhatsAppText, ChannelTelegram, ChannelSMS} {
+			if _, ok := r.notifiers[ch]; ok {
+				channels = append(channels, ch)
+			}
+		}
+	}
+	var sent []string
+	body := "Atlas: " + text
+	for _, ch := range channels {
+		n, ok := r.notifiers[ch]
+		if !ok {
+			continue
+		}
+		nctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		err := n.Notify(nctx, body)
+		cancel()
+		if err != nil {
+			slog.Warn("Written owner notification failed", "channel", ch, "error", err)
+			continue
+		}
+		sent = append(sent, ch)
+		break
+	}
+	if len(sent) == 0 {
+		_ = r.opts.Store.ReleaseEvent(eventID, marker)
+		return nil, Errorf(CodeNotConfigured, "notify owner", errors.New("no written notification channel delivered the message"))
+	}
+	return sent, nil
+}
+
 // fallback sends the reason over the configured written channels and
 // returns the channels that accepted it.
 func (r *Router) fallback(ctx context.Context, req OwnerCallRequest) []string {

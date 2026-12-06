@@ -257,6 +257,13 @@ me when it's back" on a call arms the recovery call through the
 timeouts, DNS and TLS failures count as failures; other statuses only when
 listed in `down_statuses`.
 
+## Swarm control and proactive alerts
+
+You can check swarm status, stop individual workers, stop a swarm, or send
+instructions to the swarm lead during a call using `swarm_control`, and opt in
+to proactive WhatsApp, Telegram, or phone notifications under
+`tools.voice_calls.swarm_notify`. See [docs/swarm-voice.md](swarm-voice.md).
+
 ## What is not verified live
 
 The provider and transport code is tested against fake ElevenLabs and

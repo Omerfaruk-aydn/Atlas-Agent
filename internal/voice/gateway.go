@@ -540,7 +540,9 @@ func (g *Gateway) turnPrompt(callID, turnID, callContext, text string) string {
 	b.WriteString("Before creating, changing or deleting a calendar event, say its date, timezone, start time, end time or duration and attendees; the caller is asked to confirm every such action and may decline. ")
 	b.WriteString("Sending email is not available during calls: offer to create a draft instead. ")
 	b.WriteString("If a tool is refused or needs a permission, say briefly that it has to be done on the computer. ")
-	b.WriteString("If the caller asks to be told when a monitored site recovers, use the site_monitor tool.\n")
+	b.WriteString("If the caller asks to be told when a monitored site recovers, use the site_monitor tool. ")
+	b.WriteString("If the caller asks about the swarm, its workers, or wants to stop or instruct it, use the swarm_control tool. ")
+	b.WriteString("If the caller asks about the live debugging session (why a variable has a value, where the program is stopped, who called a function, how the hypotheses are going), use the debug_ask tool and read its answer back.\n")
 	if callContext != "" {
 		b.WriteString("Call context: ")
 		b.WriteString(callContext)

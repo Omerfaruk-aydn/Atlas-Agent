@@ -108,10 +108,25 @@ type SiteCheck struct {
 	OK     bool      `json:"ok"`
 }
 
+// SwarmWatchState is the persisted watch and dedup state for one swarm
+// session.
+type SwarmWatchState struct {
+	Key         string    `json:"key"`
+	WorkspaceID string    `json:"workspace_id"`
+	Workspace   string    `json:"workspace,omitempty"`
+	SessionID   string    `json:"session_id"`
+	Task        string    `json:"task,omitempty"`
+	StartedAt   string    `json:"started_at,omitempty"`
+	Active      bool      `json:"active"`
+	LastSeen    time.Time `json:"last_seen,omitzero"`
+	Notified    []string  `json:"notified,omitempty"`
+}
+
 type storeData struct {
-	Calls  []CallRecord         `json:"calls"`
-	Events map[string]string    `json:"events"`
-	Sites  map[string]SiteState `json:"sites"`
+	Calls  []CallRecord               `json:"calls"`
+	Events map[string]string          `json:"events"`
+	Sites  map[string]SiteState       `json:"sites"`
+	Swarms map[string]SwarmWatchState `json:"swarms,omitempty"`
 }
 
 const (
@@ -150,12 +165,19 @@ func OpenStore(dir string) (*Store, error) {
 	if s.data.Sites == nil {
 		s.data.Sites = map[string]SiteState{}
 	}
+	if s.data.Swarms == nil {
+		s.data.Swarms = map[string]SwarmWatchState{}
+	}
 	return s, nil
 }
 
 // NewMemoryStore returns a store that never touches disk, for tests.
 func NewMemoryStore() *Store {
-	return &Store{data: storeData{Events: map[string]string{}, Sites: map[string]SiteState{}}}
+	return &Store{data: storeData{
+		Events: map[string]string{},
+		Sites:  map[string]SiteState{},
+		Swarms: map[string]SwarmWatchState{},
+	}}
 }
 
 func (s *Store) saveLocked() error {
@@ -339,5 +361,41 @@ func (s *Store) Sites() []SiteState {
 		out = append(out, st)
 	}
 	slices.SortFunc(out, func(a, b SiteState) int { return cmp.Compare(a.Name, b.Name) })
+	return out
+}
+
+// Swarm returns a watched swarm's persisted state.
+func (s *Store) Swarm(key string) SwarmWatchState {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st, ok := s.data.Swarms[key]
+	if !ok {
+		return SwarmWatchState{Key: key}
+	}
+	st.Notified = slices.Clone(st.Notified)
+	return st
+}
+
+// PutSwarm stores a watched swarm's state.
+func (s *Store) PutSwarm(st SwarmWatchState) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(st.Notified) > maxSiteChecks {
+		st.Notified = st.Notified[len(st.Notified)-maxSiteChecks:]
+	}
+	s.data.Swarms[st.Key] = st
+	return s.saveLocked()
+}
+
+// Swarms returns every watched swarm's persisted state.
+func (s *Store) Swarms() []SwarmWatchState {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]SwarmWatchState, 0, len(s.data.Swarms))
+	for _, st := range s.data.Swarms {
+		st.Notified = slices.Clone(st.Notified)
+		out = append(out, st)
+	}
+	slices.SortFunc(out, func(a, b SwarmWatchState) int { return cmp.Compare(a.Key, b.Key) })
 	return out
 }

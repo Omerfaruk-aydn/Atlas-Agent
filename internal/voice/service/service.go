@@ -37,6 +37,8 @@ type Options struct {
 	Providers voice.Providers
 	// Dialer overrides the transport's dialer, for tests.
 	Dialer voice.Dialer
+	// SwarmLister overrides how active swarms are discovered, for tests.
+	SwarmLister voice.SwarmLister
 }
 
 // PublicTransport is a call transport that serves webhooks on the public
@@ -48,16 +50,17 @@ type PublicTransport interface {
 
 // Service is a running voice assistant.
 type Service struct {
-	cfg       voice.Config
-	dataDir   string
-	Store     *voice.Store
-	Budget    *voice.Budget
-	Gateway   *voice.Gateway
-	Router    *voice.Router
-	Monitor   *voice.Monitor
-	Transport PublicTransport
-	token     string
-	notifyWG  sync.WaitGroup
+	cfg          voice.Config
+	dataDir      string
+	Store        *voice.Store
+	Budget       *voice.Budget
+	Gateway      *voice.Gateway
+	Router       *voice.Router
+	Monitor      *voice.Monitor
+	SwarmWatcher *voice.SwarmWatcher
+	Transport    PublicTransport
+	token        string
+	notifyWG     sync.WaitGroup
 }
 
 // New validates the configuration and builds the service. It contacts no
@@ -143,6 +146,13 @@ func New(opts Options) (*Service, error) {
 	if len(cfg.Monitor.Sites) > 0 {
 		s.Monitor = voice.NewMonitor(cfg.Monitor, store, nil, s.onSiteEvent, nil)
 	}
+	if cfg.SwarmNotify.Enabled {
+		lister := opts.SwarmLister
+		if lister == nil {
+			lister = atlasSwarmLister{}
+		}
+		s.SwarmWatcher = voice.NewSwarmWatcher(cfg.SwarmNotify, store, lister, s.onSwarmEvent, nil)
+	}
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
 		return nil, err
@@ -197,6 +207,44 @@ func (s *Service) onSiteEvent(ctx context.Context, ev voice.SiteEvent) {
 			return
 		}
 		slog.Info("Called owner about site", "site", ev.Site, "event", ev.Kind, "result", res.Result)
+	}()
+}
+
+// onSwarmEvent delivers a proactive swarm notification via phone call (for
+// events listed in swarm_notify.call_on) or written message (WhatsApp,
+// Telegram, SMS). The event id ensures each transition is delivered once.
+func (s *Service) onSwarmEvent(ctx context.Context, ev voice.SwarmEvent) {
+	p := voice.PhrasesFor(s.cfg.Language)
+	reason := voice.FormatSwarmEventMessage(ev, p)
+	s.notifyWG.Add(1)
+	go func() {
+		defer s.notifyWG.Done()
+		bg := context.WithoutCancel(ctx)
+		if s.cfg.SwarmNotify.ShouldCall(ev.Kind) {
+			priority := s.cfg.SwarmNotify.Priority
+			if ev.Kind == voice.SwarmEventFailed || ev.Kind == voice.SwarmEventBudgetExhausted {
+				priority = voice.PriorityUrgent
+			}
+			res, err := s.Router.CallOwner(bg, voice.OwnerCallRequest{
+				Reason:   reason,
+				Priority: priority,
+				EventID:  ev.EventID,
+			})
+			if err != nil {
+				slog.Warn("Failed to call owner about swarm", "workspace", ev.Workspace, "event", ev.Kind, "code", voice.CodeOf(err))
+				return
+			}
+			slog.Info("Called owner about swarm", "workspace", ev.Workspace, "event", ev.Kind, "result", res.Result)
+			return
+		}
+		channels, err := s.Router.NotifyOwner(bg, ev.EventID, reason)
+		if err != nil {
+			slog.Warn("Failed to notify owner about swarm", "workspace", ev.Workspace, "event", ev.Kind, "code", voice.CodeOf(err))
+			return
+		}
+		if len(channels) > 0 {
+			slog.Info("Notified owner about swarm", "workspace", ev.Workspace, "event", ev.Kind, "channels", channels)
+		}
 	}()
 }
 
@@ -257,6 +305,15 @@ func (s *Service) Run(ctx context.Context) error {
 		}()
 	}
 
+	var swarmDone chan struct{}
+	if s.SwarmWatcher != nil {
+		swarmDone = make(chan struct{})
+		go func() {
+			defer close(swarmDone)
+			s.SwarmWatcher.Run(ctx)
+		}()
+	}
+
 	var runErr error
 	select {
 	case <-ctx.Done():
@@ -276,6 +333,9 @@ func (s *Service) Run(ctx context.Context) error {
 	}
 	if monitorDone != nil {
 		<-monitorDone
+	}
+	if swarmDone != nil {
+		<-swarmDone
 	}
 	s.notifyWG.Wait()
 	return runErr

@@ -57,15 +57,16 @@ type Config struct {
 	// StoreTranscripts defaults to true; transcripts stay on this machine.
 	StoreTranscripts *bool `json:"store_transcripts,omitempty" jsonschema:"description=Keep call transcripts on this machine,default=true"`
 
-	Owner      OwnerConfig      `json:"owner,omitzero"`
-	Outbound   OutboundConfig   `json:"outbound,omitzero"`
-	Listen     ListenConfig     `json:"listen,omitzero"`
-	ElevenLabs ElevenLabsConfig `json:"elevenlabs,omitzero"`
-	Twilio     TwilioConfig     `json:"twilio,omitzero"`
-	WhatsApp   WhatsAppConfig   `json:"whatsapp,omitzero"`
-	Telegram   TelegramConfig   `json:"telegram,omitzero"`
-	ToolPolicy ToolPolicyConfig `json:"tool_policy,omitzero"`
-	Monitor    MonitorConfig    `json:"monitor,omitzero"`
+	Owner       OwnerConfig       `json:"owner,omitzero"`
+	Outbound    OutboundConfig    `json:"outbound,omitzero"`
+	Listen      ListenConfig      `json:"listen,omitzero"`
+	ElevenLabs  ElevenLabsConfig  `json:"elevenlabs,omitzero"`
+	Twilio      TwilioConfig      `json:"twilio,omitzero"`
+	WhatsApp    WhatsAppConfig    `json:"whatsapp,omitzero"`
+	Telegram    TelegramConfig    `json:"telegram,omitzero"`
+	ToolPolicy  ToolPolicyConfig  `json:"tool_policy,omitzero"`
+	Monitor     MonitorConfig     `json:"monitor,omitzero"`
+	SwarmNotify SwarmNotifyConfig `json:"swarm_notify,omitzero"`
 }
 
 // OwnerConfig is the only person the assistant talks to.
@@ -186,6 +187,56 @@ type SiteConfig struct {
 	Priority         string `json:"priority,omitempty" jsonschema:"enum=normal,enum=urgent,default=urgent"`
 }
 
+// Swarm notification event names.
+const (
+	SwarmEventDone            = "done"
+	SwarmEventStopped         = "stopped"
+	SwarmEventFailed          = "failed"
+	SwarmEventBudgetWarning   = "budget_warning"
+	SwarmEventBudgetExhausted = "budget_exhausted"
+	SwarmEventStalled         = "stalled"
+)
+
+// SwarmNotifyConfig configures proactive notifications for active swarms.
+type SwarmNotifyConfig struct {
+	Enabled           bool     `json:"enabled,omitempty" jsonschema:"description=Watch active swarms and notify the owner on key events. Off by default."`
+	Events            []string `json:"events,omitempty" jsonschema:"description=Swarm events to notify on: done, stopped, failed, budget_warning, budget_exhausted, stalled"`
+	CallOn            []string `json:"call_on,omitempty" jsonschema:"description=Subset of events that place an outbound phone call instead of a written message (for example failed or budget_exhausted)"`
+	PollSeconds       int      `json:"poll_seconds,omitempty" jsonschema:"description=Polling interval in seconds when watching swarms,default=15"`
+	MaxBackoffSeconds int      `json:"max_backoff_seconds,omitempty" jsonschema:"description=Maximum backoff interval in seconds after server errors,default=120"`
+	Priority          string   `json:"priority,omitempty" jsonschema:"enum=normal,enum=urgent,default=normal"`
+}
+
+// WantsEvent reports whether kind is enabled for notification.
+func (s SwarmNotifyConfig) WantsEvent(kind string) bool {
+	for _, e := range s.Events {
+		if strings.EqualFold(strings.TrimSpace(e), kind) {
+			return true
+		}
+	}
+	return false
+}
+
+// ShouldCall reports whether kind should place a phone call instead of a
+// written message.
+func (s SwarmNotifyConfig) ShouldCall(kind string) bool {
+	for _, e := range s.CallOn {
+		if strings.EqualFold(strings.TrimSpace(e), kind) {
+			return true
+		}
+	}
+	return false
+}
+
+func validSwarmEvent(e string) bool {
+	switch strings.ToLower(strings.TrimSpace(e)) {
+	case SwarmEventDone, SwarmEventStopped, SwarmEventFailed, SwarmEventBudgetWarning, SwarmEventBudgetExhausted, SwarmEventStalled:
+		return true
+	default:
+		return false
+	}
+}
+
 // WithDefaults returns c with every unset field at its default.
 func (c Config) WithDefaults() Config {
 	c.Provider = cmp.Or(c.Provider, DefaultProvider)
@@ -215,6 +266,19 @@ func (c Config) WithDefaults() Config {
 		s.TimeoutSeconds = cmp.Or(s.TimeoutSeconds, 10)
 		s.FailureThreshold = cmp.Or(s.FailureThreshold, 2)
 		s.Priority = cmp.Or(s.Priority, PriorityUrgent)
+	}
+	c.SwarmNotify.PollSeconds = cmp.Or(c.SwarmNotify.PollSeconds, 15)
+	c.SwarmNotify.MaxBackoffSeconds = cmp.Or(c.SwarmNotify.MaxBackoffSeconds, 120)
+	c.SwarmNotify.Priority = cmp.Or(c.SwarmNotify.Priority, PriorityNormal)
+	if c.SwarmNotify.Enabled && len(c.SwarmNotify.Events) == 0 {
+		c.SwarmNotify.Events = []string{
+			SwarmEventDone,
+			SwarmEventStopped,
+			SwarmEventFailed,
+			SwarmEventBudgetWarning,
+			SwarmEventBudgetExhausted,
+			SwarmEventStalled,
+		}
 	}
 	return c
 }
@@ -322,6 +386,25 @@ func (c Config) Validate(env func(string) string) error {
 		if err := s.validate(); err != nil {
 			errs = append(errs, err)
 		}
+	}
+	for _, e := range c.SwarmNotify.Events {
+		if !validSwarmEvent(e) {
+			add("swarm_notify.events entry %q must be one of done, stopped, failed, budget_warning, budget_exhausted, stalled", e)
+		}
+	}
+	for _, e := range c.SwarmNotify.CallOn {
+		if !validSwarmEvent(e) {
+			add("swarm_notify.call_on entry %q must be one of done, stopped, failed, budget_warning, budget_exhausted, stalled", e)
+		}
+	}
+	if c.SwarmNotify.PollSeconds < 5 || c.SwarmNotify.PollSeconds > 3600 {
+		add("swarm_notify.poll_seconds must be between 5 and 3600")
+	}
+	if c.SwarmNotify.MaxBackoffSeconds < c.SwarmNotify.PollSeconds || c.SwarmNotify.MaxBackoffSeconds > 3600 {
+		add("swarm_notify.max_backoff_seconds must be between poll_seconds and 3600")
+	}
+	if c.SwarmNotify.Priority != PriorityNormal && c.SwarmNotify.Priority != PriorityUrgent {
+		add("swarm_notify.priority must be normal or urgent")
 	}
 	if !loopbackAddr(c.Listen.ControlAddr) {
 		add("listen.control_addr must be a loopback address")

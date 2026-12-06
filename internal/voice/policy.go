@@ -87,10 +87,43 @@ func (p ToolPolicy) Decide(name string) ToolDecision {
 	if matchAny(p.block, n) || matchAny(p.mail, n) {
 		return ToolBlock
 	}
+	// A spoken question to the live debugger is read-only: it never resumes
+	// the program.
+	if n == "debug_ask" {
+		return ToolAllow
+	}
 	if matchAny(p.allow, n) || (p.readOnly != nil && p.readOnly(name)) {
 		return ToolAllow
 	}
 	return ToolConfirm
+}
+
+// DecideCall classifies a tool call using both its name and JSON input.
+// Multi-action tools such as swarm_control separate read-only actions
+// (status, list) from state-changing actions (stop_worker, stop_swarm,
+// message) so read-only queries run without confirmation while mutations
+// require spoken confirmation.
+func (p ToolPolicy) DecideCall(name, input string) ToolDecision {
+	n := strings.ToLower(name)
+	if matchAny(p.block, n) || matchAny(p.mail, n) {
+		return ToolBlock
+	}
+	if n == "swarm_control" {
+		var args struct {
+			Action string `json:"action"`
+		}
+		if err := json.Unmarshal([]byte(input), &args); err == nil {
+			switch strings.ToLower(strings.TrimSpace(args.Action)) {
+			case "status", "list":
+				return ToolAllow
+			}
+		}
+		if matchAny(p.allow, n) {
+			return ToolAllow
+		}
+		return ToolConfirm
+	}
+	return p.Decide(name)
 }
 
 // ConfirmRequest is a pending spoken confirmation.
@@ -147,7 +180,7 @@ func (t *Turn) Authorize(ctx context.Context, toolName, input string) (Authoriza
 	if n := t.steps.Add(1); t.MaxSteps > 0 && int(n) > t.MaxSteps {
 		return Authorization{Reason: fmt.Sprintf("The tool-call budget for one spoken request (%d) is used up. Answer with what you have.", t.MaxSteps)}, nil
 	}
-	switch t.Policy.Decide(toolName) {
+	switch t.Policy.DecideCall(toolName, input) {
 	case ToolBlock:
 		return Authorization{Reason: fmt.Sprintf("%s cannot be used during a phone call. Tell the caller to do this on their computer.", toolName)}, nil
 	case ToolAllow:
@@ -169,6 +202,7 @@ func (t *Turn) Authorize(ctx context.Context, toolName, input string) (Authoriza
 // summaryKeys are read out first, in this order, so a calendar event's
 // date, time, duration and attendees are always part of the confirmation.
 var summaryKeys = []string{
+	"action", "worker", "message", "workspace", "session_id",
 	"summary", "title", "subject", "name", "date", "start", "start_time", "startTime",
 	"end", "end_time", "endTime", "duration", "duration_minutes", "timezone", "time_zone", "timeZone",
 	"attendees", "participants", "to", "recipient", "recipients", "location",

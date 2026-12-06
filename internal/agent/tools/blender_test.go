@@ -3,6 +3,7 @@ package tools
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -98,6 +99,47 @@ func TestBlenderToolRejectsBadInput(t *testing.T) {
 	resp, err := tool.Run(t.Context(), fantasy.ToolCall{ID: "2", Name: BlenderToolName, Input: `{"action":"status"}`})
 	require.NoError(t, err)
 	require.Contains(t, resp.Content, "No Blender session is running")
+}
+
+func TestBlenderToolRejectsMissingBlendAndDefaultScene(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	tool := NewBlenderTool(permission.NewPermissionService(root, true, nil), root)
+
+	// Missing .blend on save fails before starting Blender and never exports a default Cube.
+	resp, err := tool.Run(t.Context(), fantasy.ToolCall{
+		ID:    "missing-save",
+		Name:  BlenderToolName,
+		Input: `{"action":"save","file":"models/missing.blend","glb":"out.glb"}`,
+	})
+	require.NoError(t, err)
+	require.True(t, resp.IsError)
+	require.Contains(t, resp.Content, "does not exist")
+	_, statErr := os.Stat(filepath.Join(root, "out.glb"))
+	require.ErrorIs(t, statErr, os.ErrNotExist)
+
+	// Cold look with no .blend file fails instead of rendering the factory default Cube.
+	resp, err = tool.Run(t.Context(), fantasy.ToolCall{
+		ID:    "cold-look",
+		Name:  BlenderToolName,
+		Input: `{"action":"look"}`,
+	})
+	require.NoError(t, err)
+	require.True(t, resp.IsError)
+	require.Contains(t, resp.Content, "no Blender scene is loaded")
+
+	// A running session whose scene is still the untouched factory default refuses save/export.
+	sess := &blenderSession{
+		root:     root,
+		cmd:      &exec.Cmd{},
+		done:     make(chan struct{}),
+		hasScene: false,
+		logs:     newLineRing(blenderLogLines),
+	}
+	resp, err = sess.run(t.Context(), BlenderParams{Action: "save", File: "models/new.blend", GLB: "out.glb"})
+	require.NoError(t, err)
+	require.True(t, resp.IsError)
+	require.Contains(t, resp.Content, "untouched factory default scene")
 }
 
 // TestBlenderToolLiveSession drives a real Blender. It runs only when

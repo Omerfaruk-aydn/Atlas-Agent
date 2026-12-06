@@ -87,7 +87,11 @@ type blenderSession struct {
 	recover bool
 	// recovered says, once, that the session started from the autosave.
 	recovered bool
-	qa        qaTracker
+	// hasScene is true once the session opened an existing .blend/autosave or
+	// modified the scene via exec/restore, so an untouched factory default
+	// Cube is never exported or verified as the user's model.
+	hasScene bool
+	qa       qaTracker
 }
 
 var blenderSessions sync.Map // Project root -> *blenderSession.
@@ -233,6 +237,30 @@ func (s *blenderSession) alive() bool {
 	}
 }
 
+// hasLiveSceneFor reports whether a running Blender session already holds a
+// non-default user scene for model (or any model when model is empty).
+func (s *blenderSession) hasLiveSceneFor(model string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.alive() || !s.hasScene {
+		return false
+	}
+	trimmed := strings.TrimSpace(model)
+	if trimmed == "" {
+		return true
+	}
+	return filepath.ToSlash(trimmed) == s.file
+}
+
+func blenderActionRequiresScene(action string) bool {
+	switch action {
+	case "save", "look", "qa", "stats", "match", "compare":
+		return true
+	default:
+		return false
+	}
+}
+
 func (s *blenderSession) status() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -282,12 +310,15 @@ func (s *blenderSession) start(ctx context.Context) error {
 	args := []string{"--background", "--factory-startup"}
 	note := ""
 	autosave := filepath.Join(s.root, filepath.FromSlash(BlenderToolsDir), "live", "autosave.blend")
+	openedScene := false
 	switch {
 	case s.recover && fileExists(autosave):
 		args = append(args, autosave)
 		note = "opened the last autosave"
-	case s.file != "" && fileExists(filepath.Join(s.root, s.file)):
-		args = append(args, filepath.Join(s.root, s.file))
+		openedScene = true
+	case s.file != "" && fileExists(resolvePath(s.root, s.file)):
+		args = append(args, resolvePath(s.root, s.file))
+		openedScene = true
 	}
 	args = append(args, "--python", live, "--", "--port", strconv.Itoa(port), "--root", s.root, "--parent", strconv.Itoa(os.Getpid()))
 	if s.file != "" {
@@ -344,6 +375,7 @@ func (s *blenderSession) start(ctx context.Context) error {
 		return ctx.Err()
 	}
 	s.cmd, s.port, s.token, s.done = cmd, port, hex.EncodeToString(token), done
+	s.hasScene = openedScene
 	if note != "" {
 		s.recovered = true
 		s.recover = false
@@ -395,6 +427,29 @@ func (s *blenderSession) request(ctx context.Context, req map[string]any, timeou
 func (s *blenderSession) run(ctx context.Context, p BlenderParams) (fantasy.ToolResponse, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if blenderActionRequiresScene(p.Action) {
+		targetFile := filepath.ToSlash(strings.TrimSpace(p.File))
+		if targetFile == "" {
+			targetFile = s.file
+		}
+		if !s.alive() && !s.recover {
+			if targetFile == "" {
+				return fantasy.NewTextErrorResponse("no Blender scene is loaded: pass an existing .blend file or run exec first"), nil
+			}
+			if !fileExists(resolvePath(s.root, targetFile)) {
+				return fantasy.NewTextErrorResponse(fmt.Sprintf("Blender model file %q does not exist", targetFile)), nil
+			}
+		} else if s.alive() {
+			if !s.hasScene {
+				return fantasy.NewTextErrorResponse(fmt.Sprintf("cannot %s: the Blender scene is still the untouched factory default scene (default Cube); open an existing .blend file or build a model with exec first", p.Action)), nil
+			}
+			if p.Action != "save" {
+				if reqFile := filepath.ToSlash(strings.TrimSpace(p.File)); reqFile != "" && reqFile != s.file && !fileExists(resolvePath(s.root, reqFile)) {
+					return fantasy.NewTextErrorResponse(fmt.Sprintf("Blender model file %q does not exist", reqFile)), nil
+				}
+			}
+		}
+	}
 	if p.File != "" {
 		s.file = filepath.ToSlash(p.File)
 	}
@@ -470,6 +525,15 @@ func (s *blenderSession) run(ctx context.Context, p BlenderParams) (fantasy.Tool
 	}
 	if !reply.OK {
 		return fantasy.NewTextErrorResponse(text), nil
+	}
+	if p.Action == "restore" {
+		s.hasScene = true
+	} else if p.Action == "exec" {
+		if changed, ok := reply.Data["changed"].(bool); ok && changed {
+			s.hasScene = true
+		} else if p.Reset {
+			s.hasScene = true
+		}
 	}
 	if reply.Image != "" {
 		data, err := os.ReadFile(reply.Image)

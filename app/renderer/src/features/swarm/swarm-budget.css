@@ -1,0 +1,22 @@
+/* Budget card, worker limit and verifier badge for the Swarm panel. */
+.swarm-budget { padding: var(--atlas-space-2) var(--atlas-space-3); border-radius: var(--atlas-radius-md); background: var(--atlas-surface-1); border: 1px solid var(--atlas-line-2); display: flex; flex-direction: column; gap: var(--atlas-space-1_5); }
+.swarm-budget-figures { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--atlas-space-1) var(--atlas-space-3); font-size: var(--atlas-text-small); line-height: var(--atlas-lh-small); color: var(--atlas-ink); font-variant-numeric: tabular-nums; }
+.swarm-budget-label { font-weight: var(--atlas-weight-semibold); color: var(--atlas-ink-2); }
+.swarm-budget-note { font-weight: var(--atlas-weight-medium); }
+.swarm-budget-bar { block-size: 6px; border-radius: var(--atlas-radius-pill); background: var(--atlas-surface-2); overflow: hidden; }
+.swarm-budget-fill { block-size: 100%; border-radius: inherit; background: var(--atlas-info); transition: inline-size 200ms ease; }
+.swarm-budget[data-level="warning"] { background: var(--atlas-warning-bg); border-color: var(--atlas-warning-line); }
+.swarm-budget[data-level="warning"] .swarm-budget-note,
+.swarm-budget[data-level="warning"] .swarm-budget-label { color: var(--atlas-warning); }
+.swarm-budget[data-level="warning"] .swarm-budget-fill { background: var(--atlas-warning); }
+.swarm-budget[data-level="exhausted"] { background: var(--atlas-danger-bg); border-color: var(--atlas-danger-line); }
+.swarm-budget[data-level="exhausted"] .swarm-budget-note,
+.swarm-budget[data-level="exhausted"] .swarm-budget-label { color: var(--atlas-danger); }
+.swarm-budget[data-level="exhausted"] .swarm-budget-fill { background: var(--atlas-danger); }
+.swarm-name-group { display: flex; align-items: center; gap: var(--atlas-space-1_5); min-inline-size: 0; }
+.swarm-chip[data-state="verifier"] { background: var(--atlas-surface-2); color: var(--atlas-ink-2); border-color: var(--atlas-line-1); }
+.swarm-chip[data-state="red"] { background: var(--atlas-danger-bg); color: var(--atlas-danger); border-color: var(--atlas-danger-line); }
+.swarm-chip[data-state="red"][data-verdict="clean"] { background: var(--atlas-success-bg); color: var(--atlas-success); border-color: var(--atlas-success-line); }
+.swarm-chip[data-state="red"][data-verdict="findings"] { background: var(--atlas-warning-bg); color: var(--atlas-warning); border-color: var(--atlas-warning-line); }
+.swarm-chip[data-state="red"][data-verdict="invalid"] { background: var(--atlas-danger-bg); color: var(--atlas-danger); border-color: var(--atlas-danger-line); }
+.swarm-chip[data-state="ghost_user"] { background: var(--atlas-info-bg); color: var(--atlas-info); border-color: var(--atlas-info-line); }

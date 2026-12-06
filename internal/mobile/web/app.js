@@ -797,6 +797,13 @@
       s.scrollTop = keep;
       if (ol.childElementCount > before) { state.unseen = true; $("new-msgs").classList.remove("hidden"); }
     }
+    updateScrollFab();
+  }
+  function updateScrollFab() {
+    const s = $("scroll");
+    const far = s.scrollHeight - s.scrollTop - s.clientHeight > 140;
+    $("scroll-bottom").classList.toggle("hidden", !far);
+    $("scroll-fab-dot").classList.toggle("hidden", !state.unseen);
   }
   function messageNode(m, cont) {
     const li = el("li", "msg " + (m.role === "tool" ? "assistant" : m.role) + (cont ? " cont" : ""));
@@ -2319,8 +2326,14 @@
   $("back").addEventListener("click", goBack);
   $("search").addEventListener("input", (e) => { state.query = e.target.value; renderList(); });
   $("waiting-banner").addEventListener("click", () => { state.pendingOpen = true; state.paneKey = ""; renderTaskChrome(); const h = $("pending-h"); if (h) h.focus(); });
-  $("new-msgs").addEventListener("click", toBottom);
-  $("scroll").addEventListener("scroll", () => { if (nearBottom()) { state.unseen = false; $("new-msgs").classList.add("hidden"); } }, { passive: true });
+  $("new-msgs").addEventListener("click", () => { haptic(); toBottom(); });
+  $("scroll-bottom").addEventListener("click", () => { haptic(); toBottom(); });
+  $("scroll").addEventListener("scroll", () => {
+    if (nearBottom()) { state.unseen = false; $("new-msgs").classList.add("hidden"); }
+    updateScrollFab();
+  }, { passive: true });
+  $("lightbox-close").addEventListener("click", closeLightbox);
+  $("lightbox").addEventListener("click", (e) => { if (e.target === $("lightbox")) closeLightbox(); });
 
   function closeMenu() { $("task-menu").classList.add("hidden"); $("menu-btn").setAttribute("aria-expanded", "false"); }
   $("menu-btn").addEventListener("click", (e) => {

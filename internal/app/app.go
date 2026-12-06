@@ -248,11 +248,19 @@ func (app *App) Store() *config.ConfigStore {
 // Events returns a per-caller subscription channel for application events.
 // Each caller receives its own channel; all callers receive every event.
 func (app *App) Events(ctx context.Context) <-chan pubsub.Event[tea.Msg] {
+	if app.events == nil {
+		ch := make(chan pubsub.Event[tea.Msg])
+		close(ch)
+		return ch
+	}
 	return app.events.Subscribe(ctx)
 }
 
 // SendEvent publishes a message to all event subscribers.
 func (app *App) SendEvent(msg tea.Msg) {
+	if app.events == nil {
+		return
+	}
 	app.events.Publish(pubsub.UpdatedEvent, msg)
 }
 

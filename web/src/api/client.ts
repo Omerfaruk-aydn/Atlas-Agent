@@ -19,6 +19,8 @@ import type {
   PermissionMode,
   Project,
   QuestionResponse,
+  RemotePairing,
+  RemoteStatus,
   Session,
   Settings,
   SlashCommand,
@@ -273,6 +275,22 @@ export const api = {
     request<unknown>("GET", ws(id, `/speech?language=${encodeURIComponent(language)}`), undefined, signal),
   transcribeSpeech: (id: string, language: string, wav: ArrayBuffer, signal?: AbortSignal) =>
     requestAudio<{ text?: string }>(ws(id, `/speech?language=${encodeURIComponent(language)}`), wav, signal),
+
+  remoteStatus: (id: string) => request<RemoteStatus>("GET", ws(id, "/remote")),
+  remoteStart: (id: string, lan: boolean, lanAddress?: string) =>
+    request<RemoteStatus>("POST", ws(id, "/remote/start"), {
+      lan,
+      ...(lanAddress ? { lan_address: lanAddress } : {}),
+    }),
+  remoteStop: (id: string) => request<RemoteStatus>("POST", ws(id, "/remote/stop"), {}),
+  remotePair: (id: string) => request<RemotePairing>("POST", ws(id, "/remote/pair"), {}),
+  remoteDecidePending: (id: string, pendingId: string, accept: boolean) =>
+    request<RemoteStatus>("POST", ws(id, `/remote/pending/${encodeURIComponent(pendingId)}`), { accept }),
+  remoteSetPreviews: (id: string, deviceId: string, enabled: boolean) =>
+    request<RemoteStatus>("POST", ws(id, `/remote/devices/${encodeURIComponent(deviceId)}/previews`), { enabled }),
+  remoteRevokeDevice: (id: string, deviceId: string) =>
+    request<RemoteStatus>("DELETE", ws(id, `/remote/devices/${encodeURIComponent(deviceId)}`)),
+  remoteRevokeAll: (id: string) => request<RemoteStatus>("DELETE", ws(id, "/remote/devices")),
 
   eventsURL: (id: string, after: number, instance: string) =>
     ws(id, `/events?after=${after}&instance=${encodeURIComponent(instance)}`),

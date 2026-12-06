@@ -287,6 +287,12 @@ const docTemplate = `{
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional session ID for per-session active_mode",
+                        "name": "session_id",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -494,6 +500,71 @@ const docTemplate = `{
                 }
             }
         },
+        "/workspaces/{id}/agent/sessions/{sid}/btw": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "Ask a side question",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Session ID",
+                        "name": "sid",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Question",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/proto.AgentSideQuestionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/proto.AgentSideQuestionResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    }
+                }
+            }
+        },
         "/workspaces/{id}/agent/sessions/{sid}/cancel": {
             "post": {
                 "tags": [
@@ -519,6 +590,101 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK"
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{id}/agent/sessions/{sid}/goal": {
+            "get": {
+                "tags": [
+                    "agent"
+                ],
+                "summary": "Get session goal",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Session ID",
+                        "name": "sid",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/proto.AgentGoalStatus"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "Set session goal",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Session ID",
+                        "name": "sid",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Goal",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/proto.AgentGoalRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
                     },
                     "404": {
                         "description": "Not Found",
@@ -772,6 +938,263 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{id}/agent/sessions/{sid}/swarm": {
+            "get": {
+                "tags": [
+                    "agent"
+                ],
+                "summary": "Get session swarm",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Session ID",
+                        "name": "sid",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/proto.SwarmStatus"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "Set session swarm",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Session ID",
+                        "name": "sid",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Swarm task",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/proto.AgentSwarmRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{id}/agent/sessions/{sid}/swarm/messages": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "Send message to swarm lead",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Session ID",
+                        "name": "sid",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Swarm owner message",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/proto.AgentSwarmMessageRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{id}/agent/sessions/{sid}/swarm/workers/{wid}": {
+            "delete": {
+                "tags": [
+                    "agent"
+                ],
+                "summary": "Stop a swarm worker",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Session ID",
+                        "name": "sid",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Worker ID",
+                        "name": "wid",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{id}/agent/swarms": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "List active swarms",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/proto.ActiveSwarm"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/proto.Error"
                         }
@@ -1113,6 +1536,58 @@ const docTemplate = `{
                 }
             }
         },
+        "/workspaces/{id}/config/provider-account": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "config"
+                ],
+                "summary": "Change a provider account",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Account change",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/proto.ConfigProviderAccountRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    }
+                }
+            }
+        },
         "/workspaces/{id}/config/provider-key": {
             "post": {
                 "consumes": [
@@ -1407,6 +1882,117 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{id}/files": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "files"
+                ],
+                "summary": "List workspace directory",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Directory relative to the workspace root",
+                        "name": "path",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/proto.DirectoryListing"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{id}/files/content": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "files"
+                ],
+                "summary": "Read workspace file",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "File relative to the workspace root",
+                        "name": "path",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Maximum bytes of content to return",
+                        "name": "max_bytes",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/proto.FileContent"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/proto.Error"
                         }
@@ -1772,6 +2358,99 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{id}/mcp/app": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "mcp"
+                ],
+                "summary": "Get an MCP app page",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Tool name as the model sees it, mcp_\u003cserver\u003e_\u003ctool\u003e",
+                        "name": "tool",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/proto.MCPApp"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{id}/mcp/app/call": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "mcp"
+                ],
+                "summary": "Call a tool from an MCP app page",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The page's tool and the tool it wants to call",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/proto.MCPAppCall"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/proto.MCPAppCallResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/proto.Error"
                         }
@@ -2445,6 +3124,127 @@ const docTemplate = `{
                 }
             }
         },
+        "/workspaces/{id}/permissions/mode": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "permissions"
+                ],
+                "summary": "Get permission mode",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/proto.PermissionModeRequest"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "permissions"
+                ],
+                "summary": "Set permission mode",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "manual, auto_accept_edits, plan or bypass",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/proto.PermissionModeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/proto.PermissionModeRequest"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{id}/permissions/pending": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "permissions"
+                ],
+                "summary": "List pending permission requests",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/proto.PermissionRequest"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    }
+                }
+            }
+        },
         "/workspaces/{id}/permissions/skip": {
             "get": {
                 "produces": [
@@ -2780,6 +3580,123 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{id}/questions/pending": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "questions"
+                ],
+                "summary": "List pending question batches",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/proto.QuestionRequest"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{id}/reviews/{rid}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "Get a review",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Review ID",
+                        "name": "rid",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Review"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "Cancel a review",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Review ID",
+                        "name": "rid",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Review"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/proto.Error"
                         }
@@ -3141,6 +4058,70 @@ const docTemplate = `{
                 }
             }
         },
+        "/workspaces/{id}/sessions/{sid}/branch": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sessions"
+                ],
+                "summary": "Branch a session into a side chat",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Session ID",
+                        "name": "sid",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Branch point",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/proto.BranchRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Session"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    }
+                }
+            }
+        },
         "/workspaces/{id}/sessions/{sid}/filetracker/files": {
             "get": {
                 "produces": [
@@ -3341,6 +4322,71 @@ const docTemplate = `{
                 }
             }
         },
+        "/workspaces/{id}/sessions/{sid}/reviews": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "agent"
+                ],
+                "summary": "Review changes",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Session ID",
+                        "name": "sid",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Files and task",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/proto.ReviewRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Review"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    }
+                }
+            }
+        },
         "/workspaces/{id}/sessions/{sid}/rewind": {
             "post": {
                 "consumes": [
@@ -3353,6 +4399,71 @@ const docTemplate = `{
                     "sessions"
                 ],
                 "summary": "Rewind session",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Session ID",
+                        "name": "sid",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Rewind target",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/proto.RewindRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/proto.RewindResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{id}/sessions/{sid}/rewind/before": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sessions"
+                ],
+                "summary": "Rewind session to just before a message",
                 "parameters": [
                     {
                         "type": "string",
@@ -3514,6 +4625,65 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{id}/sessions/{sid}/title": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sessions"
+                ],
+                "summary": "Rename session",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Session ID",
+                        "name": "sid",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "New title",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/proto.SessionRename"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Session"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/proto.Error"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/proto.Error"
                         }
@@ -3718,6 +4888,158 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "agentstate.Job": {
+            "type": "object",
+            "properties": {
+                "attempt": {
+                    "type": "string"
+                },
+                "every_seconds": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "last_result": {
+                    "type": "string"
+                },
+                "last_status": {
+                    "type": "string"
+                },
+                "lease_until": {
+                    "type": "integer"
+                },
+                "max_runs": {
+                    "type": "integer"
+                },
+                "next_at": {
+                    "type": "integer"
+                },
+                "paused": {
+                    "type": "boolean"
+                },
+                "prompt": {
+                    "type": "string"
+                },
+                "root": {
+                    "type": "string"
+                },
+                "runs": {
+                    "type": "integer"
+                },
+                "session_id": {
+                    "type": "string"
+                },
+                "timeout_seconds": {
+                    "type": "integer"
+                }
+            }
+        },
+        "agentstate.Memory": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "recorded_at": {
+                    "type": "integer"
+                },
+                "session_id": {
+                    "type": "string"
+                },
+                "sources": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/agentstate.Source"
+                    }
+                },
+                "status": {
+                    "type": "string"
+                },
+                "superseded": {
+                    "type": "boolean"
+                },
+                "text": {
+                    "type": "string"
+                },
+                "valid_until": {
+                    "type": "integer"
+                }
+            }
+        },
+        "agentstate.Source": {
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string"
+                },
+                "sha256": {
+                    "type": "string"
+                }
+            }
+        },
+        "agentstate.Task": {
+            "type": "object",
+            "properties": {
+                "acceptance": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "attempt": {
+                    "type": "string"
+                },
+                "dependencies": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "evidence": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "evidence_hashes": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "lease_until": {
+                    "type": "integer"
+                },
+                "prompt": {
+                    "type": "string"
+                },
+                "result": {
+                    "type": "string"
+                },
+                "root": {
+                    "type": "string"
+                },
+                "session_id": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "worker": {
+                    "type": "string"
+                }
+            }
+        },
         "catwalk.Model": {
             "type": "object",
             "properties": {
@@ -3748,6 +5070,9 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "lifecycle": {
+                    "$ref": "#/definitions/catwalk.ModelLifecycle"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -3762,6 +5087,29 @@ const docTemplate = `{
                 },
                 "supports_attachments": {
                     "type": "boolean"
+                }
+            }
+        },
+        "catwalk.ModelLifecycle": {
+            "type": "object",
+            "properties": {
+                "note": {
+                    "type": "string"
+                },
+                "replacement": {
+                    "type": "string"
+                },
+                "retirement_date": {
+                    "type": "string"
+                },
+                "source_url": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "verified_at": {
+                    "type": "string"
                 }
             }
         },
@@ -3838,6 +5186,18 @@ const docTemplate = `{
                 }
             }
         },
+        "config.Evaluator": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "max_rounds": {
+                    "description": "MaxRounds bounds how many times one request can be sent back to the\nagent. The gate is a quality aid, not a proof of correctness: a\nreviewer and an agent that keep disagreeing must not loop on the\nuser's money.",
+                    "type": "integer"
+                }
+            }
+        },
         "config.Execution": {
             "type": "object",
             "properties": {
@@ -3889,20 +5249,193 @@ const docTemplate = `{
                 "ExitBannerNone"
             ]
         },
+        "config.FallbackPolicy": {
+            "type": "object",
+            "properties": {
+                "max_providers": {
+                    "type": "integer"
+                },
+                "on_transient": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "config.Harness": {
+            "type": "object",
+            "properties": {
+                "adaptive_reasoning": {
+                    "type": "boolean"
+                },
+                "attachment_reference_bytes": {
+                    "type": "integer"
+                },
+                "batching_hint": {
+                    "type": "boolean"
+                },
+                "budget_line": {
+                    "type": "boolean"
+                },
+                "cache_report": {
+                    "type": "boolean"
+                },
+                "check_guard": {
+                    "type": "boolean"
+                },
+                "completion_commands": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "completion_timeout_seconds": {
+                    "type": "integer"
+                },
+                "context_epochs": {
+                    "type": "boolean"
+                },
+                "diff_hygiene": {
+                    "type": "boolean"
+                },
+                "disabled_gates": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "environment": {
+                    "type": "boolean"
+                },
+                "error_memory": {
+                    "type": "boolean"
+                },
+                "evaluator_repair": {
+                    "type": "boolean"
+                },
+                "failure_corpus": {
+                    "type": "boolean"
+                },
+                "flaky_checks": {
+                    "type": "boolean"
+                },
+                "fuzz_hints": {
+                    "type": "boolean"
+                },
+                "idle_compact_minutes": {
+                    "type": "integer"
+                },
+                "idle_compact_tokens": {
+                    "type": "integer"
+                },
+                "lint_command": {
+                    "type": "string"
+                },
+                "lint_fix": {
+                    "type": "boolean"
+                },
+                "lint_timeout_seconds": {
+                    "type": "integer"
+                },
+                "mutation": {
+                    "type": "boolean"
+                },
+                "mutation_command": {
+                    "type": "string"
+                },
+                "mutation_max": {
+                    "type": "integer"
+                },
+                "mutation_timeout_seconds": {
+                    "type": "integer"
+                },
+                "no_progress_steps": {
+                    "type": "integer"
+                },
+                "observation_keep_recent": {
+                    "type": "integer"
+                },
+                "observation_masking": {
+                    "type": "boolean"
+                },
+                "parallel_alternatives": {
+                    "type": "boolean"
+                },
+                "polish_limit": {
+                    "type": "boolean"
+                },
+                "reasoning_masking": {
+                    "type": "boolean"
+                },
+                "red_green": {
+                    "type": "boolean"
+                },
+                "request_checklist": {
+                    "type": "boolean"
+                },
+                "rewrite_guard": {
+                    "type": "boolean"
+                },
+                "screenshot_downscale": {
+                    "type": "boolean"
+                },
+                "screenshot_keep": {
+                    "type": "integer"
+                },
+                "stable_tool_array": {
+                    "type": "boolean"
+                },
+                "stall_oracle": {
+                    "type": "boolean"
+                },
+                "strategy_hints": {
+                    "type": "boolean"
+                },
+                "trace": {
+                    "type": "boolean"
+                },
+                "victory_audit": {
+                    "type": "boolean"
+                }
+            }
+        },
         "config.HookConfig": {
             "type": "object",
             "properties": {
+                "agent": {
+                    "type": "string"
+                },
                 "command": {
                     "description": "Shell command to execute.",
                     "type": "string"
+                },
+                "if": {
+                    "description": "If narrows a hook further than Matcher: Tool(pattern) fires it only when\nthe call's main argument matches, for example Bash(git push*).",
+                    "type": "string"
+                },
+                "include_sub_agents": {
+                    "description": "IncludeSubAgents also runs this hook for the tool calls of delegated\nagents. Off by default: an ordinary hook fires for the top-level agent\nonly, so one delegated turn does not trigger it once per inner call.",
+                    "type": "boolean"
                 },
                 "matcher": {
                     "description": "Regex pattern tested against the tool name. Empty means match all.",
                     "type": "string"
                 },
+                "max_fires": {
+                    "type": "integer"
+                },
                 "name": {
                     "description": "Friendly display name shown in the TUI. Falls back to Command when empty.",
                     "type": "string"
+                },
+                "only_on_error": {
+                    "description": "OnlyOnError marks a hook configured under OnToolError: it is kept with the\nPostToolUse hooks but fires only when the tool failed.",
+                    "type": "boolean"
+                },
+                "prompt": {
+                    "type": "string"
+                },
+                "required": {
+                    "description": "Required makes execution failure, timeout, or unavailable execution fail\nclosed. PreToolUse blocks dispatch; PostToolUse stops the turn because the\nalready-completed tool effect cannot be rolled back.",
+                    "type": "boolean"
                 },
                 "timeout": {
                     "description": "Timeout in seconds. Default 30.",
@@ -4018,6 +5551,13 @@ const docTemplate = `{
                     "description": "OAuthClientSecret is the optional secret paired with\nOAuthClientID for confidential clients. Values run through shell\nexpansion, so $VAR and $(cmd) work.",
                     "type": "string"
                 },
+                "oauth_scopes": {
+                    "description": "OAuthScopes optionally restricts the scopes requested during OAuth.\nWhen empty, Atlas-Agent requests every scope advertised by the server's\nprotected-resource metadata. Providers that advertise scopes unavailable\nto a pre-registered client should set the allowed subset explicitly.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "oauth_token": {
                     "description": "OAuthToken is the persisted OAuth token for this server. It is\nmanaged internally and stored in the global data config.",
                     "allOf": [
@@ -4082,6 +5622,110 @@ const docTemplate = `{
                 }
             }
         },
+        "config.ProductVerify": {
+            "type": "object",
+            "properties": {
+                "axe_path": {
+                    "description": "AxePath points at an axe-core bundle. Empty looks in node_modules and\n.atlas/vendor; without one a built-in subset of rules runs.",
+                    "type": "string"
+                },
+                "block_on": {
+                    "description": "BlockOn is the lowest severity that blocks.",
+                    "type": "string"
+                },
+                "load_budget_ms": {
+                    "description": "LoadBudgetMS is the longest accepted page load.",
+                    "type": "integer"
+                },
+                "max_console_errors": {
+                    "description": "MaxConsoleErrors is the console errors tolerated per page.",
+                    "type": "integer"
+                },
+                "max_failed_requests": {
+                    "description": "MaxFailedRequests is the failed requests tolerated per page.",
+                    "type": "integer"
+                },
+                "max_rounds": {
+                    "description": "MaxRounds bounds how often one request is sent back.",
+                    "type": "integer"
+                },
+                "mode": {
+                    "description": "Mode is \"off\" (default), \"auto\" (run for web/UI work only) or\n\"always\" (run whenever a running local app is found).",
+                    "type": "string"
+                },
+                "url": {
+                    "description": "URL is the address of the dev server. Empty discovers it from the\nrequest and dev-server output, or from .atlas/verify.json.",
+                    "type": "string"
+                },
+                "vision_review": {
+                    "description": "VisionReview turns the screenshot review by a vision model on or off.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "config.ProjectModel": {
+            "type": "object",
+            "properties": {
+                "auto_refresh": {
+                    "type": "boolean"
+                },
+                "inject": {
+                    "type": "boolean"
+                },
+                "max_summary_bytes": {
+                    "type": "integer"
+                }
+            }
+        },
+        "config.RemoteProfile": {
+            "type": "object",
+            "properties": {
+                "acme_email": {
+                    "description": "ACMEEmail is an optional certificate contact address.",
+                    "type": "string"
+                },
+                "connect_timeout_seconds": {
+                    "description": "ConnectTimeout bounds the SSH connection, in seconds.",
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "ignore_user_known_hosts": {
+                    "description": "IgnoreUserKnownHosts stops /rc from reading ~/.ssh/known_hosts. /rc\nnever writes that file either way.",
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "public_host": {
+                    "description": "PublicHost is the dedicated HTTPS hostname phones open.",
+                    "type": "string"
+                },
+                "secret_ref": {
+                    "description": "SecretRef names a sealed password or key passphrase stored by /rc.",
+                    "type": "string"
+                },
+                "ssh_auth": {
+                    "description": "SSHAuth is key, agent or password.",
+                    "type": "string"
+                },
+                "ssh_host": {
+                    "description": "SSHHost is an IPv4 or IPv6 address or a hostname, without a port.",
+                    "type": "string"
+                },
+                "ssh_key_file": {
+                    "description": "SSHKeyFile references a private key file; its content is never copied.",
+                    "type": "string"
+                },
+                "ssh_port": {
+                    "type": "integer"
+                },
+                "ssh_user": {
+                    "type": "string"
+                }
+            }
+        },
         "config.RoleModelSelection": {
             "type": "object",
             "properties": {
@@ -4089,6 +5733,35 @@ const docTemplate = `{
                     "$ref": "#/definitions/evaluation.SelectionPolicy"
                 },
                 "results_file": {
+                    "type": "string"
+                }
+            }
+        },
+        "config.Router": {
+            "type": "object",
+            "properties": {
+                "downshift_streak": {
+                    "description": "DownshiftStreak is how many read-only steps in a row precede a move\nback to the fast model.",
+                    "type": "integer"
+                },
+                "enabled": {
+                    "description": "Enabled is on unless set to false. The fast model only ever runs\nread-only steps: a change it attempts is handed to the strong model,\nso routing lowers cost without letting the cheap model edit.",
+                    "type": "boolean"
+                },
+                "error_streak": {
+                    "description": "ErrorStreak is how many failing steps in a row escalate to the strong\nmodel.",
+                    "type": "integer"
+                },
+                "fast_role": {
+                    "description": "FastRole names the model role cheap steps run on. It may be any\nmodel_roles entry or \"small\"; with no such role the small model is\nused.",
+                    "type": "string"
+                },
+                "min_dwell_steps": {
+                    "description": "MinDwellSteps is the fewest steps between two switches.",
+                    "type": "integer"
+                },
+                "strong_role": {
+                    "description": "StrongRole names the model role demanding steps run on. Empty uses\nthe session's own large model.",
                     "type": "string"
                 }
             }
@@ -4165,6 +5838,75 @@ const docTemplate = `{
                 "SelectedModelTypeSmall"
             ]
         },
+        "config.SwarmOptions": {
+            "type": "object",
+            "properties": {
+                "budget_tokens": {
+                    "description": "BudgetTokens caps the tokens one swarm may use across the coordinator\nand every worker. Zero means no cap.",
+                    "type": "integer"
+                },
+                "budget_usd": {
+                    "description": "BudgetUSD caps what one swarm may spend, in US dollars, across the\ncoordinator and every worker. Zero means no cap.",
+                    "type": "number"
+                },
+                "escalate_after": {
+                    "description": "EscalateAfter is how many failures of one assignment move it to\nEscalateModel. Zero means 2; a negative value turns escalation off.",
+                    "type": "integer"
+                },
+                "escalate_model": {
+                    "description": "EscalateModel is the stronger model an assignment moves to after it\nfailed EscalateAfter times. Empty means \"large\".",
+                    "type": "string"
+                },
+                "max_workers": {
+                    "description": "MaxWorkers caps how many swarm workers run at once. Zero adapts the\nlimit between 2 and 8 to rate limits and failures.",
+                    "type": "integer"
+                },
+                "red_team": {
+                    "description": "RedTeam configures adversarial red-team workers that attack authored\ncode before final verification.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/config.SwarmRedTeamOptions"
+                        }
+                    ]
+                },
+                "stall_minutes": {
+                    "description": "StallMinutes is how long a worker may go without progress before it\nis cancelled and reported to the coordinator. Zero means 10; a\nnegative value turns the watchdog off.",
+                    "type": "integer"
+                },
+                "verifier_model": {
+                    "description": "VerifierModel is the model role or reference for quality_only\nverifiers. Empty keeps the specialist's own model.",
+                    "type": "string"
+                },
+                "worker_model": {
+                    "description": "WorkerModel is the model role or reference (\"small\", \"large\", a role\nname) that author workers run on. Empty keeps each specialist's own\nmodel, or the coordinator's model when the specialist has none.",
+                    "type": "string"
+                }
+            }
+        },
+        "config.SwarmRedTeamOptions": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "description": "Enabled turns on red-team attack rounds between authors and verifiers.",
+                    "type": "boolean"
+                },
+                "max_rounds": {
+                    "description": "MaxRounds is the maximum number of red-\u003eblue fix rounds before the\nswarm may finish with open findings listed in [done]. Zero means 2.",
+                    "type": "integer"
+                },
+                "model": {
+                    "description": "Model is the model role or reference (\"small\", \"large\", a role name)\nthat red-team workers run on. Empty falls back to verifier_model, then\nthe specialist's own model.",
+                    "type": "string"
+                },
+                "techniques": {
+                    "description": "Techniques restricts which attack techniques red-team workers use.\nSupported values: \"mutation\", \"fuzz\", \"adversarial\". Empty enables all.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "config.TUIOptions": {
             "type": "object",
             "properties": {
@@ -4182,6 +5924,9 @@ const docTemplate = `{
                 },
                 "exit_banner": {
                     "$ref": "#/definitions/config.ExitBanner"
+                },
+                "language": {
+                    "type": "string"
                 },
                 "scrollbar": {
                     "type": "string"
@@ -4220,6 +5965,12 @@ const docTemplate = `{
                 "idle_timeout": {
                     "$ref": "#/definitions/time.Duration"
                 },
+                "overlay": {
+                    "type": "boolean"
+                },
+                "overlay_reduced_motion": {
+                    "type": "boolean"
+                },
                 "real_profile_pin": {
                     "type": "string"
                 },
@@ -4231,6 +5982,37 @@ const docTemplate = `{
                 },
                 "user_data_dir": {
                     "type": "string"
+                }
+            }
+        },
+        "config.ToolCaptcha": {
+            "type": "object",
+            "properties": {
+                "attempt_timeout": {
+                    "description": "AttemptTimeout bounds a single solver try.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/time.Duration"
+                        }
+                    ]
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "remote_api_key": {
+                    "description": "RemoteAPIKey is the token-farm key. Accepts a raw key or $ENV_VAR.",
+                    "type": "string"
+                },
+                "remote_provider": {
+                    "description": "RemoteProvider is \"2captcha\", \"capsolver\" or \"anticaptcha\".",
+                    "type": "string"
+                },
+                "solvers": {
+                    "description": "Solvers is the preference order. Recognized names: math, remote.\nEmpty selects math plus remote when a key is configured.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -4250,6 +6032,12 @@ const docTemplate = `{
                 },
                 "enabled": {
                     "type": "boolean"
+                },
+                "overlay": {
+                    "type": "boolean"
+                },
+                "overlay_reduced_motion": {
+                    "type": "boolean"
                 }
             }
         },
@@ -4264,6 +6052,76 @@ const docTemplate = `{
                 },
                 "enabled": {
                     "type": "boolean"
+                }
+            }
+        },
+        "config.ToolDevices": {
+            "type": "object",
+            "properties": {
+                "adb_path": {
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "mobile_funnel": {
+                    "description": "MobileFunnel is the /rc Tailscale mode. It stores no credential: the\nTailscale sign-in stays in the Tailscale app.",
+                    "type": "boolean"
+                },
+                "mobile_hosts": {
+                    "description": "MobileHosts are exact extra hostnames for the phone gateway, such as a\nTailscale MagicDNS name. They are added to the certificate and the\nallowed Host list; wildcards are rejected.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "mobile_lan": {
+                    "type": "boolean"
+                },
+                "mobile_listen": {
+                    "description": "MobileListen is the phone gateway address. Loopback unless MobileLAN.",
+                    "type": "string"
+                },
+                "mobile_relay_token_file": {
+                    "type": "string"
+                },
+                "mobile_relay_url": {
+                    "description": "Relay mode needs no phone app, LAN binding or inbound home firewall rule.",
+                    "type": "string"
+                },
+                "mobile_tls_cert": {
+                    "description": "MobileTLSCert and MobileTLSKey optionally use an existing certificate\nthe phone trusts, instead of the generated self-signed identity.",
+                    "type": "string"
+                },
+                "mobile_tls_key": {
+                    "type": "string"
+                },
+                "remote_active": {
+                    "description": "RemoteActive names the profile /rc uses.",
+                    "type": "string"
+                },
+                "remote_profiles": {
+                    "description": "RemoteProfiles are servers managed from /rc. They hold references to\nsecrets, never the secrets themselves.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/config.RemoteProfile"
+                    }
+                },
+                "support_name": {
+                    "description": "Support settings belong to /support (computer-to-computer IT support),\nwhich is separate from the phone relay above.",
+                    "type": "string"
+                },
+                "support_no_discovery": {
+                    "description": "SupportNoDiscovery turns off answering LAN discovery for /support.",
+                    "type": "boolean"
+                },
+                "support_relay_token_file": {
+                    "description": "SupportRelayTokenFile holds the relay access token, never the token.",
+                    "type": "string"
+                },
+                "support_relay_url": {
+                    "description": "SupportRelayURL enables internet mode for /support.",
+                    "type": "string"
                 }
             }
         },
@@ -4340,6 +6198,86 @@ const docTemplate = `{
                 }
             }
         },
+        "config.ToolVoiceCalls": {
+            "type": "object",
+            "properties": {
+                "elevenlabs": {
+                    "$ref": "#/definitions/voice.ElevenLabsConfig"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "language": {
+                    "type": "string"
+                },
+                "listen": {
+                    "$ref": "#/definitions/voice.ListenConfig"
+                },
+                "max_call_seconds": {
+                    "type": "integer"
+                },
+                "max_concurrent_calls": {
+                    "type": "integer"
+                },
+                "max_daily_minutes": {
+                    "type": "integer"
+                },
+                "max_tool_calls_per_turn": {
+                    "type": "integer"
+                },
+                "monitor": {
+                    "$ref": "#/definitions/voice.MonitorConfig"
+                },
+                "outbound": {
+                    "$ref": "#/definitions/voice.OutboundConfig"
+                },
+                "owner": {
+                    "$ref": "#/definitions/voice.OwnerConfig"
+                },
+                "provider": {
+                    "description": "Provider is the default speech provider for both directions.",
+                    "type": "string"
+                },
+                "record_calls": {
+                    "type": "boolean"
+                },
+                "silence_timeout_seconds": {
+                    "type": "integer"
+                },
+                "store_transcripts": {
+                    "description": "StoreTranscripts defaults to true; transcripts stay on this machine.",
+                    "type": "boolean"
+                },
+                "stt_provider": {
+                    "description": "Recognizer and Synthesizer override Provider per direction.",
+                    "type": "string"
+                },
+                "swarm_notify": {
+                    "$ref": "#/definitions/voice.SwarmNotifyConfig"
+                },
+                "telegram": {
+                    "$ref": "#/definitions/voice.TelegramConfig"
+                },
+                "tool_policy": {
+                    "$ref": "#/definitions/voice.ToolPolicyConfig"
+                },
+                "transport": {
+                    "type": "string"
+                },
+                "tts_provider": {
+                    "type": "string"
+                },
+                "turn_timeout_seconds": {
+                    "type": "integer"
+                },
+                "twilio": {
+                    "$ref": "#/definitions/voice.TwilioConfig"
+                },
+                "whatsapp": {
+                    "$ref": "#/definitions/voice.WhatsAppConfig"
+                }
+            }
+        },
         "config.Tools": {
             "type": "object",
             "properties": {
@@ -4349,6 +6287,9 @@ const docTemplate = `{
                 "browser": {
                     "$ref": "#/definitions/config.ToolBrowser"
                 },
+                "captcha": {
+                    "$ref": "#/definitions/config.ToolCaptcha"
+                },
                 "code_intel": {
                     "$ref": "#/definitions/config.ToolCodeIntel"
                 },
@@ -4357,6 +6298,9 @@ const docTemplate = `{
                 },
                 "debugger": {
                     "$ref": "#/definitions/config.ToolDebugger"
+                },
+                "devices": {
+                    "$ref": "#/definitions/config.ToolDevices"
                 },
                 "docs": {
                     "$ref": "#/definitions/config.ToolDocs"
@@ -4381,6 +6325,14 @@ const docTemplate = `{
                 },
                 "view": {
                     "$ref": "#/definitions/config.ToolView"
+                },
+                "voice_calls": {
+                    "description": "VoiceCalls configures the phone voice assistant served by\n\"atlas phone serve\" and the call tools that reach it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/config.ToolVoiceCalls"
+                        }
+                    ]
                 }
             }
         },
@@ -4397,8 +6349,163 @@ const docTemplate = `{
                 "TrailerStyleAssistedBy"
             ]
         },
+        "config.UsageProfile": {
+            "type": "object",
+            "properties": {
+                "allowed_tools": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "description": {
+                    "type": "string"
+                },
+                "instructions": {
+                    "type": "string"
+                },
+                "max_agents": {
+                    "type": "integer"
+                },
+                "max_steps": {
+                    "type": "integer"
+                },
+                "model_role": {
+                    "type": "string"
+                },
+                "read_only": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "config.WorkPlan": {
+            "type": "object",
+            "properties": {
+                "auto_plan_files": {
+                    "description": "AutoPlan asks for a work plan when a request changes many files without\none. Zero means the default threshold; a negative value turns it off.",
+                    "type": "integer"
+                },
+                "breaker": {
+                    "type": "boolean"
+                },
+                "checkpoints": {
+                    "type": "boolean"
+                },
+                "feature_handoff": {
+                    "description": "FeatureHandoff starts the next feature from the plan and progress\nnotes once a feature is finished and checked, instead of carrying the\nwhole conversation that built it.",
+                    "type": "boolean"
+                },
+                "learn_recipes": {
+                    "type": "boolean"
+                },
+                "plan_review": {
+                    "type": "boolean"
+                },
+                "prove_checks": {
+                    "type": "boolean"
+                },
+                "review_policy": {
+                    "type": "string"
+                }
+            }
+        },
         "csync.Map-string-config_ProviderConfig": {
             "type": "object"
+        },
+        "engineering.AgentBatchReport": {
+            "type": "object",
+            "properties": {
+                "fingerprint": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "request": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/engineering.AgentBatchRow"
+                    }
+                }
+            }
+        },
+        "engineering.AgentBatchRow": {
+            "type": "object",
+            "properties": {
+                "attempts": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "input": {
+                    "type": "string"
+                },
+                "output": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "integer"
+                }
+            }
+        },
+        "engineering.CandidateSuite": {
+            "type": "object",
+            "properties": {
+                "checks": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "locked_at": {
+                    "type": "integer"
+                },
+                "rationale": {
+                    "type": "string"
+                },
+                "revisions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "engineering.CandidateView": {
+            "type": "object",
+            "properties": {
+                "approach": {
+                    "type": "string"
+                },
+                "axis": {
+                    "type": "string"
+                },
+                "complete": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "isolated": {
+                    "type": "boolean"
+                },
+                "passed": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
         },
         "engineering.Check": {
             "type": "object",
@@ -4488,6 +6595,142 @@ const docTemplate = `{
                 }
             }
         },
+        "engineering.CompletionCheckpoint": {
+            "type": "object",
+            "properties": {
+                "board_revision": {
+                    "type": "integer"
+                },
+                "contract_gaps": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "generation": {
+                    "type": "integer"
+                },
+                "reasons": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "records_fingerprint": {
+                    "type": "string"
+                },
+                "review": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "root": {
+                    "type": "string"
+                },
+                "source_fingerprint": {
+                    "type": "string"
+                },
+                "tasks_fingerprint": {
+                    "type": "string"
+                },
+                "verdict": {
+                    "type": "string"
+                },
+                "work_fingerprint": {
+                    "type": "string"
+                }
+            }
+        },
+        "engineering.ContextEntry": {
+            "type": "object",
+            "properties": {
+                "bytes": {
+                    "type": "integer"
+                },
+                "estimated_tokens": {
+                    "type": "integer"
+                },
+                "excluded": {
+                    "type": "boolean"
+                },
+                "fingerprint": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "parent_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "engineering.ContextManifest": {
+            "type": "object",
+            "properties": {
+                "captured_at": {
+                    "type": "integer"
+                },
+                "deferred_tools": {
+                    "type": "integer"
+                },
+                "entries": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/engineering.ContextEntry"
+                    }
+                },
+                "estimated_tokens": {
+                    "type": "integer"
+                },
+                "model": {
+                    "type": "string"
+                },
+                "session_id": {
+                    "type": "string"
+                },
+                "step": {
+                    "type": "integer"
+                },
+                "token_method": {
+                    "description": "TokenMethod names how EstimatedTokens was computed. It is always an\nestimate; provider-reported usage is recorded on the session.",
+                    "type": "string"
+                },
+                "tool_bytes": {
+                    "type": "integer"
+                },
+                "tool_count": {
+                    "description": "ToolCount and ToolBytes describe the tool definitions advertised in\nthis request; DeferredTools counts authorized tools left out of it.",
+                    "type": "integer"
+                },
+                "truncated": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "engineering.ContextPreferences": {
+            "type": "object",
+            "properties": {
+                "excluded_results": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "pinned_paths": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "engineering.ContractCheck": {
             "type": "object",
             "properties": {
@@ -4498,6 +6741,110 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "tool": {
+                    "type": "string"
+                }
+            }
+        },
+        "engineering.ControlBoard": {
+            "type": "object",
+            "properties": {
+                "directives": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/engineering.UserDirective"
+                    }
+                },
+                "held_tasks": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "max_agents": {
+                    "type": "integer"
+                },
+                "resume_preview": {
+                    "$ref": "#/definitions/engineering.ResumePlan"
+                }
+            }
+        },
+        "engineering.EvidenceRef": {
+            "type": "object",
+            "properties": {
+                "generation": {
+                    "type": "integer"
+                },
+                "observed_at": {
+                    "type": "integer"
+                },
+                "operation_id": {
+                    "type": "string"
+                },
+                "passed": {
+                    "type": "boolean"
+                },
+                "tool": {
+                    "type": "string"
+                }
+            }
+        },
+        "engineering.Experiment": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "integer"
+                },
+                "evidence": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/engineering.EvidenceRef"
+                    }
+                },
+                "hypothesis_id": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "limits": {
+                    "type": "string"
+                },
+                "observation": {
+                    "type": "string"
+                },
+                "outcome": {
+                    "type": "string"
+                },
+                "prediction": {
+                    "type": "string"
+                },
+                "question": {
+                    "type": "string"
+                },
+                "representative": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "engineering.FailedAttempt": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "integer"
+                },
+                "error_class": {
+                    "type": "string"
+                },
+                "evidence": {
+                    "type": "string"
+                },
+                "lesson": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "what": {
                     "type": "string"
                 }
             }
@@ -4585,6 +6932,26 @@ const docTemplate = `{
                 }
             }
         },
+        "engineering.Hypothesis": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "limited": {
+                    "type": "boolean"
+                },
+                "statement": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
         "engineering.Limits": {
             "type": "object",
             "properties": {
@@ -4599,6 +6966,75 @@ const docTemplate = `{
                 },
                 "max_tool_calls": {
                     "type": "integer"
+                }
+            }
+        },
+        "engineering.LiveRunner": {
+            "type": "object",
+            "properties": {
+                "session_id": {
+                    "type": "string"
+                },
+                "started_at": {
+                    "type": "integer"
+                },
+                "task_id": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "engineering.MethodDecision": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "integer"
+                },
+                "evidence": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "method": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "trigger": {
+                    "type": "string"
+                }
+            }
+        },
+        "engineering.OpenQuestion": {
+            "type": "object",
+            "properties": {
+                "answer": {
+                    "type": "string"
+                },
+                "at": {
+                    "type": "integer"
+                },
+                "blocks": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
                 }
             }
         },
@@ -4623,16 +7059,27 @@ const docTemplate = `{
                 "finished_at": {
                     "type": "integer"
                 },
+                "generation": {
+                    "description": "Generation is the source generation after the operation finished.\nA check observed at an older generation does not verify current\nsource.",
+                    "type": "integer"
+                },
                 "id": {
                     "type": "string"
                 },
                 "outcome_observed": {
                     "type": "boolean"
                 },
+                "source_at_dispatch": {
+                    "description": "SourceAtDispatch is the project fingerprint right after a background\njob started, so stopping it can tell whether it changed the tree.",
+                    "type": "string"
+                },
                 "started_at": {
                     "type": "integer"
                 },
                 "status": {
+                    "type": "string"
+                },
+                "task_fingerprint": {
                     "type": "string"
                 },
                 "task_id": {
@@ -4657,6 +7104,47 @@ const docTemplate = `{
                 },
                 "handoff": {
                     "$ref": "#/definitions/subagents.Handoff"
+                }
+            }
+        },
+        "engineering.ResumePlan": {
+            "type": "object",
+            "properties": {
+                "ambiguous_operations": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "checkpoint_id": {
+                    "type": "string"
+                },
+                "plan_fingerprint": {
+                    "type": "string"
+                },
+                "ready_tasks": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "reverify_tasks": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "root": {
+                    "type": "string"
+                },
+                "source_fingerprint": {
+                    "type": "string"
+                },
+                "state_revision": {
+                    "type": "integer"
+                },
+                "task_state_fingerprint": {
+                    "type": "string"
                 }
             }
         },
@@ -4696,6 +7184,12 @@ const docTemplate = `{
                 "root": {
                     "type": "string"
                 },
+                "session_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "source_fingerprint": {
                     "type": "string"
                 },
@@ -4710,6 +7204,20 @@ const docTemplate = `{
                 }
             }
         },
+        "engineering.StateRecovery": {
+            "type": "object",
+            "properties": {
+                "quarantined_path": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "recovered_at": {
+                    "type": "integer"
+                }
+            }
+        },
         "engineering.Usage": {
             "type": "object",
             "properties": {
@@ -4717,6 +7225,9 @@ const docTemplate = `{
                     "type": "number"
                 },
                 "duration_ms": {
+                    "type": "integer"
+                },
+                "provider_invocations": {
                     "type": "integer"
                 },
                 "repeated_failed_calls": {
@@ -4730,9 +7241,223 @@ const docTemplate = `{
                 }
             }
         },
+        "engineering.UserDirective": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "integer"
+                },
+                "depends_on": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "file": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "line": {
+                    "type": "integer"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "received_at": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "task_id": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                }
+            }
+        },
+        "engineering.UserTurn": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "integer"
+                },
+                "fingerprint": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "seq": {
+                    "type": "integer"
+                },
+                "text": {
+                    "type": "string"
+                },
+                "truncated": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "engineering.WorkBudget": {
+            "type": "object",
+            "properties": {
+                "override": {
+                    "type": "string"
+                },
+                "reasons": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "tier": {
+                    "type": "string"
+                }
+            }
+        },
+        "engineering.WorkItemView": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                },
+                "turns": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                }
+            }
+        },
+        "engineering.WorkView": {
+            "type": "object",
+            "properties": {
+                "assumptions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/engineering.WorkItemView"
+                    }
+                },
+                "budget": {
+                    "$ref": "#/definitions/engineering.WorkBudget"
+                },
+                "candidates": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/engineering.CandidateView"
+                    }
+                },
+                "completion": {
+                    "$ref": "#/definitions/engineering.CompletionCheckpoint"
+                },
+                "hypotheses": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/engineering.Hypothesis"
+                    }
+                },
+                "last_user_turn": {
+                    "$ref": "#/definitions/engineering.UserTurn"
+                },
+                "method": {
+                    "$ref": "#/definitions/engineering.MethodDecision"
+                },
+                "next_checks": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "notes": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "omitted": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "open_questions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/engineering.OpenQuestion"
+                    }
+                },
+                "pending_experiments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/engineering.Experiment"
+                    }
+                },
+                "phase": {
+                    "type": "string"
+                },
+                "proposed": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/engineering.WorkItemView"
+                    }
+                },
+                "recent_failed_attempts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/engineering.FailedAttempt"
+                    }
+                },
+                "requested": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/engineering.WorkItemView"
+                    }
+                },
+                "selection": {
+                    "type": "string"
+                },
+                "source_generation": {
+                    "type": "integer"
+                },
+                "state_recovered": {
+                    "$ref": "#/definitions/engineering.StateRecovery"
+                },
+                "status_counts": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "suite": {
+                    "$ref": "#/definitions/engineering.CandidateSuite"
+                },
+                "waiting": {
+                    "type": "string"
+                }
+            }
+        },
         "engineering.WorkflowTask": {
             "type": "object",
             "properties": {
+                "acceptance_criteria": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "agent": {
                     "type": "string"
                 },
@@ -4758,6 +7483,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "status": {
+                    "type": "string"
+                },
+                "verification": {
                     "type": "string"
                 }
             }
@@ -4902,6 +7630,10 @@ const docTemplate = `{
                 "auto_lsp": {
                     "type": "boolean"
                 },
+                "auto_sandbox": {
+                    "description": "AutoSandbox lets commands the shell policy would ask about run without a\nprompt when they run inside the execution sandbox and the risk is one the\nsandbox contains (privilege use, writes to your shell startup files).",
+                    "type": "boolean"
+                },
                 "auto_summarize_at": {
                     "description": "AutoSummarizeAt is the fraction of the model's context window that\nmay be used before a turn stops to summarize. Values outside (0,1)\nkeep the built-in thresholds.",
                     "type": "number"
@@ -4934,6 +7666,9 @@ const docTemplate = `{
                 "debug_lsp": {
                     "type": "boolean"
                 },
+                "defer_tool_schemas": {
+                    "type": "boolean"
+                },
                 "disable_auto_summarize": {
                     "type": "boolean"
                 },
@@ -4958,6 +7693,14 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "evaluator": {
+                    "description": "Evaluator gates the end of a turn that changed files on an\nindependent reviewer. Unlike the advisor, which leaves a note for\nthe next prompt, a failing verdict sends the findings straight back\nto the agent, which keeps working before the user sees the turn as\nfinished. It runs on the \"evaluator\" model role, then the \"advisor\"\nrole, then the session's own large model with a fresh context.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/config.Evaluator"
+                        }
+                    ]
+                },
                 "execution": {
                     "$ref": "#/definitions/config.Execution"
                 },
@@ -4965,14 +7708,29 @@ const docTemplate = `{
                     "description": "FallbackCooldown is how many seconds a model fallback chain stays on\nthe model it failed over to before the next turn resets the chain\nback to the primary. Zero (the default) resets on every turn, which\nis the existing behavior; a nonzero value avoids retrying a model\nthat is likely still rate-limited from the previous turn.",
                     "type": "integer"
                 },
+                "fallback_policy": {
+                    "$ref": "#/definitions/config.FallbackPolicy"
+                },
                 "global_context_paths": {
                     "type": "array",
                     "items": {
                         "type": "string"
                     }
                 },
+                "harness": {
+                    "description": "Harness tunes the general checks Atlas makes around every turn that\nchanged files and the context it gives the model. Each is on by\ndefault.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/config.Harness"
+                        }
+                    ]
+                },
                 "initialize_as": {
                     "type": "string"
+                },
+                "knowledge": {
+                    "description": "Knowledge turns on project knowledge: the agent may propose notes, and\nthe ones you approve appear as an index in every session.",
+                    "type": "boolean"
                 },
                 "max_concurrent_subagents": {
                     "description": "MaxConcurrentSubAgents caps how many agent-tool sub-agents run at\nonce. Zero or unset means no limit.",
@@ -4994,6 +7752,10 @@ const docTemplate = `{
                     "description": "MaxStepsPerTurn caps how many model/tool-call steps a single turn\nmay take, independent of whether it is repeating itself (that is\nhasRepeatedToolCalls's job). Zero means unbounded.",
                     "type": "integer"
                 },
+                "mcp_apps": {
+                    "description": "MCPApps allows MCP servers to attach interactive pages (ui:// resources)\nto their tools. Off by default.",
+                    "type": "boolean"
+                },
                 "memory": {
                     "$ref": "#/definitions/config.Memory"
                 },
@@ -5008,17 +7770,42 @@ const docTemplate = `{
                     }
                 },
                 "model_roles": {
-                    "description": "ModelRoles maps a free-form role name (e.g. \"frontend\", \"research\",\n\"review\") to a concrete provider/model pair, distinct from the\nlarge/small model types. A subagent's Model field can reference one\nof these by name (with or without a leading \"@\") so different kinds\nof work can run on different models without changing the session's\nprimary model. A handful of names are also recognized by built-in\nfeatures when present: \"advisor\" and \"escalate\" (see Advisor below),\nand \"compact\", which -- when set -- summarization (auto or\n/summarize) runs on instead of the session's own model.",
+                    "description": "ModelRoles maps a free-form role name (e.g. \"frontend\", \"research\",\n\"review\") to a concrete provider/model pair, distinct from the\nlarge/small model types. A subagent's Model field can reference one\nof these by name (with or without a leading \"@\") so different kinds\nof work can run on different models without changing the session's\nprimary model. A handful of names are also recognized by built-in\nfeatures when present: \"advisor\" and \"escalate\" (see Advisor below),\nand \"compact\", which -- when set -- summarization (auto or\n/summarize) runs on instead of the session's own model. A role named\nafter a subagent that sets no model of its own, or \"task\" for the\ngeneric sub-agent, routes that agent to the role's model.",
                     "type": "object",
                     "additionalProperties": {
                         "$ref": "#/definitions/config.SelectedModel"
                     }
                 },
+                "notification_sounds": {
+                    "description": "NotificationSounds replaces the sound style's built-in sounds with WAV\nfiles, keyed by event: permission, question or finished.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
                 "notifications": {
                     "type": "string"
                 },
+                "output_style": {
+                    "type": "string"
+                },
+                "plan_approval": {
+                    "description": "PlanApproval sets how exit_plan_mode asks for approval: always (ask every\ntime, the default), auto (small low-risk plans proceed unasked) or turbo\n(never ask; the plan is still checked against the project).",
+                    "type": "string"
+                },
+                "product_verify": {
+                    "description": "ProductVerify opens the running web app in Atlas's own browser\nbefore web/UI work counts as done. See product_verify.go.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/config.ProductVerify"
+                        }
+                    ]
+                },
                 "progress": {
                     "type": "boolean"
+                },
+                "project_model": {
+                    "$ref": "#/definitions/config.ProjectModel"
                 },
                 "restrict_writes_to_working_dir": {
                     "description": "RestrictWritesToWorkingDir refuses writes outside the working\ndirectory outright, before any permission is requested. Off by\ndefault: editing a file in a sibling checkout is ordinary work.",
@@ -5030,6 +7817,14 @@ const docTemplate = `{
                         "$ref": "#/definitions/config.RoleModelSelection"
                     }
                 },
+                "router": {
+                    "description": "Router picks, step by step, between a fast model and the strong one.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/config.Router"
+                        }
+                    ]
+                },
                 "sandbox": {
                     "description": "Sandbox contains every external process the shell interpreter\nspawns (bash tool commands, hook commands, scripts they invoke) in\na Windows Job Object. See the Sandbox type doc for exactly what\nthis does and does not protect against.",
                     "allOf": [
@@ -5039,7 +7834,7 @@ const docTemplate = `{
                     ]
                 },
                 "session_mode": {
-                    "description": "SessionMode names a mode (see internal/subagents' built-in modes,\nplus any subagent the user has authored) whose instructions are\nfolded into the main session's own system prompt, so the agent you\nare talking to takes on that specialty instead of delegating to it.\nWhen a model role shares the mode's name, the session also switches\nto that model. Empty -- the default -- leaves the session on its\nordinary coder prompt and its large model.",
+                    "description": "SessionMode pins a specific mode (see internal/subagents' built-in modes,\nplus any subagent the user or agent has authored) for the main session.\nEmpty or \"auto\" (the default) automatically selects the best-matching\nmode per turn with stickiness/hysteresis, falling back to the ordinary\ncoder prompt when confidence is low.",
                     "type": "string"
                 },
                 "skills_paths": {
@@ -5048,11 +7843,23 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "subagent_timeout": {
+                    "description": "SubAgentTimeout is the longest, in seconds, one sub-agent run may last.\nUnset means 30 minutes; a negative value removes the limit. A subagent\ndefinition can set its own with timeout_seconds.",
+                    "type": "integer"
+                },
                 "subagents_paths": {
                     "type": "array",
                     "items": {
                         "type": "string"
                     }
+                },
+                "swarm": {
+                    "description": "Swarm tunes /swarm: worker models, a spend cap, stall handling and\nthe worker limit.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/config.SwarmOptions"
+                        }
+                    ]
                 },
                 "tool_timeout": {
                     "description": "ToolTimeout bounds a single tool call, in seconds. Zero or unset\nmeans unbounded: a tool call that legitimately takes ten minutes is\nordinary work in a large repository.",
@@ -5060,6 +7867,30 @@ const docTemplate = `{
                 },
                 "tui": {
                     "$ref": "#/definitions/config.TUIOptions"
+                },
+                "usage_profile": {
+                    "type": "string"
+                },
+                "usage_profiles": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/config.UsageProfile"
+                    }
+                },
+                "voice": {
+                    "$ref": "#/definitions/speech.DictationOptions"
+                },
+                "work_budget": {
+                    "description": "WorkBudget fixes the work budget tier instead of deriving it from the\nrequest and observed difficulty. Empty or \"auto\" means derived.",
+                    "type": "string"
+                },
+                "work_plan": {
+                    "description": "WorkPlan tunes what Atlas does around a work plan (.atlas/work.json)\nwhen one exists: reviewing the plan, proving checks can fail,\nrecording checkpoints, an adversarial pass after each finished\nfeature, and remembering verified commands. Each is on by default.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/config.WorkPlan"
+                        }
+                    ]
                 },
                 "workflow_paths": {
                     "type": "array",
@@ -5110,6 +7941,112 @@ const docTemplate = `{
                 },
                 "updated_at": {
                     "type": "integer"
+                }
+            }
+        },
+        "interaction.Entry": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string"
+                },
+                "after": {
+                    "type": "string"
+                },
+                "before": {
+                    "type": "string"
+                },
+                "condition": {
+                    "type": "string"
+                },
+                "duration_ms": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "owner_id": {
+                    "type": "string"
+                },
+                "resource": {
+                    "type": "string"
+                },
+                "role": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "target": {
+                    "type": "string"
+                },
+                "time": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "interaction.Preview": {
+            "type": "object",
+            "properties": {
+                "height": {
+                    "type": "integer"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "pixels": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "width": {
+                    "type": "integer"
+                }
+            }
+        },
+        "interaction.State": {
+            "type": "object",
+            "properties": {
+                "active": {
+                    "type": "string"
+                },
+                "canceled": {
+                    "description": "Canceled records that the user canceled the conversation's work\nwhile control was handed to them. Resuming control then must not\nrestart the canceled task.",
+                    "type": "boolean"
+                },
+                "control_revision": {
+                    "type": "integer"
+                },
+                "history": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/interaction.Entry"
+                    }
+                },
+                "last_owner": {
+                    "type": "string"
+                },
+                "last_resource": {
+                    "type": "string"
+                },
+                "live_preview": {
+                    "type": "boolean"
+                },
+                "paused": {
+                    "type": "boolean"
+                },
+                "preview": {
+                    "$ref": "#/definitions/interaction.Preview"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "record_images": {
+                    "type": "boolean"
                 }
             }
         },
@@ -5203,6 +8140,42 @@ const docTemplate = `{
                 "APIKeyKindOAuth"
             ]
         },
+        "proto.ActiveSwarm": {
+            "type": "object",
+            "properties": {
+                "session_id": {
+                    "type": "string"
+                },
+                "status": {
+                    "$ref": "#/definitions/proto.SwarmStatus"
+                }
+            }
+        },
+        "proto.AgentGoalRequest": {
+            "type": "object",
+            "properties": {
+                "goal": {
+                    "type": "string"
+                }
+            }
+        },
+        "proto.AgentGoalStatus": {
+            "type": "object",
+            "properties": {
+                "active": {
+                    "type": "boolean"
+                },
+                "budget": {
+                    "type": "integer"
+                },
+                "goal": {
+                    "type": "string"
+                },
+                "used": {
+                    "type": "integer"
+                }
+            }
+        },
         "proto.AgentHubEntry": {
             "type": "object",
             "properties": {
@@ -5229,6 +8202,9 @@ const docTemplate = `{
         "proto.AgentInfo": {
             "type": "object",
             "properties": {
+                "active_mode": {
+                    "type": "string"
+                },
                 "is_busy": {
                     "type": "boolean"
                 },
@@ -5296,6 +8272,12 @@ const docTemplate = `{
                 "summary_message_id": {
                     "type": "string"
                 },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "title": {
                     "type": "string"
                 },
@@ -5307,6 +8289,41 @@ const docTemplate = `{
                 },
                 "updated_at": {
                     "type": "integer"
+                }
+            }
+        },
+        "proto.AgentSideQuestionRequest": {
+            "type": "object",
+            "properties": {
+                "question": {
+                    "type": "string"
+                }
+            }
+        },
+        "proto.AgentSideQuestionResponse": {
+            "type": "object",
+            "properties": {
+                "answer": {
+                    "type": "string"
+                },
+                "model": {
+                    "type": "string"
+                }
+            }
+        },
+        "proto.AgentSwarmMessageRequest": {
+            "type": "object",
+            "properties": {
+                "text": {
+                    "type": "string"
+                }
+            }
+        },
+        "proto.AgentSwarmRequest": {
+            "type": "object",
+            "properties": {
+                "task": {
+                    "type": "string"
                 }
             }
         },
@@ -5359,6 +8376,17 @@ const docTemplate = `{
                 }
             }
         },
+        "proto.BranchRequest": {
+            "type": "object",
+            "properties": {
+                "message_id": {
+                    "type": "string"
+                },
+                "plain": {
+                    "type": "boolean"
+                }
+            }
+        },
         "proto.ConfigCompactRequest": {
             "type": "object",
             "properties": {
@@ -5384,9 +8412,30 @@ const docTemplate = `{
                 }
             }
         },
+        "proto.ConfigProviderAccountRequest": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string"
+                },
+                "provider_id": {
+                    "type": "string"
+                },
+                "scope": {
+                    "$ref": "#/definitions/github_com_Omerfaruk-aydn_Atlas-Agent_internal_config.Scope"
+                },
+                "slot": {
+                    "type": "string"
+                }
+            }
+        },
         "proto.ConfigProviderKeyRequest": {
             "type": "object",
             "properties": {
+                "add_account": {
+                    "description": "AddAccount saves the credential as a further account of the\nprovider instead of replacing the signed-in one.",
+                    "type": "boolean"
+                },
                 "api_key": {
                     "type": "array",
                     "items": {
@@ -5446,6 +8495,43 @@ const docTemplate = `{
                 }
             }
         },
+        "proto.DirectoryEntry": {
+            "type": "object",
+            "properties": {
+                "is_dir": {
+                    "type": "boolean"
+                },
+                "modified_at": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "size": {
+                    "type": "integer"
+                }
+            }
+        },
+        "proto.DirectoryListing": {
+            "type": "object",
+            "properties": {
+                "entries": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/proto.DirectoryEntry"
+                    }
+                },
+                "path": {
+                    "type": "string"
+                },
+                "truncated": {
+                    "type": "boolean"
+                }
+            }
+        },
         "proto.Error": {
             "type": "object",
             "properties": {
@@ -5477,6 +8563,32 @@ const docTemplate = `{
                 },
                 "version": {
                     "type": "integer"
+                }
+            }
+        },
+        "proto.FileContent": {
+            "type": "object",
+            "properties": {
+                "binary": {
+                    "type": "boolean"
+                },
+                "content": {
+                    "type": "string"
+                },
+                "modified_at": {
+                    "type": "integer"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "sha256": {
+                    "type": "string"
+                },
+                "size": {
+                    "type": "integer"
+                },
+                "truncated": {
+                    "type": "boolean"
                 }
             }
         },
@@ -5523,6 +8635,49 @@ const docTemplate = `{
             "properties": {
                 "path": {
                     "type": "string"
+                }
+            }
+        },
+        "proto.MCPApp": {
+            "type": "object",
+            "properties": {
+                "html": {
+                    "type": "string"
+                },
+                "server": {
+                    "type": "string"
+                },
+                "tool": {
+                    "type": "string"
+                },
+                "uri": {
+                    "type": "string"
+                }
+            }
+        },
+        "proto.MCPAppCall": {
+            "type": "object",
+            "properties": {
+                "arguments": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "call": {
+                    "type": "string"
+                },
+                "tool": {
+                    "type": "string"
+                }
+            }
+        },
+        "proto.MCPAppCallResult": {
+            "type": "object",
+            "properties": {
+                "content": {
+                    "type": "string"
+                },
+                "is_error": {
+                    "type": "boolean"
                 }
             }
         },
@@ -5708,6 +8863,10 @@ const docTemplate = `{
                 "action": {
                     "$ref": "#/definitions/proto.PermissionAction"
                 },
+                "feedback": {
+                    "description": "Feedback is an optional comment sent with a deny: what to change.",
+                    "type": "string"
+                },
                 "permission": {
                     "$ref": "#/definitions/proto.PermissionRequest"
                 }
@@ -5718,6 +8877,14 @@ const docTemplate = `{
             "properties": {
                 "resolved": {
                     "type": "boolean"
+                }
+            }
+        },
+        "proto.PermissionModeRequest": {
+            "type": "object",
+            "properties": {
+                "mode": {
+                    "type": "string"
                 }
             }
         },
@@ -5794,6 +8961,72 @@ const docTemplate = `{
                 }
             }
         },
+        "proto.QuestionChoice": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "label": {
+                    "type": "string"
+                }
+            }
+        },
+        "proto.QuestionItem": {
+            "type": "object",
+            "properties": {
+                "choices": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/proto.QuestionChoice"
+                    }
+                },
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "question": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "proto.QuestionRequest": {
+            "type": "object",
+            "properties": {
+                "confirm_description": {
+                    "type": "string"
+                },
+                "confirm_title": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "questions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/proto.QuestionItem"
+                    }
+                },
+                "session_id": {
+                    "type": "string"
+                },
+                "tool_call_id": {
+                    "type": "string"
+                }
+            }
+        },
         "proto.QuestionResponse": {
             "type": "object",
             "properties": {
@@ -5839,6 +9072,86 @@ const docTemplate = `{
                 },
                 "result": {
                     "$ref": "#/definitions/proto.SkillReadResult"
+                }
+            }
+        },
+        "proto.Review": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "type": "string"
+                },
+                "findings": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/proto.ReviewFinding"
+                    }
+                },
+                "finished_at": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "model": {
+                    "type": "string"
+                },
+                "session_id": {
+                    "type": "string"
+                },
+                "started_at": {
+                    "type": "integer"
+                },
+                "state": {
+                    "description": "State is running, done, failed or canceled.",
+                    "type": "string"
+                },
+                "structured": {
+                    "description": "Structured is false when the reviewer's answer could not be read as\nfindings; Summary then carries its text as written.",
+                    "type": "boolean"
+                },
+                "summary": {
+                    "type": "string"
+                }
+            }
+        },
+        "proto.ReviewFinding": {
+            "type": "object",
+            "properties": {
+                "explanation": {
+                    "type": "string"
+                },
+                "file": {
+                    "type": "string"
+                },
+                "line": {
+                    "type": "integer"
+                },
+                "severity": {
+                    "description": "Severity is one of critical, high, medium, low, info.",
+                    "type": "string"
+                },
+                "suggestion": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "proto.ReviewRequest": {
+            "type": "object",
+            "properties": {
+                "paths": {
+                    "description": "Paths are the files that changed.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "task": {
+                    "description": "Task is the request the changes answer. Optional.",
+                    "type": "string"
                 }
             }
         },
@@ -5927,6 +9240,12 @@ const docTemplate = `{
                 "summary_message_id": {
                     "type": "string"
                 },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "title": {
                     "type": "string"
                 },
@@ -5938,6 +9257,14 @@ const docTemplate = `{
                 },
                 "updated_at": {
                     "type": "integer"
+                }
+            }
+        },
+        "proto.SessionRename": {
+            "type": "object",
+            "properties": {
+                "title": {
+                    "type": "string"
                 }
             }
         },
@@ -6084,6 +9411,154 @@ const docTemplate = `{
                 }
             }
         },
+        "proto.SwarmBudget": {
+            "type": "object",
+            "properties": {
+                "exhausted": {
+                    "description": "Exhausted is set once a cap is reached; no new workers start.",
+                    "type": "boolean"
+                },
+                "limit_tokens": {
+                    "type": "integer"
+                },
+                "limit_usd": {
+                    "type": "number"
+                },
+                "spent_usd": {
+                    "type": "number"
+                },
+                "tokens": {
+                    "type": "integer"
+                },
+                "warning": {
+                    "description": "Warning is set once 80% of a cap is used.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "proto.SwarmMember": {
+            "type": "object",
+            "properties": {
+                "last_post": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "since": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                }
+            }
+        },
+        "proto.SwarmMessage": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "seq": {
+                    "type": "integer"
+                },
+                "text": {
+                    "type": "string"
+                },
+                "time": {
+                    "type": "string"
+                },
+                "to": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "proto.SwarmStatus": {
+            "type": "object",
+            "properties": {
+                "active": {
+                    "type": "boolean"
+                },
+                "alerts": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "budget": {
+                    "description": "Budget reports the swarm's spend against its caps.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/proto.SwarmBudget"
+                        }
+                    ]
+                },
+                "max_workers": {
+                    "description": "MaxWorkers is how many workers may run at once right now.",
+                    "type": "integer"
+                },
+                "members": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/proto.SwarmMember"
+                    }
+                },
+                "messages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/proto.SwarmMessage"
+                    }
+                },
+                "started_at": {
+                    "type": "string"
+                },
+                "task": {
+                    "type": "string"
+                },
+                "workers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/proto.SwarmWorker"
+                    }
+                }
+            }
+        },
+        "proto.SwarmWorker": {
+            "type": "object",
+            "properties": {
+                "finished_at": {
+                    "description": "FinishedAt is set once the worker has finished.",
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "description": "Kind is \"author\" or \"verifier\" for swarm workers.",
+                    "type": "string"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "last_progress": {
+                    "description": "LastProgress is when the worker last showed progress.",
+                    "type": "string"
+                },
+                "started_at": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                },
+                "verdict": {
+                    "description": "Verdict is a finished verifier's structured verdict: pass,\nchanges_required or blocked.",
+                    "type": "string"
+                }
+            }
+        },
         "proto.Todo": {
             "type": "object",
             "properties": {
@@ -6171,10 +9646,43 @@ const docTemplate = `{
                 "agent": {
                     "type": "string"
                 },
+                "checkpoint_id": {
+                    "type": "string"
+                },
+                "depends_on": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "directive_id": {
+                    "type": "string"
+                },
                 "expected_revision": {
                     "type": "string"
                 },
+                "file": {
+                    "type": "string"
+                },
+                "limits": {
+                    "$ref": "#/definitions/engineering.Limits"
+                },
+                "line": {
+                    "type": "integer"
+                },
+                "max_agents": {
+                    "type": "integer"
+                },
+                "owned_paths": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "task_id": {
+                    "type": "string"
+                },
+                "text": {
                     "type": "string"
                 }
             }
@@ -6182,6 +9690,18 @@ const docTemplate = `{
         "proto.WorkflowSnapshot": {
             "type": "object",
             "properties": {
+                "agent_limit": {
+                    "type": "integer"
+                },
+                "batches": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/engineering.AgentBatchReport"
+                    }
+                },
+                "board": {
+                    "$ref": "#/definitions/engineering.ControlBoard"
+                },
                 "busy": {
                     "type": "boolean"
                 },
@@ -6203,6 +9723,12 @@ const docTemplate = `{
                         "$ref": "#/definitions/engineering.Check"
                     }
                 },
+                "context": {
+                    "$ref": "#/definitions/engineering.ContextManifest"
+                },
+                "context_preferences": {
+                    "$ref": "#/definitions/engineering.ContextPreferences"
+                },
                 "executions": {
                     "type": "array",
                     "items": {
@@ -6214,6 +9740,9 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/engineering.Finding"
                     }
+                },
+                "interactions": {
+                    "$ref": "#/definitions/interaction.State"
                 },
                 "limits": {
                     "$ref": "#/definitions/engineering.Limits"
@@ -6227,11 +9756,35 @@ const docTemplate = `{
                 "paused": {
                     "type": "boolean"
                 },
+                "platform_jobs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/agentstate.Job"
+                    }
+                },
+                "platform_tasks": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/agentstate.Task"
+                    }
+                },
                 "revision": {
                     "type": "string"
                 },
+                "runners": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/engineering.LiveRunner"
+                    }
+                },
                 "session_id": {
                     "type": "string"
+                },
+                "source_memories": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/agentstate.Memory"
+                    }
                 },
                 "stage": {
                     "type": "integer"
@@ -6244,6 +9797,14 @@ const docTemplate = `{
                 },
                 "usage": {
                     "$ref": "#/definitions/engineering.Usage"
+                },
+                "work": {
+                    "description": "Work is the task's working memory projection: contract, method,\nhypotheses, candidates, open questions and what the agent waits for.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/engineering.WorkView"
+                        }
+                    ]
                 }
             }
         },
@@ -6288,11 +9849,34 @@ const docTemplate = `{
                         "$ref": "#/definitions/proto.SkillState"
                     }
                 },
+                "usage_profile": {
+                    "type": "string"
+                },
                 "version": {
                     "type": "string"
                 },
                 "yolo": {
                     "type": "boolean"
+                }
+            }
+        },
+        "speech.DictationOptions": {
+            "type": "object",
+            "properties": {
+                "backend": {
+                    "type": "string"
+                },
+                "language": {
+                    "type": "string"
+                },
+                "max_seconds": {
+                    "type": "integer"
+                },
+                "model_dir": {
+                    "type": "string"
+                },
+                "runtime_dir": {
+                    "type": "string"
                 }
             }
         },
@@ -6389,10 +9973,28 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "decision_rights": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "evidence_required": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "independent_review": {
                     "type": "boolean"
                 },
                 "inputs": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "out_of_scope": {
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -6411,6 +10013,12 @@ const docTemplate = `{
                     }
                 },
                 "responsibilities": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "stop_conditions": {
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -6459,6 +10067,265 @@ const docTemplate = `{
                 "Minute",
                 "Hour"
             ]
+        },
+        "voice.ElevenLabsConfig": {
+            "type": "object",
+            "properties": {
+                "api_key": {
+                    "type": "string"
+                },
+                "base_url": {
+                    "description": "BaseURL and StreamURL override the endpoints, for tests and proxies.",
+                    "type": "string"
+                },
+                "keyterms": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "stream_url": {
+                    "type": "string"
+                },
+                "stt_model": {
+                    "type": "string"
+                },
+                "tts_model": {
+                    "type": "string"
+                },
+                "voice_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "voice.ListenConfig": {
+            "type": "object",
+            "properties": {
+                "control_addr": {
+                    "description": "ControlAddr serves the internal API agents use. Loopback only.",
+                    "type": "string"
+                },
+                "public_addr": {
+                    "description": "PublicAddr serves Twilio webhooks and media streams. Put it behind a\nTLS-terminating proxy or tunnel; PublicBaseURL must be https.",
+                    "type": "string"
+                }
+            }
+        },
+        "voice.MonitorConfig": {
+            "type": "object",
+            "properties": {
+                "max_concurrency": {
+                    "type": "integer"
+                },
+                "sites": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/voice.SiteConfig"
+                    }
+                }
+            }
+        },
+        "voice.OutboundConfig": {
+            "type": "object",
+            "properties": {
+                "allow_retry": {
+                    "type": "boolean"
+                },
+                "fallback": {
+                    "description": "Fallback is the ordered list of written channels tried after an\nunanswered call: sms, whatsapp, telegram.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "max_per_hour": {
+                    "type": "integer"
+                },
+                "min_interval_seconds": {
+                    "type": "integer"
+                },
+                "ring_timeout_seconds": {
+                    "type": "integer"
+                }
+            }
+        },
+        "voice.OwnerConfig": {
+            "type": "object",
+            "properties": {
+                "allowed_callers": {
+                    "description": "AllowedCallers may call in. The owner number is always allowed.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "phone_number": {
+                    "description": "PhoneNumber is the E.164 number outbound calls go to. It may be a\nSecretRef such as $ATLAS_OWNER_PHONE.",
+                    "type": "string"
+                },
+                "timezone": {
+                    "description": "Timezone is used for spoken dates and per-day budgets.",
+                    "type": "string"
+                }
+            }
+        },
+        "voice.SiteConfig": {
+            "type": "object",
+            "properties": {
+                "down_statuses": {
+                    "description": "DownStatuses are HTTP statuses counted as failures in addition to\n5xx, such as 403.",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "failure_threshold": {
+                    "type": "integer"
+                },
+                "interval_seconds": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "notify_on_recovery": {
+                    "description": "NotifyOnRecovery calls again when the site comes back.",
+                    "type": "boolean"
+                },
+                "priority": {
+                    "type": "string"
+                },
+                "timeout_seconds": {
+                    "type": "integer"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "voice.SwarmNotifyConfig": {
+            "type": "object",
+            "properties": {
+                "call_on": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "events": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "max_backoff_seconds": {
+                    "type": "integer"
+                },
+                "poll_seconds": {
+                    "type": "integer"
+                },
+                "priority": {
+                    "type": "string"
+                }
+            }
+        },
+        "voice.TelegramConfig": {
+            "type": "object",
+            "properties": {
+                "bot_token": {
+                    "type": "string"
+                },
+                "chat_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "voice.ToolPolicyConfig": {
+            "type": "object",
+            "properties": {
+                "allow": {
+                    "description": "Allow runs without spoken confirmation (read-only tools, such as an\nMCP mail search). Glob patterns.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "allow_email_send": {
+                    "description": "AllowEmailSend lifts the default block on sending mail. Sending\nstill needs spoken confirmation.",
+                    "type": "boolean"
+                },
+                "block": {
+                    "description": "Block is never run from a call. Glob patterns, added to defaults.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "voice.TwilioConfig": {
+            "type": "object",
+            "properties": {
+                "account_sid": {
+                    "type": "string"
+                },
+                "api_base_url": {
+                    "description": "APIBaseURL overrides the REST endpoint, for tests.",
+                    "type": "string"
+                },
+                "auth_token": {
+                    "type": "string"
+                },
+                "machine_detection": {
+                    "type": "boolean"
+                },
+                "phone_number": {
+                    "type": "string"
+                },
+                "public_base_url": {
+                    "description": "PublicBaseURL is the https URL Twilio reaches PublicAddr through.",
+                    "type": "string"
+                },
+                "whatsapp_from": {
+                    "description": "WhatsAppFrom is the Twilio WhatsApp sender used for written\nfallback, without the whatsapp: prefix.",
+                    "type": "string"
+                }
+            }
+        },
+        "voice.WhatsAppConfig": {
+            "type": "object",
+            "properties": {
+                "access_token": {
+                    "type": "string"
+                },
+                "api_base_url": {
+                    "description": "APIBaseURL overrides the Graph endpoint, for tests.",
+                    "type": "string"
+                },
+                "app_secret": {
+                    "type": "string"
+                },
+                "graph_version": {
+                    "type": "string"
+                },
+                "phone_number_id": {
+                    "description": "PhoneNumberID is the Cloud API id of the business number, not the\nphone number itself.",
+                    "type": "string"
+                },
+                "stun_servers": {
+                    "description": "STUNServers help the media path cross NAT. Peers see this machine's\npublic address through them.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "verify_token": {
+                    "type": "string"
+                }
+            }
         }
     }
 }`

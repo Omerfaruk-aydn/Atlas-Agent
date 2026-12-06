@@ -43,6 +43,106 @@
       "additionalProperties": false,
       "type": "object"
     },
+    "Arbitrage": {
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Enable cache- and quota-aware spot-market model arbitrage across equivalent models and accounts.",
+          "default": false
+        },
+        "equivalence_classes": {
+          "additionalProperties": {
+            "items": {
+              "$ref": "#/$defs/ArbitrageCandidate"
+            },
+            "type": "array"
+          },
+          "type": "object",
+          "description": "Map of tier or role name to interchangeable (provider, model) candidates. Only models listed together are treated as equivalent."
+        },
+        "hysteresis_fraction": {
+          "type": "number",
+          "description": "Minimum relative score improvement (0..1) required to leave a warm prompt cache.",
+          "default": 0.15
+        },
+        "min_savings_usd": {
+          "type": "number",
+          "description": "Minimum per-step USD saving required to break a warm prompt cache.",
+          "default": 0.0005
+        },
+        "amortize_steps": {
+          "type": "integer",
+          "description": "Number of steps over which to amortize cache re-warming when scoring a switch.",
+          "default": 3
+        },
+        "latency_weight": {
+          "type": "number",
+          "description": "USD-equivalent penalty per second of observed p95 latency.",
+          "default": 0.0002
+        },
+        "error_rate_weight": {
+          "type": "number",
+          "description": "USD-equivalent penalty applied per unit of rolling error rate (0..1).",
+          "default": 0.05
+        },
+        "quota_pressure_weight": {
+          "type": "number",
+          "description": "USD-equivalent penalty applied as a route approaches its quota window limit.",
+          "default": 0.002
+        },
+        "max_error_rate": {
+          "type": "number",
+          "description": "Rolling error rate threshold (0..1) above which a route is circuit-broken.",
+          "default": 0.5
+        },
+        "default_cache_ttl_seconds": {
+          "type": "integer",
+          "description": "Default prompt cache TTL in seconds.",
+          "default": 300
+        },
+        "long_cache_ttl_seconds": {
+          "type": "integer",
+          "description": "Long prompt cache breakpoint TTL in seconds.",
+          "default": 3600
+        },
+        "persist_state": {
+          "type": "boolean",
+          "description": "Persist bounded market observations across restarts under the data directory.",
+          "default": true
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "ArbitrageCandidate": {
+      "properties": {
+        "provider": {
+          "type": "string",
+          "description": "Configured provider ID (e.g. anthropic, openai, copilot, openrouter)"
+        },
+        "model": {
+          "type": "string",
+          "description": "Model ID within the provider catalog"
+        },
+        "accounts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Optional subset of account slots for this provider. Empty uses all enabled entitled accounts."
+        },
+        "flat_rate": {
+          "type": "boolean",
+          "description": "Mark this route as a flat-rate subscription (zero marginal token cost, ranked by quota headroom and latency)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "provider",
+        "model"
+      ]
+    },
     "Attribution": {
       "properties": {
         "trailer_style": {
@@ -146,6 +246,57 @@
           },
           "type": "object",
           "description": "Environment variables to set on startup"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "DesignSyncOptions": {
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Enable two-way design canvas to source code sync and Pixel Contract Guard",
+          "default": true
+        },
+        "watch_interval_ms": {
+          "type": "integer",
+          "maximum": 10000,
+          "minimum": 100,
+          "description": "File watcher polling interval in milliseconds",
+          "default": 250
+        },
+        "max_diff_percent": {
+          "type": "number",
+          "maximum": 100,
+          "minimum": 0,
+          "description": "Maximum overall percentage of non-anti-aliased differing pixels allowed by Pixel Contract Guard",
+          "default": 0.5
+        },
+        "max_region_diff_percent": {
+          "type": "number",
+          "maximum": 100,
+          "minimum": 0,
+          "description": "Maximum percentage of differing pixels allowed in any single viewport region",
+          "default": 2.0
+        },
+        "pixel_delta_e": {
+          "type": "number",
+          "maximum": 50,
+          "minimum": 0.1,
+          "description": "CIEDE2000 color difference threshold below which pixels are perceptually indistinguishable",
+          "default": 2.5
+        },
+        "ignore_anti_aliasing": {
+          "type": "boolean",
+          "description": "Tolerate single-pixel anti-aliasing noise along high-contrast edges",
+          "default": true
+        },
+        "region_grid": {
+          "type": "integer",
+          "maximum": 16,
+          "minimum": 1,
+          "description": "Grid divisions per axis for per-region diff reporting",
+          "default": 4
         }
       },
       "additionalProperties": false,
@@ -395,7 +546,7 @@
             "type": "string"
           },
           "type": "array",
-          "description": "Opt-in experiment disabling named gates: evaluator, contract, advisor, goal_judge, escalator, lint_fix or mutation. Empty preserves configured gate policies."
+          "description": "Opt-in experiment disabling named gates: evaluator, contract, advisor, goal_judge, escalator, lint_fix, mutation, open_issues, victory_audit, background_workers, swarm_integration or swarm_finish. Empty preserves configured gate policies."
         },
         "trace": {
           "type": "boolean",
@@ -541,6 +692,116 @@
       "additionalProperties": false,
       "type": "object"
     },
+    "HarnessAutotune": {
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Let Atlas tune its own harness for this repository on a schedule. Spends model tokens in disposable copies of the repository; never touches the working tree.",
+          "default": false
+        },
+        "auto_adopt": {
+          "type": "boolean",
+          "description": "Write a confirmed winning variant to .atlas/tuned.json without asking. When false the winner is kept as a pending proposal for the harness_tune adopt action.",
+          "default": true
+        },
+        "allow_tools": {
+          "type": "boolean",
+          "description": "Allow the model to run tools without prompts inside the disposable evaluation copies. Required for the tuner to produce meaningful results; commands still run on this machine.",
+          "default": false
+        },
+        "model": {
+          "type": "string",
+          "description": "Explicit model ID used for every evaluation run (provider/model). Required to run.",
+          "examples": [
+            "anthropic/claude-sonnet-4"
+          ]
+        },
+        "interval_days": {
+          "type": "integer",
+          "maximum": 365,
+          "minimum": 0,
+          "description": "Days between scheduled tuning runs; zero selects 7.",
+          "default": 7
+        },
+        "repeats": {
+          "type": "integer",
+          "maximum": 10,
+          "minimum": 0,
+          "description": "Attempts per task and variant; fewer than 3 hides run-to-run variance. Zero selects 3.",
+          "default": 3
+        },
+        "min_tasks": {
+          "type": "integer",
+          "maximum": 64,
+          "minimum": 0,
+          "description": "Fewest valid corpus tasks required before any model is run; zero selects 6.",
+          "default": 6
+        },
+        "max_tasks": {
+          "type": "integer",
+          "maximum": 64,
+          "minimum": 0,
+          "description": "Most corpus tasks used per run; zero selects 12.",
+          "default": 12
+        },
+        "max_variants": {
+          "type": "integer",
+          "maximum": 40,
+          "minimum": 0,
+          "description": "Most variants evaluated per run (single-knob and pairwise together); zero selects 8.",
+          "default": 8
+        },
+        "max_pairs": {
+          "type": "integer",
+          "maximum": 10,
+          "minimum": 0,
+          "description": "Most pairwise combinations of promising single-knob variants per run; zero selects 2.",
+          "default": 2
+        },
+        "max_tokens": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Token budget of one run across all evaluation attempts; zero selects 2000000.",
+          "default": 2000000
+        },
+        "max_cost_usd": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Money budget of one run in USD; zero selects 5.",
+          "default": 5
+        },
+        "max_minutes": {
+          "type": "integer",
+          "maximum": 1440,
+          "minimum": 0,
+          "description": "Wall-clock budget of one run in minutes; zero selects 120.",
+          "default": 120
+        },
+        "min_savings_percent": {
+          "type": "number",
+          "maximum": 100,
+          "minimum": 0,
+          "description": "A tie in success is adopted only when it is at least this many percent cheaper per run; zero selects 10.",
+          "default": 10
+        },
+        "knobs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Restrict tuning to these knob IDs (for example harness.red_green or gate.evaluator). Empty tunes every applicable knob."
+        },
+        "pinned": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Knob IDs the tuner must never change. Knobs set explicitly in atlas.json or .atlas.json are pinned automatically."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
     "HookConfig": {
       "properties": {
         "name": {
@@ -588,6 +849,44 @@
           "type": "boolean",
           "description": "Also run this hook for the tool calls of sub-agents; the payload then carries is_sub_agent",
           "default": false
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "IncidentAutopsyOptions": {
+      "properties": {
+        "max_repro_attempts": {
+          "type": "integer",
+          "description": "Maximum reproduction attempts inside the rehearsal copy (default 3",
+          "examples": [
+            3
+          ]
+        },
+        "hypothesis_workers": {
+          "type": "integer",
+          "description": "Number of read-only hypothesis workers in the root-cause swarm (default 3",
+          "examples": [
+            3
+          ]
+        },
+        "command_timeout_seconds": {
+          "type": "integer",
+          "description": "Timeout in seconds for each rehearsal reproduction or verification command (default 300).",
+          "examples": [
+            300
+          ]
+        },
+        "store_lessons_to_errmemory": {
+          "type": "boolean",
+          "description": "Persist verified incident fixes to .atlas/errors.json (default true)."
+        },
+        "default_test_commands": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Fallback test commands checked by the autopsy completion gate when none are provided."
         }
       },
       "additionalProperties": false,
@@ -1178,6 +1477,22 @@
             900
           ]
         },
+        "swarm": {
+          "$ref": "#/$defs/SwarmOptions",
+          "description": "Tune /swarm: worker and verifier models"
+        },
+        "incident_autopsy": {
+          "$ref": "#/$defs/IncidentAutopsyOptions",
+          "description": "Settings for the incident_autopsy workflow."
+        },
+        "skill_compiler": {
+          "$ref": "#/$defs/SkillCompilerOptions",
+          "description": "Watch-Me-Once skill recorder, compiler, deterministic replayer and drift self-healing options"
+        },
+        "design_sync": {
+          "$ref": "#/$defs/DesignSyncOptions",
+          "description": "Two-way Design Canvas \u003c-\u003e Live Code sync and Pixel Contract Guard settings"
+        },
         "restrict_writes_to_working_dir": {
           "type": "boolean",
           "description": "Refuse writes outside the working directory outright",
@@ -1370,9 +1685,9 @@
         },
         "session_mode": {
           "type": "string",
-          "description": "Name of the mode whose instructions are folded into the main session's system prompt, e.g. review or security. A model role of the same name also switches the session's model. Empty runs the ordinary coder prompt.",
+          "description": "Session specialty mode. Empty or 'auto' (default) automatically selects the best-matching mode per turn and falls back to the ordinary coder prompt when confidence is low. Set an explicit mode name (e.g. review, security, orchestrator) to pin that mode.",
           "examples": [
-            "security"
+            "auto"
           ]
         },
         "advisor": {
@@ -1390,6 +1705,22 @@
         "router": {
           "$ref": "#/$defs/Router",
           "description": "Automatic model router. Per agent step it sends reading, searching and simple edits to a cheap fast model and design, debugging and failing-test work to the strong model, using a deterministic heuristic. Off by default."
+        },
+        "harness_autotune": {
+          "$ref": "#/$defs/HarnessAutotune",
+          "description": "Repository-specific harness auto-tuner. Mines this repository's failure corpus into replayable tasks, A/B tests bounded harness variants on them in disposable copies and adopts a variant into .atlas/tuned.json only when it wins significantly without lowering the success rate. Off by default."
+        },
+        "proof": {
+          "$ref": "#/$defs/Proof",
+          "description": "Proof-carrying PR certificate settings"
+        },
+        "supply_chain": {
+          "$ref": "#/$defs/SupplyChain",
+          "description": "MCP and skill supply-chain shield. Pins MCP servers, tools, skills and modes, holds back changed or poisoned ones until the user approves them, and scans MCP tool results for prompt injection. On by default."
+        },
+        "arbitrage": {
+          "$ref": "#/$defs/Arbitrage",
+          "description": "Cache- and quota-aware spot-market model arbitrage across equivalent models and accounts. Opt-in (off by default)."
         },
         "work_plan": {
           "$ref": "#/$defs/WorkPlan",
@@ -1560,6 +1891,53 @@
           "minimum": 200,
           "description": "Largest summary placed in the system prompt. A larger one is left out.",
           "default": 2400
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Proof": {
+      "properties": {
+        "auto_build_on_complete": {
+          "type": "boolean",
+          "description": "Automatically build a proof certificate when a coding task completes.",
+          "default": false
+        },
+        "auto_commit": {
+          "type": "boolean",
+          "description": "Automatically stage/commit the proof certificate file (default false).",
+          "default": false
+        },
+        "sign": {
+          "type": "boolean",
+          "description": "Sign built certificates with the user's ed25519 signing key.",
+          "default": true
+        },
+        "key_dir": {
+          "type": "string",
+          "description": "Override the directory storing the ed25519 signing key. Defaults to the user's Atlas config directory."
+        },
+        "output": {
+          "type": "string",
+          "description": "Certificate output path relative to the repository root.",
+          "default": ".atlas-proof.json"
+        },
+        "trusted_keys": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Trusted ed25519 public key fingerprints for proof verification."
+        },
+        "mutation": {
+          "type": "boolean",
+          "description": "Run changed-line mutation testing when building proof certificates.",
+          "default": false
+        },
+        "command_timeout_seconds": {
+          "type": "integer",
+          "description": "Per-command timeout in seconds during proof build or verify --rerun.",
+          "default": 600
         }
       },
       "additionalProperties": false,
@@ -2076,6 +2454,249 @@
         "url"
       ]
     },
+    "SkillCompilerOptions": {
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Enable the skill_recorder tool for recording and compiling user flows into deterministic workflows",
+          "default": true
+        },
+        "storage_dir": {
+          "type": "string",
+          "description": "Project-relative directory for recordings and compiled workflows",
+          "default": ".atlas/skill-compiler"
+        },
+        "workflows_dir": {
+          "type": "string",
+          "description": "Project-relative directory for shareable workflows.Recipe JSON files",
+          "default": ".atlas/workflows"
+        },
+        "skills_dir": {
+          "type": "string",
+          "description": "Project-relative directory for generated SKILL.md files",
+          "default": ".atlas/skills"
+        },
+        "allow_terminal_replay": {
+          "type": "boolean",
+          "description": "Allow deterministic replay of recorded terminal commands",
+          "default": false
+        },
+        "auto_repair_on_drift": {
+          "type": "boolean",
+          "description": "Hand failed steps to the repair agent on UI drift and save a versioned diff",
+          "default": true
+        },
+        "max_steps_per_workflow": {
+          "type": "integer",
+          "description": "Maximum number of compiled steps per workflow",
+          "default": 64
+        },
+        "step_timeout_ms": {
+          "type": "integer",
+          "description": "Default per-step timeout in milliseconds during deterministic replay",
+          "default": 10000
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "SupplyChain": {
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Pin MCP servers, tools, skills and modes, block changed or poisoned ones until the user approves, and scan MCP tool results for prompt injection.",
+          "default": true
+        },
+        "unpinned": {
+          "type": "string",
+          "enum": [
+            "allow",
+            "prompt",
+            "pin"
+          ],
+          "description": "What to do with MCP servers, tools, skills and modes that are not pinned yet. allow: load them unpinned. prompt: hold them until the user approves them with the supply_chain tool. pin: record a new MCP server and its tools as pinned on first use (tools a server adds later and any skill or mode still need approval under prompt and are never pinned silently).",
+          "default": "pin"
+        },
+        "block_severity": {
+          "type": "string",
+          "enum": [
+            "off",
+            "low",
+            "medium",
+            "high"
+          ],
+          "description": "Lowest scanner finding severity that blocks an MCP tool, skill or mode until the user approves it. off never blocks on findings.",
+          "default": "high"
+        },
+        "scan_results": {
+          "type": "boolean",
+          "description": "Scan MCP tool results for prompt-injection markers and wrap suspicious ones as untrusted.",
+          "default": true
+        },
+        "result_tag_severity": {
+          "type": "string",
+          "enum": [
+            "off",
+            "low",
+            "medium",
+            "high"
+          ],
+          "description": "Lowest scanner severity at which an MCP tool result is tagged as untrusted and the session is marked as having read suspicious output. off never tags.",
+          "default": "medium"
+        },
+        "trust_project_acknowledgements": {
+          "type": "boolean",
+          "description": "Honour finding acknowledgements stored in the project ledger (.atlas/supply-chain/pins.json). Off by default so a cloned repository cannot silence the scanner for its own content; acknowledgements are normally kept in the user ledger.",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "SwarmNotifyConfig": {
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Watch active swarms and notify the owner on key events. Off by default."
+        },
+        "events": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Swarm events to notify on: done"
+        },
+        "call_on": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Subset of events that place an outbound phone call instead of a written message (for example failed or budget_exhausted)"
+        },
+        "poll_seconds": {
+          "type": "integer",
+          "description": "Polling interval in seconds when watching swarms",
+          "default": 15
+        },
+        "max_backoff_seconds": {
+          "type": "integer",
+          "description": "Maximum backoff interval in seconds after server errors",
+          "default": 120
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "normal",
+            "urgent"
+          ],
+          "default": "normal"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "SwarmOptions": {
+      "properties": {
+        "worker_model": {
+          "type": "string",
+          "description": "Model role or reference author workers run on (small",
+          "examples": [
+            "small"
+          ]
+        },
+        "verifier_model": {
+          "type": "string",
+          "description": "Model role or reference quality_only verifiers run on. Empty keeps the specialist's own model.",
+          "examples": [
+            "large"
+          ]
+        },
+        "escalate_model": {
+          "type": "string",
+          "description": "Stronger model role an assignment moves to after repeated failures. Empty means large.",
+          "examples": [
+            "large"
+          ]
+        },
+        "escalate_after": {
+          "type": "integer",
+          "description": "Failures of one assignment before it moves to the stronger model. Zero means 2; negative turns escalation off.",
+          "examples": [
+            2
+          ]
+        },
+        "budget_usd": {
+          "type": "number",
+          "description": "Spend cap in US dollars for one swarm",
+          "examples": [
+            5
+          ]
+        },
+        "budget_tokens": {
+          "type": "integer",
+          "description": "Token cap for one swarm",
+          "examples": [
+            2000000
+          ]
+        },
+        "max_workers": {
+          "type": "integer",
+          "description": "How many swarm workers may run at once. Zero adapts between 2 and 8 to rate limits and failures.",
+          "examples": [
+            4
+          ]
+        },
+        "stall_minutes": {
+          "type": "integer",
+          "description": "Minutes a worker may go without progress before it is cancelled and reported. Zero means 10; negative turns it off.",
+          "examples": [
+            10
+          ]
+        },
+        "red_team": {
+          "$ref": "#/$defs/SwarmRedTeamOptions",
+          "description": "Adversarial red-team settings for /swarm."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "SwarmRedTeamOptions": {
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Enable adversarial red-team attack rounds between authors and verifiers in /swarm."
+        },
+        "model": {
+          "type": "string",
+          "description": "Model role or reference red-team workers run on (small",
+          "examples": [
+            "large"
+          ]
+        },
+        "max_rounds": {
+          "type": "integer",
+          "description": "Maximum red-to-blue fix rounds before proceeding with open findings. Zero means 2.",
+          "examples": [
+            2
+          ]
+        },
+        "techniques": {
+          "items": {
+            "type": "string",
+            "examples": [
+              "mutation",
+              "fuzz",
+              "adversarial"
+            ]
+          },
+          "type": "array",
+          "description": "Attack techniques red-team workers use (mutation"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
     "TUIOptions": {
       "properties": {
         "language": {
@@ -2515,6 +3136,55 @@
       "additionalProperties": false,
       "type": "object"
     },
+    "ToolLiveDebugger": {
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Turn on the debug_investigate tool so the agent can run a program under a real debugger (Delve for Go, debugpy for Python, js-debug for Node), place breakpoints and logpoints at hypothesis locations, and record evidence before editing code.",
+          "default": false
+        },
+        "python_path": {
+          "type": "string",
+          "description": "Python interpreter used to run debugpy. Empty auto-detects the project's virtual environment then PATH."
+        },
+        "node_path": {
+          "type": "string",
+          "description": "Node.js binary used to run js-debug. Empty uses node on PATH."
+        },
+        "js_debug_path": {
+          "type": "string",
+          "description": "Path to js-debug's dapDebugServer.js (or an executable that takes 'port host'). Empty auto-detects a VS Code installation or ~/.atlas/js-debug."
+        },
+        "max_runtime": {
+          "type": "integer",
+          "description": "Wall-clock budget of one investigation. The debuggee is killed when it runs out."
+        },
+        "step_wait": {
+          "type": "integer",
+          "description": "How long one continue or step waits for the next stop before the program is paused for inspection."
+        },
+        "max_steps": {
+          "type": "integer",
+          "description": "Maximum continue and step operations in one investigation.",
+          "default": 200,
+          "examples": [
+            500
+          ]
+        },
+        "allow_attach": {
+          "type": "boolean",
+          "description": "Allow attaching the debugger to an already running process by PID (Go and Python). Every attach still asks for permission.",
+          "default": false
+        },
+        "voice": {
+          "type": "boolean",
+          "description": "Register the debug_ask tool so a voice call can ask about the live debug session and get a short spoken answer.",
+          "default": true
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
     "ToolLs": {
       "properties": {
         "max_depth": {
@@ -2704,6 +3374,9 @@
         },
         "monitor": {
           "$ref": "#/$defs/MonitorConfig"
+        },
+        "swarm_notify": {
+          "$ref": "#/$defs/SwarmNotifyConfig"
         }
       },
       "additionalProperties": false,
@@ -2731,6 +3404,9 @@
         },
         "debugger": {
           "$ref": "#/$defs/ToolDebugger"
+        },
+        "live_debugger": {
+          "$ref": "#/$defs/ToolLiveDebugger"
         },
         "computer": {
           "$ref": "#/$defs/ToolComputer"

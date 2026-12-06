@@ -354,6 +354,35 @@
     }
     if (last < text.length) parent.append(document.createTextNode(text.slice(last)));
   }
+  function copyWithFeedback(btn, text) {
+    haptic();
+    const done = () => {
+      btn.dataset.copied = "true";
+      const lbl = btn.querySelector("span");
+      if (lbl) lbl.textContent = t("copied");
+      clearTimeout(btn._copyTimer);
+      btn._copyTimer = setTimeout(() => {
+        delete btn.dataset.copied;
+        if (lbl) lbl.textContent = t("copy");
+      }, 1600);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(() => {});
+    }
+  }
+  function openLightbox(url) {
+    haptic();
+    const lb = $("lightbox");
+    $("lightbox-img").src = url;
+    lb.classList.remove("hidden");
+    $("lightbox-close").focus();
+  }
+  function closeLightbox() {
+    const lb = $("lightbox");
+    if (lb.classList.contains("hidden")) return;
+    lb.classList.add("hidden");
+    $("lightbox-img").removeAttribute("src");
+  }
   function markdown(text) {
     const root = el("div", "md");
     const lines = String(text).replace(/\r\n?/g, "\n").split("\n");

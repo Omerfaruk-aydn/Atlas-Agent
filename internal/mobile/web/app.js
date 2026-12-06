@@ -1086,6 +1086,7 @@
     $("send").disabled = !online || state.sending || !!uploading || !ta.value.trim() || !state.current;
     $("attach").disabled = !online || !state.current;
     $("attach-label").classList.toggle("disabled", !online);
+    $("mic-btn").disabled = !online || !state.current;
     if (!online) $("composer-note").textContent = t("offline_note");
     else if ($("composer-note").textContent === t("offline_note")) $("composer-note").textContent = "";
     renderQuickChips();
@@ -1104,7 +1105,22 @@
   function renderAttachment() {
     const u = state.upload;
     $("attach-chip").classList.toggle("hidden", !u);
-    if (!u) return;
+    const thumb = $("attach-thumb");
+    const ico = $("attach-icon");
+    if (!u) {
+      thumb.classList.add("hidden");
+      thumb.removeAttribute("src");
+      ico.classList.remove("hidden");
+      return;
+    }
+    if (u.previewUrl) {
+      thumb.src = u.previewUrl;
+      thumb.classList.remove("hidden");
+      ico.classList.add("hidden");
+    } else {
+      thumb.classList.add("hidden");
+      ico.classList.remove("hidden");
+    }
     $("attach-name").textContent = u.name;
     const st = $("attach-state");
     st.className = "attach-state" + (u.state === "failed" ? " bad" : "");
@@ -2425,7 +2441,8 @@
     const f = e.target.files[0];
     e.target.value = "";
     if (!f || !state.current || state.conn !== "connected") return;
-    const up = { name: f.name, size: f.size, state: "uploading" };
+    if (state.upload && state.upload.previewUrl) URL.revokeObjectURL(state.upload.previewUrl);
+    const up = { name: f.name, size: f.size, state: "uploading", previewUrl: f.type && f.type.startsWith("image/") ? URL.createObjectURL(f) : "" };
     state.upload = up;
     renderAttachment();
     updateComposer();
@@ -2444,7 +2461,49 @@
   });
   // Removing an unsent attachment drops it from this message; the computer
   // discards unused uploads after 30 minutes.
-  $("attach-remove").addEventListener("click", () => { state.upload = null; renderAttachment(); updateComposer(); });
+  $("attach-remove").addEventListener("click", () => {
+    if (state.upload && state.upload.previewUrl) URL.revokeObjectURL(state.upload.previewUrl);
+    state.upload = null;
+    renderAttachment();
+    updateComposer();
+  });
+
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SpeechRec) {
+    $("mic-btn").classList.remove("hidden");
+    let rec = null;
+    let baseText = "";
+    const stopRec = () => {
+      if (rec) { try { rec.stop(); } catch (_) {} rec = null; }
+      $("mic-btn").classList.remove("listening");
+      $("mic-btn").setAttribute("aria-pressed", "false");
+      if ($("composer-note").textContent === t("voice_listening")) $("composer-note").textContent = "";
+    };
+    $("mic-btn").addEventListener("click", () => {
+      haptic();
+      if (rec) { stopRec(); return; }
+      rec = new SpeechRec();
+      rec.lang = lang === "tr" ? "tr-TR" : "en-US";
+      rec.interimResults = true;
+      rec.continuous = false;
+      baseText = $("prompt").value.trim();
+      $("mic-btn").classList.add("listening");
+      $("mic-btn").setAttribute("aria-pressed", "true");
+      $("composer-note").textContent = t("voice_listening");
+      rec.onresult = (ev) => {
+        let txt = "";
+        for (let i = 0; i < ev.results.length; i++) txt += ev.results[i][0].transcript;
+        const ta = $("prompt");
+        ta.value = (baseText ? baseText + " " : "") + txt.trim();
+        autoGrow();
+        saveDraft();
+        updateComposer();
+      };
+      rec.onerror = stopRec;
+      rec.onend = stopRec;
+      try { rec.start(); } catch (_) { stopRec(); }
+    });
+  }
 
   document.querySelectorAll('input[name="theme"]').forEach((r) => r.addEventListener("change", () => {
     store.set("atlas.theme", r.value === "system" ? null : r.value);

@@ -93,6 +93,9 @@ func (m *Manager[S]) Close(id string) {
 // CloseAll closes every open session. Called on process shutdown so a
 // `dlv dap` process never outlives the agent that launched it.
 func (m *Manager[S]) CloseAll() {
+	// Investigations (the debug_investigate tool) own their sessions through
+	// runners rather than through this manager; shut them down together.
+	CloseAllRunners()
 	m.mu.Lock()
 	sessions := m.sessions
 	m.sessions = map[string]S{}

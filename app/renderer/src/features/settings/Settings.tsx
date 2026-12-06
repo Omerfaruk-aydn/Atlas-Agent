@@ -10,6 +10,7 @@ import { reloadKeepingChat, useApp, type SettingsTab } from "../../stores/app";
 import { ProviderLogo } from "../models/ProviderLogo";
 import { Providers } from "../models/Providers";
 import { MCPPanel } from "../composer/ContextMenu";
+import { RemoteControl } from "./RemoteControl";
 
 const TABS: { id: SettingsTab; label: Key }[] = [
   { id: "general", label: "settings.general" },
@@ -18,6 +19,7 @@ const TABS: { id: SettingsTab; label: Key }[] = [
   { id: "models", label: "settings.models" },
   { id: "permissions", label: "settings.permissions" },
   { id: "integrations", label: "settings.integrations" },
+  { id: "remote", label: "settings.remote" },
   { id: "shortcuts", label: "settings.shortcuts" },
   { id: "about", label: "settings.about" },
 ];
@@ -397,6 +399,7 @@ const PAGES: Record<SettingsTab, () => ReactNode> = {
   models: Models,
   permissions: Permissions,
   integrations: Integrations,
+  remote: RemoteControl,
   shortcuts: Shortcuts,
   about: About,
 };

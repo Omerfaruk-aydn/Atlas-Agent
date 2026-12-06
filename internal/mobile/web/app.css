@@ -374,6 +374,32 @@ textarea.input { resize: vertical; min-height: 72px; }
   border: 1px solid var(--line); background: var(--bg); color: var(--brand-text); box-shadow: var(--shadow); cursor: pointer; font-size: 15px; font-weight: 500;
 }
 .new-msgs svg { width: 18px; height: 18px; }
+.scroll-fab {
+  position: absolute; right: max(var(--gutter), env(safe-area-inset-right)); bottom: calc(var(--composer-h, 120px) + 12px); z-index: 6;
+  width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center;
+  background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  color: var(--text); box-shadow: var(--shadow); cursor: pointer;
+}
+.scroll-fab svg { width: 20px; height: 20px; }
+.fab-dot { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 2px var(--bg); }
+.quick-chips { display: flex; align-items: center; gap: 6px; margin-bottom: var(--s2); overflow-x: auto; scrollbar-width: none; }
+.quick-chips::-webkit-scrollbar { display: none; }
+.quick-chip {
+  flex: none; min-height: 32px; padding: 0 12px; border-radius: var(--r-pill); border: 1px solid var(--line);
+  background: var(--bg-2); color: var(--text-2); font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap;
+}
+.quick-chip:active { background: var(--select); color: var(--brand-text); border-color: color-mix(in srgb, var(--brand) 45%, var(--line)); }
+#mic-btn.listening { background: var(--danger-bg); border-color: var(--danger); color: var(--danger); }
+.attach-thumb { width: 28px; height: 28px; border-radius: 6px; object-fit: cover; flex: none; }
+.lightbox {
+  position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: var(--s5);
+  background: rgba(10, 11, 16, .84); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+}
+.lightbox img { max-width: 100%; max-height: 85dvh; border-radius: 12px; box-shadow: var(--shadow); object-fit: contain; }
+.lightbox-close {
+  position: fixed; top: max(var(--s3), env(safe-area-inset-top)); right: max(var(--s3), env(safe-area-inset-right));
+  background: rgba(255, 255, 255, .14); color: #fff;
+}
 
 .composer {
   flex: none; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 86%, transparent);

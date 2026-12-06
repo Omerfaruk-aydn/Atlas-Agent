@@ -102,7 +102,7 @@ func (r *Registry) Send(teamID, from, text string) Message {
 	defer r.mu.Unlock()
 	r.loadLocked(teamID)
 	now := r.clock()
-	msg := Message{From: from, Name: r.nameLocked(from), Text: text, To: Mentions(text), Time: now}
+	msg := Message{From: from, Name: r.nameLocked(from), Text: text, To: addressees(text), Time: now}
 	if r.store != nil {
 		// The database numbers the message, so another process posting at the
 		// same moment cannot take the same number.

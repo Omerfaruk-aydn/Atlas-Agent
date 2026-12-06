@@ -232,3 +232,149 @@ func TestConcurrentWritersNeverShareANumber(t *testing.T) {
 		require.Equal(t, i+1, msg.Seq, "numbers are unique and gap free")
 	}
 }
+
+func TestBroadcastTagsAddressEveryone(t *testing.T) {
+	r := NewRegistry()
+	r.Join("root", "a")
+	r.SetName("a", "writer")
+	for _, text := range []string{"[interface] Foo() returns error", "  [SPEC] v2", "[Decision] use sqlite"} {
+		msg := r.Send("root", "a", text)
+		require.Contains(t, msg.To, "all", text)
+	}
+	require.Empty(t, r.Send("root", "a", "interface notes [spec]").To, "the tag must lead the text")
+}
+
+func waitParked(t *testing.T, r *Registry, n int) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		waiting := 0
+		for _, m := range r.Members("root") {
+			if m.State == StateWaiting {
+				waiting++
+			}
+		}
+		return waiting == n
+	}, 2*time.Second, 5*time.Millisecond)
+}
+
+func TestNamedPostWakesOnlyThatParkedMember(t *testing.T) {
+	r := NewRegistry()
+	r.Join("root", "a")
+	r.Join("root", "b")
+	r.SetName("a", "alice")
+	r.SetName("b", "bob")
+	done := make(chan Read, 1)
+	go func() {
+		got, _ := r.ReadFor(context.Background(), "root", "a", 0, true, 5*time.Second)
+		done <- got
+	}()
+	waitParked(t, r, 1)
+	r.Send("root", "b", "@carol unrelated")
+	r.Send("root", "b", "@alice question")
+	got := <-done
+	require.Len(t, got.Messages, 1)
+	require.Equal(t, "@alice question", got.Messages[0].Text)
+}
+
+func TestAllAndTaggedPostsWakeEveryParkedMember(t *testing.T) {
+	for _, text := range []string{"@all heads up", "[interface] API v2"} {
+		r := NewRegistry()
+		for _, id := range []string{"lead", "a", "b"} {
+			r.Join("root", id)
+			r.SetName(id, id)
+		}
+		var wg sync.WaitGroup
+		got := make([]Read, 2)
+		for i, id := range []string{"a", "b"} {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				got[i], _ = r.ReadFor(context.Background(), "root", id, 0, true, 5*time.Second)
+			}()
+		}
+		waitParked(t, r, 2)
+		r.Send("root", "lead", text)
+		wg.Wait()
+		require.Len(t, got[0].Messages, 1, text)
+		require.Len(t, got[1].Messages, 1, text)
+	}
+}
+
+func TestAddressedSinceReportsMailAndRingsOnPost(t *testing.T) {
+	r := NewRegistry()
+	r.Join("root", "lead")
+	r.Join("root", "w")
+	r.SetName("lead", "lead")
+	r.SetName("w", "worker")
+	msgs, bell := r.AddressedSince("lead", 0)
+	require.Empty(t, msgs)
+	select {
+	case <-bell:
+		t.Fatal("the bell must not ring before a post")
+	default:
+	}
+	r.Send("root", "w", "chatter for nobody")
+	<-bell
+	msgs, bell = r.AddressedSince("lead", 0)
+	require.Empty(t, msgs)
+	r.Send("root", "w", "@lead question: which port?")
+	<-bell
+	msgs, _ = r.AddressedSince("lead", 0)
+	require.Len(t, msgs, 1)
+	require.Equal(t, 2, msgs[0].Seq)
+	msgs, _ = r.AddressedSince("lead", 2)
+	require.Empty(t, msgs)
+}
+
+func TestWaitAddressedParksUntilMailArrives(t *testing.T) {
+	r := NewRegistry()
+	r.Join("root", "lead")
+	r.Join("root", "w")
+	r.SetName("lead", "lead")
+	r.SetName("w", "worker")
+	done := make(chan Read, 1)
+	go func() { done <- r.WaitAddressed(context.Background(), "lead", 0, 5*time.Second) }()
+	r.Send("root", "w", "nobody in particular")
+	select {
+	case <-done:
+		t.Fatal("unaddressed traffic must not end the wait")
+	case <-time.After(50 * time.Millisecond):
+	}
+	r.Send("root", "w", "@lead question")
+	got := <-done
+	require.Len(t, got.Messages, 1)
+	require.Equal(t, 2, got.SeqAfter)
+	for _, m := range r.Members("root") {
+		if m.ID == "lead" {
+			require.Equal(t, StateWorking, m.State, "the wait must not mark the lead as waiting")
+		}
+	}
+}
+
+func TestWaitAddressedTimeoutAndCancel(t *testing.T) {
+	r := NewRegistry()
+	r.Join("root", "lead")
+	got := r.WaitAddressed(context.Background(), "lead", 3, 20*time.Millisecond)
+	require.Empty(t, got.Messages)
+	require.Equal(t, 3, got.SeqAfter)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	require.Empty(t, r.WaitAddressed(ctx, "lead", 0, time.Minute).Messages)
+	require.Empty(t, r.WaitAddressed(context.Background(), "lead", 0, 0).Messages)
+}
+
+func TestWaitAddressedSeesAnotherProcess(t *testing.T) {
+	dir := t.TempDir()
+	a, b := NewRegistry(), NewRegistry()
+	require.NoError(t, a.SetStoreDir(dir))
+	require.NoError(t, b.SetStoreDir(dir))
+	t.Cleanup(func() { _ = a.Close(); _ = b.Close() })
+	a.Join("root", "lead")
+	a.SetName("lead", "lead")
+	b.Join("root", "w")
+	b.SetName("w", "worker")
+	done := make(chan Read, 1)
+	go func() { done <- a.WaitAddressed(context.Background(), "lead", 0, 10*time.Second) }()
+	b.Send("root", "w", "[decision] ship it")
+	require.Len(t, (<-done).Messages, 1)
+}

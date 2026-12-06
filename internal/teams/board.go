@@ -69,6 +69,32 @@ func Mentions(text string) []string {
 	return out
 }
 
+// broadcastTags are the leading tags that make a message concern everyone
+// even without @all: a published interface, spec or decision changes what
+// every member may rely on, so parked members must wake for it.
+var broadcastTags = []string{"[interface]", "[spec]", "[decision]"}
+
+// isBroadcastTagged reports whether the text starts with a broadcast tag,
+// ignoring case and leading space.
+func isBroadcastTagged(text string) bool {
+	text = strings.ToLower(strings.TrimSpace(text))
+	for _, tag := range broadcastTags {
+		if strings.HasPrefix(text, tag) {
+			return true
+		}
+	}
+	return false
+}
+
+// addressees is Mentions plus "all" for a broadcast-tagged message.
+func addressees(text string) []string {
+	to := Mentions(text)
+	if isBroadcastTagged(text) && !slices.Contains(to, "all") {
+		to = append(to, "all")
+	}
+	return to
+}
+
 var nameClean = regexp.MustCompile(`[^a-z0-9-]+`)
 
 // SetName gives a session a short, unique handle on its team's board, so
@@ -276,6 +302,58 @@ func (r *Registry) ReadFor(ctx context.Context, teamID, sessionID string, since 
 	m.lastRead = r.clock()
 	r.mu.Unlock()
 	return got, nil
+}
+
+// AddressedSince returns the messages after the cursor that are addressed to
+// the session (see ReadFor for what counts), and a channel that is closed the
+// next time anything is posted to the team or a member finishes. A caller that
+// parks elsewhere, such as a coordinator waiting for workers, selects on the
+// channel next to its own events, and calls again with the newest Seq it has
+// handled to see what arrived. It never changes the member's state.
+func (r *Registry) AddressedSince(sessionID string, since int) ([]Message, <-chan struct{}) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	team := r.memberLocked(sessionID).team
+	r.loadLocked(team)
+	var out []Message
+	for _, msg := range r.sinceLocked(team, max(since, 0)) {
+		if r.addressedToLocked(msg, sessionID) {
+			out = append(out, msg)
+		}
+	}
+	ch, ok := r.waiters[team]
+	if !ok {
+		ch = make(chan struct{})
+		r.waiters[team] = ch
+	}
+	return out, ch
+}
+
+// WaitAddressed blocks until a message addressed to the session arrives after
+// the cursor, ctx ends or timeout passes, and returns what it found. Unlike
+// ReadFor it does not change the member's state or read time, so a
+// coordinator parked on something else (its workers) is not shown as idle.
+// It also notices messages written by another process sharing the database.
+// A timeout of zero or less returns at once.
+func (r *Registry) WaitAddressed(ctx context.Context, sessionID string, since int, timeout time.Duration) Read {
+	deadline := time.Now().Add(timeout)
+	for {
+		msgs, bell := r.AddressedSince(sessionID, since)
+		if len(msgs) > 0 {
+			return Read{Messages: msgs, SeqAfter: msgs[len(msgs)-1].Seq}
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 || ctx.Err() != nil {
+			return Read{SeqAfter: max(since, 0)}
+		}
+		timer := time.NewTimer(min(remaining, r.pollEvery()))
+		select {
+		case <-bell:
+		case <-ctx.Done():
+		case <-timer.C:
+		}
+		timer.Stop()
+	}
 }
 
 // wakeLocked wakes every reader parked on the team's board.

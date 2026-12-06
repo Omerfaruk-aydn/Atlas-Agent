@@ -7,7 +7,7 @@ export type CliAction =
   | { type: "new" }
   | { type: "home" }
   | { type: "help" }
-  | { type: "settings"; section: "preferences" | "appearance" | "models" | "agent" | "extensions" | "server" }
+  | { type: "settings"; section: "preferences" | "appearance" | "models" | "agent" | "extensions" | "remote" | "server" }
   | { type: "prompt"; text: string }
   | { type: "dialog"; name: "rewind" | "jobs" | "usage" | "files" | "agents" | "history" | "search" | "find" | "snippets" | "goal" | "swarm" | "compact-at" | "workflow" }
   | { type: "workflow"; section?: "board" | "batches" | "interactions" | "source_memories" | "work" | "platform_jobs"; title: string }
@@ -50,11 +50,11 @@ export const cliCommands: CliCommand[] = [
   { name: "yolo", description: "Run every tool without asking first", action: run("yolo") },
   { name: "computer-use", description: "Let the agent see and control the screen (Windows)", action: settings("extensions") },
   { name: "mark", description: "Mark a region or element on screen and attach it to your message", action: terminal },
-  { name: "remote-control", description: "Connect your VPS, install the relay and pair phones from anywhere", action: terminal, aliases: ["rc"] },
+  { name: "remote-control", description: "Manage remote control, QR pairing and connected phones", action: settings("remote"), aliases: ["rc"] },
   { name: "integrations", description: "See what Atlas can reach and check that it really works", action: settings("extensions") },
   { name: "app", description: "Build, run, back up and update apps on this computer", action: terminal, aliases: ["apps"] },
   { name: "support", description: "Get help on this computer or support another one with a one-time code", action: terminal },
-  { name: "mobile", description: "Pair a phone to follow tasks and answer permissions", action: terminal },
+  { name: "mobile", description: "Pair a phone via QR code to follow tasks and answer permissions", action: settings("remote") },
   { name: "permissions", description: "Cycle what Atlas is allowed to do unasked", action: run("permissions") },
   { name: "rewind", description: "Roll the session back to a checkpoint", action: dialog("rewind") },
   { name: "jobs", description: "View and manage background jobs", action: dialog("jobs") },

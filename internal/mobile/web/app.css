@@ -520,17 +520,50 @@ button.row, summary.row, label.row { cursor: pointer; }
 .confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .view:not(.hidden) { animation: enter var(--dur) ease-out; }
-  .pending-pane:not(.hidden) { animation: enter var(--dur) ease-out; }
+  #view-list:not(.hidden), #view-settings:not(.hidden), #view-pair:not(.hidden) { animation: enter var(--dur) cubic-bezier(.22, 1, .36, 1); }
+  #view-task:not(.hidden) { animation: slide-in-right 220ms cubic-bezier(.22, 1, .36, 1); }
+  .pending-pane:not(.hidden) { animation: enter var(--dur) cubic-bezier(.22, 1, .36, 1); }
+  .msg { animation: msg-in 200ms cubic-bezier(.22, 1, .36, 1); }
+  .new-msgs:not(.hidden) { animation: pop-in 220ms cubic-bezier(.22, 1, .36, 1); }
   .switch::after, .activity-head .chev-up, .row-details .chev { transition: transform var(--dur) ease; }
-  .btn, .option, .task-row { transition: background-color 160ms, border-color 160ms; }
+  .btn, .option, .task-row, .host-row, .icon-btn, .filter-pill, .quick-chip, .scroll-fab, .code-copy, .msg-copy {
+    transition: transform 120ms cubic-bezier(.2, .8, .2, 1), background-color 160ms, border-color 160ms, box-shadow 160ms;
+  }
+  .btn:not(:disabled):active, .task-row:active, .host-row:active, .icon-btn:active, .filter-pill:active, .quick-chip:active, .scroll-fab:active { transform: scale(.96); }
+  .avatar.live-ring { animation: halo-brand 2.2s ease-in-out infinite; }
+  .typing-dots span { animation: typing-bounce 1.2s ease-in-out infinite; }
+  .typing-dots span:nth-child(2) { animation-delay: .18s; }
+  .typing-dots span:nth-child(3) { animation-delay: .36s; }
+  #mic-btn.listening { animation: mic-pulse 1.5s ease-in-out infinite; }
+  .lightbox:not(.hidden) img { animation: lightbox-in 200ms cubic-bezier(.22, 1, .36, 1); }
+  .conn.ok::before { animation: halo-ok 2.6s ease-in-out infinite; }
+  .waiting-banner .dot.warn { animation: halo-warn 2s ease-in-out infinite; }
+  .pill.running svg, .pill.waiting svg { animation: pulse 1.8s ease-in-out infinite; }
+  .activity .step.active span {
+    background: linear-gradient(90deg, var(--text) 0%, var(--brand-text) 50%, var(--text) 100%);
+    background-size: 200% 100%;
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    animation: shimmer-text 2.2s linear infinite;
+  }
+  .activity .step.done svg { animation: check-pop 280ms cubic-bezier(.22, 1, .36, 1); }
   .spin.live { animation: spin 1s linear infinite; }
   .btn.busy::before { animation: spin .8s linear infinite; }
   .skeleton::before, .skeleton::after { animation: pulse 1.2s ease-in-out 3; }
 }
 @keyframes enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes slide-in-right { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+@keyframes msg-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes pop-in { from { opacity: 0; transform: translateX(-50%) scale(.92); } to { opacity: 1; transform: translateX(-50%) scale(1); } }
+@keyframes halo-ok { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 45%, transparent); } 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--ok) 0%, transparent); } }
+@keyframes halo-warn { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--warn-dot) 48%, transparent); } 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--warn-dot) 0%, transparent); } }
+@keyframes shimmer-text { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes check-pop { 0% { transform: scale(.7); } 65% { transform: scale(1.12); } 100% { transform: scale(1); } }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes pulse { 50% { opacity: .45; } }
+@keyframes halo-brand { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 48%, transparent); } 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--brand) 0%, transparent); } }
+@keyframes typing-bounce { 0%, 80%, 100% { transform: translateY(0); opacity: .45; } 40% { transform: translateY(-4px); opacity: 1; } }
+@keyframes mic-pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--danger) 45%, transparent); } 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--danger) 0%, transparent); } }
+@keyframes lightbox-in { from { opacity: 0; transform: scale(.95); } to { opacity: 1; transform: scale(1); } }
 @media (orientation: landscape) and (max-height: 500px) {
   .pair-art { max-width: 200px; margin: 0 auto; }
   .display { font-size: 26px; margin-top: var(--s2); }

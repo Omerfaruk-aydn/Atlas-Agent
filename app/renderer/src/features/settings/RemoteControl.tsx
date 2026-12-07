@@ -11,6 +11,7 @@ import {
   type RemoteNetworkMode,
   type RemotePairing,
   type RemoteStatus,
+  type RemoteWANProvider,
 } from "../../api/remote";
 import { t } from "../../lib/i18n";
 import { Picker } from "../../primitives/Picker";
@@ -43,6 +44,8 @@ function modeLabel(mode: RemoteStatus["mode"]): string {
       return t("remote.modeRelay");
     case "funnel":
       return t("remote.modeFunnel");
+    case "tunnel":
+      return t("remote.modeTunnel");
     default:
       return t("remote.modeOff");
   }

@@ -176,7 +176,8 @@ func maskStaleObservations(messages []fantasy.Message, keepRecent, keepImages in
 	for n, ref := range results {
 		result, _ := toolResultPart(messages[ref.msg].Content[ref.part])
 		call, known := calls[result.ToolCallID]
-		if known && !maskable(call) {
+		isSubagentTool := known && isSubagentMaskTool(call.ToolName)
+		if known && !isSubagentTool && !maskable(call) {
 			continue
 		}
 		if media, isMedia := mediaOutput(result.Output); isMedia {
@@ -203,7 +204,21 @@ func maskStaleObservations(messages []fantasy.Message, keepRecent, keepImages in
 			continue
 		}
 		text, ok := toolResultText(result.Output)
-		if !ok || len(text) < maskMinBytes {
+		if !ok {
+			continue
+		}
+		if isSubagentTool {
+			if len(text) < subagentMaskMinBytes {
+				continue
+			}
+			marker := maskedSubagentText(text, callLabel(call, known))
+			result.Output = fantasy.ToolResultOutputContentText{Text: marker}
+			replace(ref, result)
+			report.Text++
+			report.SavedBytes += len(text) - len(marker)
+			continue
+		}
+		if len(text) < maskMinBytes {
 			continue
 		}
 		marker := maskedText(text, callLabel(call, known))

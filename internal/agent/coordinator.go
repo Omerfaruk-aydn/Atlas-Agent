@@ -1584,6 +1584,7 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 			graphProviders = append(graphProviders, tools.NewLSPGraphProvider(c.cfg.WorkingDir(), c.lspManager))
 		}
 		allTools = append(allTools, tools.NewProjectMapTool(c.cfg.WorkingDir(), c.engineering, graphProviders...),
+			tools.NewWorkspacePulseTool(c.cfg.WorkingDir(), c.engineering, c.lspManager, c.filetracker),
 			tools.NewCodeMapTool(c.cfg.WorkingDir(), c.codeMap),
 			tools.NewProjectModelTool(projectmodel.NewService(c.cfg.WorkingDir(), c.cfg.Config().Options.DataDirectory, c.codeMap, c.facts), c.permissions),
 			tools.NewDesignSystemTool(c.cfg.WorkingDir(), tools.DesignServices{Invoke: invoke, Permissions: c.permissions}),
@@ -1623,6 +1624,7 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 		},
 		Observe:  observeToolSearch(harnessmetrics.New(harnessDataDir(c.cfg, c.cfg.WorkingDir())), isSubAgent),
 		Protocol: toolProtocol,
+		Skills:   func() []*skills.Skill { return c.activeSkills },
 	}))
 	if c.stateStore() != nil {
 		allTools = append(allTools, tools.NewPlatformTools(c.stateStore(), c.cfg.WorkingDir(), c.platformScope(), c.permissions)...)

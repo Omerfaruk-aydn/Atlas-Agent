@@ -94,7 +94,7 @@ export function ModelPicker({ trigger }: { trigger: ReactElement }) {
     }
   }, [open]);
 
-  const rows = useMemo<Row[]>(() => (catalog?.providers ?? []).flatMap((provider) => provider.models.map((model) => ({ provider, model, search: `${model.name} ${provider.name}` }))), [catalog]);
+  const rows = useMemo<Row[]>(() => (catalog?.providers ?? []).flatMap((provider) => provider.models.map((model) => ({ provider, model, search: `${model.name} ${model.id} ${provider.name}${model.free ? " free" : ""}` }))), [catalog]);
 
   const shown = useMemo(() => {
     const q = query.trim();
@@ -107,7 +107,19 @@ export function ModelPicker({ trigger }: { trigger: ReactElement }) {
       };
       return [...rows].sort((a, b) => rank(a) - rank(b));
     }
-    return fuzzysort.go(q, rows, { key: "search", limit: 60, threshold: 0.2 }).map((hit) => hit.obj);
+    // Deterministic provider/free filters first, fuzzy only as fallback:
+    // a provider-name query must surface ALL of that provider's models
+    // (incl. :free) — fuzzysort scores the shared provider suffix low and
+    // a cap/threshold silently drops most of the provider. "free" matches
+    // every free model via the search text above.
+    const needle = q.toLocaleLowerCase();
+    const byProvider = rows.filter((r) => r.provider.name.toLocaleLowerCase().includes(needle) || r.provider.id.toLocaleLowerCase().includes(needle));
+    if (byProvider.length > 0) return byProvider;
+    if (needle === "free") {
+      const freeRows = rows.filter((r) => r.model.free);
+      if (freeRows.length > 0) return freeRows;
+    }
+    return fuzzysort.go(q, rows, { key: "search", threshold: 0.2 }).map((hit) => hit.obj);
   }, [rows, query, current?.provider, current?.model, recent]);
 
   // Start on the current model; typing starts over at the best match.

@@ -87,7 +87,7 @@ export function RemoteControl() {
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
-  }, [workspaceId, selectedLan]);
+  }, [workspaceId, selectedLan, relayUrl]);
 
   useEffect(() => {
     void refresh();
@@ -120,8 +120,12 @@ export function RemoteControl() {
     setBusy(true);
     setError(null);
     try {
-      const useLan = lanMode === "lan";
-      const next = await startRemote(workspaceId, useLan, useLan ? selectedLan : undefined);
+      const next = await startRemote(workspaceId, {
+        mode: networkMode,
+        lanAddress: networkMode === "lan" ? selectedLan : undefined,
+        wanProvider: networkMode === "wan" ? wanProvider : undefined,
+        relayUrl: networkMode === "wan" && wanProvider === "relay" ? relayUrl.trim() : undefined,
+      });
       setStatus(next);
       if (next.pairing) {
         setPairing(next.pairing);

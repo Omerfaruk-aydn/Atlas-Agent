@@ -529,14 +529,15 @@ func (c *coordinator) run(ctx context.Context, accept *AcceptedRun, sessionID st
 	model := c.currentAgent.Model()
 	scopeID := ""
 	if c.engineering != nil {
-		var reason string
-		model, reason = adaptiveEffort(ctx, c.engineering, engineering.GetScope(ctx, sessionID).SessionID, prompt, c.workBudgetOverride(), model)
-		if reason != "" {
-			slog.Info("Adapted reasoning effort to the work budget", "session_id", sessionID, "reason", reason)
-			key := sessionID + "\x00" + model.ModelCfg.Provider + "\x00" + model.ModelCfg.Model + "\x00effort"
-			if _, seen := reportedAdjustments.LoadOrStore(key, true); !seen && c.notify != nil {
-				c.notify.Publish(pubsub.CreatedEvent, notify.Notification{SessionID: sessionID, Type: notify.TypeCapabilityNotice, ProviderID: model.ModelCfg.Provider, Message: model.ModelCfg.Provider + "/" + model.ModelCfg.Model + ": " + reason})
-			}
+		scopeID = engineering.GetScope(ctx, sessionID).SessionID
+	}
+	var reason string
+	model, reason = adaptiveEffort(ctx, c.engineering, scopeID, prompt, c.workBudgetOverride(), model)
+	if reason != "" {
+		slog.Info("Adapted reasoning effort to the work budget", "session_id", sessionID, "reason", reason)
+		key := sessionID + "\x00" + model.ModelCfg.Provider + "\x00" + model.ModelCfg.Model + "\x00effort\x00" + model.ModelCfg.ReasoningEffort
+		if _, seen := reportedAdjustments.LoadOrStore(key, true); !seen && c.notify != nil {
+			c.notify.Publish(pubsub.CreatedEvent, notify.Notification{SessionID: sessionID, Type: notify.TypeCapabilityNotice, ProviderID: model.ModelCfg.Provider, Message: model.ModelCfg.Provider + "/" + model.ModelCfg.Model + ": " + reason})
 		}
 	}
 	maxTokens := model.CatwalkCfg.DefaultMaxTokens
@@ -1021,6 +1022,8 @@ func (c *coordinator) buildAgent(ctx context.Context, prompt *prompt.Prompt, age
 		WorkingDir:             c.cfg.WorkingDir(),
 		Engineering:            c.engineering,
 		TaskContextConfig:      c.cfg,
+		LSPManager:             c.lspManager,
+		FileTracker:            c.filetracker,
 		LargeModel:             large,
 		StageModels:            c.buildStageModels(ctx, isSubAgent),
 		LargeModelFallbacks:    largeFallbacks,

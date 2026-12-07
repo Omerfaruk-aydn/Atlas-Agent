@@ -99,6 +99,9 @@ func (a *sessionAgent) deliveryContext(ctx context.Context, id, prompt string, t
 		}
 	}
 	view := map[string]any{"profile": profile, "profile_basis": "deterministic hint; override with workflow profile; does not change authorization or model", "project_brief": brief, "discovery_error": discoveryError, "knowledge": knowledge, "delivery": deliveryTrace(state, todos)}
+	if !pulse.IsEmpty() {
+		view["workspace_pulse"] = pulse
+	}
 	methods, methodErr := a.engineering.LearnedMethods(ctx, a.workingDir)
 	if methodErr != nil {
 		return "", methodErr
@@ -136,6 +139,14 @@ func (a *sessionAgent) deliveryContext(ctx context.Context, id, prompt string, t
 		for len(data) > deliveryLimit && len(knowledge) > 0 {
 			knowledge = knowledge[1:]
 			view["knowledge"] = knowledge
+			data, _ = json.Marshal(view)
+		}
+		if len(data) > deliveryLimit && !pulse.IsEmpty() {
+			view["workspace_pulse"] = pulse.Bounded(800)
+			data, _ = json.Marshal(view)
+		}
+		if len(data) > deliveryLimit {
+			delete(view, "workspace_pulse")
 			data, _ = json.Marshal(view)
 		}
 		if len(data) > deliveryLimit {

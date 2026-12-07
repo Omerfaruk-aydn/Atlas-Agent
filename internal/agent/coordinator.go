@@ -2824,6 +2824,18 @@ func (c *coordinator) QueuedPromptsList(sessionID string) []string {
 	return c.currentAgent.QueuedPromptsList(sessionID)
 }
 
+func (c *coordinator) DequeueLast(sessionID string) (string, bool) {
+	return c.currentAgent.DequeueLast(sessionID)
+}
+
+func (c *coordinator) RemoveQueued(sessionID string, index int) bool {
+	return c.currentAgent.RemoveQueued(sessionID, index)
+}
+
+func (c *coordinator) ReorderQueue(sessionID string, from, to int) bool {
+	return c.currentAgent.ReorderQueue(sessionID, from, to)
+}
+
 // Handoff creates a linked fresh session without a model call.
 func (c *coordinator) Handoff(ctx context.Context, sessionID string) (session.Session, error) {
 	worker, ok := c.currentAgent.(interface {
@@ -3387,7 +3399,7 @@ func logDiscoveryStats(
 		activeNames = append(activeNames, s.Name)
 	}
 
-	xml := skills.ToPromptXML(activeSkills)
+	xml := skills.ToCompactPromptXML(activeSkills, 0)
 
 	slog.Info(
 		"Skill discovery complete",

@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"slices"
 
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/config"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-llm"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-llm/providers/anthropic"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-llm/providers/antigravity"
@@ -91,9 +92,7 @@ func readOnlyRun(prompt fantasy.Prompt) int {
 }
 
 // adaptReasoning lowers the effort of one request by a level during a run
-// of read-only steps. It changes only requests whose options are exactly
-// the ones Atlas built for the model, so caller-supplied options and
-// explicit per-request settings are never rewritten.
+// of read-only steps when auto reasoning effort is enabled.
 func (a *sessionAgent) adaptReasoning(call fantasy.Call, model Model) fantasy.Call {
 	if a.taskContextConfig == nil || !a.harnessOptions().AdaptiveReasoningEnabled() {
 		return call

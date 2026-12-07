@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -515,6 +516,13 @@ func (c *coordinator) runAgentToolCall(ctx context.Context, p agentToolCallParam
 	}
 	if err == nil && isolatedID != "" && !resp.IsError {
 		resp.Content += c.isolatedFooter(ctx, p.sessionID, isolatedID)
+	}
+	if err == nil && !resp.IsError && resp.Content != "" {
+		wd := ""
+		if c.cfg != nil {
+			wd = c.cfg.WorkingDir()
+		}
+		resp.Content = distillSubagentReport(wd, p.agentName, resp.Content)
 	}
 	if err != nil || routedTo == "" {
 		return resp, err

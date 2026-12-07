@@ -194,6 +194,9 @@ type Coordinator interface {
 	QueuedPrompts(sessionID string) int
 	QueuedPromptsList(sessionID string) []string
 	ClearQueue(sessionID string)
+	DequeueLast(sessionID string) (string, bool)
+	RemoveQueued(sessionID string, index int) bool
+	ReorderQueue(sessionID string, from, to int) bool
 	Summarize(context.Context, string) error
 	Model() Model
 	UpdateModels(ctx context.Context) error
@@ -524,6 +527,7 @@ func (c *coordinator) run(ctx context.Context, accept *AcceptedRun, sessionID st
 	}
 
 	model := c.currentAgent.Model()
+	scopeID := ""
 	if c.engineering != nil {
 		var reason string
 		model, reason = adaptiveEffort(ctx, c.engineering, engineering.GetScope(ctx, sessionID).SessionID, prompt, c.workBudgetOverride(), model)

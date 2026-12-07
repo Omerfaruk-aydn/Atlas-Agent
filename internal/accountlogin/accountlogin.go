@@ -13,6 +13,7 @@ import (
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/oauth/antigravity"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/oauth/claude"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/oauth/codex"
+	commandcodeoauth "github.com/Omerfaruk-aydn/Atlas-Agent/internal/oauth/commandcode"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/oauth/copilot"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/oauth/grok"
 	kimioauth "github.com/Omerfaruk-aydn/Atlas-Agent/internal/oauth/kimi"

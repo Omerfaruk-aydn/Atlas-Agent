@@ -233,6 +233,30 @@ export function RemoteControl() {
     label: `${a.Address} (${a.Interface})`,
   }));
 
+  const wanOptions: { value: RemoteWANProvider; label: string }[] = [
+    { value: "auto", label: t("remote.wanAuto") },
+    {
+      value: "cloudflared",
+      label: status?.wan_providers?.cloudflared
+        ? t("remote.wanCloudflaredReady")
+        : t("remote.wanCloudflaredMissing"),
+    },
+    {
+      value: "tailscale",
+      label: status?.wan_providers?.tailscale
+        ? t("remote.wanTailscaleReady")
+        : t("remote.wanTailscaleMissing"),
+    },
+    { value: "relay", label: t("remote.wanRelay") },
+  ];
+
+  const wanMissingHint =
+    networkMode === "wan" && wanProvider === "cloudflared" && !status?.wan_providers?.cloudflared
+      ? t("remote.wanCloudflaredInstall")
+      : networkMode === "wan" && wanProvider === "tailscale" && !status?.wan_providers?.tailscale
+        ? t("remote.wanTailscaleInstall")
+        : null;
+
   return (
     <div className="remote-settings">
       <div className="setting">
@@ -272,7 +296,7 @@ export function RemoteControl() {
             <div className="setting-control">
               <Segmented
                 label={t("remote.networkMode")}
-                value={lanMode}
+                value={networkMode}
                 options={[
                   { value: "lan", label: t("remote.modeLan") },
                   { value: "local", label: t("remote.modeLocal") },

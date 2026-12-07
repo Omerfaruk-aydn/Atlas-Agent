@@ -2462,6 +2462,29 @@ func (c *coordinator) buildMuseProvider(baseURL, apiKey string, headers map[stri
 	return muse.New(opts...)
 }
 
+// buildCommandCodeProvider wires a Command Code (cmdc) API key into a
+// fantasy.Provider that speaks Command Code's proprietary /v1/generate
+// streaming endpoint. The apiKey is the Bearer credential the browser
+// login flow stored as the provider's plain API key.
+func (c *coordinator) buildCommandCodeProvider(baseURL, apiKey string, headers map[string]string, reasoningEffort string) (fantasy.Provider, error) {
+	effort := strings.TrimSpace(reasoningEffort)
+	if effort == config.ReasoningEffortAuto {
+		effort = ""
+	}
+	opts := []commandcode.Option{
+		commandcode.WithAccessToken(apiKey),
+		commandcode.WithHeaders(headers),
+		commandcode.WithReasoningEffort(effort),
+	}
+	if baseURL != "" {
+		opts = append(opts, commandcode.WithBaseURL(baseURL))
+	}
+	if c.cfg.Config().Options.Debug {
+		opts = append(opts, commandcode.WithHTTPClient(log.NewHTTPClient()))
+	}
+	return commandcode.New(opts...)
+}
+
 func (c *coordinator) isAnthropicThinking(model config.SelectedModel) bool {
 	if model.Think {
 		return true
@@ -2580,6 +2603,8 @@ func (c *coordinator) buildSingleProvider(providerCfg config.ProviderConfig, mod
 		return c.buildZedProvider(baseURL, apiKey, headers, providerCfg.ExtraParams)
 	case muse.Name:
 		return c.buildMuseProvider(baseURL, apiKey, headers)
+	case commandcode.Name:
+		return c.buildCommandCodeProvider(baseURL, apiKey, headers, model.ReasoningEffort)
 	case openaicompat.Name:
 		switch providerCfg.ID {
 		case string(catwalk.InferenceProviderZAI), string(catwalk.InferenceProviderZAIAPI):

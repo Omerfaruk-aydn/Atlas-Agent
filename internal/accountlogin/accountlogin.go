@@ -23,7 +23,7 @@ import (
 
 // providers are the catalog ids that sign in with an account.
 var providers = []string{
-	"copilot", "chatgpt", "antigravity", "claude", "muse", "kimi-code", "minimax-plan", "minimax-plan-cn", "grok-web",
+	"copilot", "chatgpt", "antigravity", "claude", "muse", "kimi-code", "minimax-plan", "minimax-plan-cn", "grok-web", "commandcode",
 }
 
 // Supported reports whether a provider signs in with an account.
@@ -39,6 +39,11 @@ type Session struct {
 	// UserCode is what the person types on that page. It is empty for flows
 	// that come back to a local callback instead.
 	UserCode string
+
+	// APIKey is set for flows that mint a plain, non-expiring API key
+	// instead of an OAuth token (Command Code). When non-empty, the caller
+	// must store it as a string credential, not as an OAuth token.
+	APIKey string
 
 	wait  func(ctx context.Context, progress func(string)) (*oauth.Token, error)
 	close func()

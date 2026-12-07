@@ -12,6 +12,7 @@ import bedrock from "@lobehub/icons-static-svg/icons/bedrock-color.svg?raw";
 import cerebras from "@lobehub/icons-static-svg/icons/cerebras-color.svg?raw";
 import chutes from "@lobehub/icons-static-svg/icons/chutes.svg?raw";
 import claude from "@lobehub/icons-static-svg/icons/claude-color.svg?raw";
+import commandcode from "@lobehub/icons-static-svg/icons/commandcode.svg?raw";
 import cohere from "@lobehub/icons-static-svg/icons/cohere-color.svg?raw";
 import deepseek from "@lobehub/icons-static-svg/icons/deepseek-color.svg?raw";
 import fireworks from "@lobehub/icons-static-svg/icons/fireworks-color.svg?raw";
@@ -49,6 +50,7 @@ const RULES: [RegExp, string][] = [
   [/^azure/, azure],
   [/^(chatgpt|openai)/, openai],
   [/^claude/, claude],
+  [/^commandcode/, commandcode],
   [/^anthropic/, anthropic],
   [/^antigravity/, antigravity],
   [/^gemini/, gemini],

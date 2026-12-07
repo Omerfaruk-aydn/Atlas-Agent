@@ -619,6 +619,17 @@ func (c *coordinator) buildSubagentSessionAgentWith(ctx context.Context, taskCfg
 			// Cheap work runs on the cheap model until the user routes it.
 			modelCfg, ok = c.cfg.Config().ResolveRole(sub.FallbackModel)
 		}
+		// A role model that exists but cannot serve (plan/billing
+		// exhausted, no credential) falls back to the session's own
+		// model instead of erroring the turn. A role that does not
+		// exist at all keeps the hard error below: that is a broken
+		// explicit assignment, not an exhausted plan.
+		if ok && c.cfg.Config().ModelExists(modelCfg.Provider, modelCfg.Model) &&
+			!c.cfg.Config().IsModelAvailable(modelCfg.Provider, modelCfg.Model) {
+			slog.Warn("Subagent model role is unavailable; staying on the session's own model",
+				"subagent", sub.Name, "role", sub.Model, "provider", modelCfg.Provider, "model", modelCfg.Model)
+			ok = false
+		}
 		// An orchestrator's workers run on the session's model when their
 		// role has none: the team would otherwise fail on every specialist
 		// the user has not routed yet.

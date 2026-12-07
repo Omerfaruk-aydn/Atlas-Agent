@@ -35,6 +35,10 @@ const (
 	// maskArgMinBytes is the smallest string argument of a finished change
 	// worth replacing in the call that sent it.
 	maskArgMinBytes = 600
+	// subagentMaskMinBytes is the threshold above which stale subagent
+	// reports are condensed to a generous summary + recall pointer.
+	subagentMaskMinBytes = 12_000
+	subagentMaskKeepHead = 1200
 )
 
 // inputMaskableTools are the calls whose large string arguments (file

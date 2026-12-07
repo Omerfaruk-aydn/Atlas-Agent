@@ -497,3 +497,21 @@ func resultCallID(messages []fantasy.Message, ref resultRef) string {
 	result, _ := toolResultPart(messages[ref.msg].Content[ref.part])
 	return result.ToolCallID
 }
+
+func isSubagentMaskTool(name string) bool {
+	switch name {
+	case "agent", "delegate", "debate", "orchestrate", "agent_result":
+		return true
+	default:
+		return false
+	}
+}
+
+func maskedSubagentText(text, label string) string {
+	head := safeUTF8Prefix(text, subagentMaskKeepHead)
+	rest := len(text) - len(head)
+	if rest <= 0 {
+		return text
+	}
+	return fmt.Sprintf("%s\n\n[Older subagent report from %s: %d bytes condensed to save context. Use `recall` if you need the full verbatim report.]", head, label, rest)
+}

@@ -71,10 +71,13 @@ export function getRemoteStatus(workspaceId: string): Promise<RemoteStatus> {
   return http.get<RemoteStatus>(remoteBase(workspaceId));
 }
 
-export function startRemote(workspaceId: string, lan: boolean, lanAddress?: string): Promise<RemoteStatus> {
+export function startRemote(workspaceId: string, opts: RemoteStartOptions): Promise<RemoteStatus> {
   return http.post<RemoteStatus>(`${remoteBase(workspaceId)}/start`, {
-    lan,
-    ...(lanAddress ? { lan_address: lanAddress } : {}),
+    mode: opts.mode,
+    lan: opts.mode === "lan",
+    ...(opts.lanAddress ? { lan_address: opts.lanAddress } : {}),
+    ...(opts.mode === "wan" && opts.wanProvider ? { wan_provider: opts.wanProvider } : {}),
+    ...(opts.mode === "wan" && opts.relayUrl ? { relay_url: opts.relayUrl } : {}),
   });
 }
 

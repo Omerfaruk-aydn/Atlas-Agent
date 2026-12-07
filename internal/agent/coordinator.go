@@ -1316,6 +1316,7 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 		tools.NewBlenderTool(c.permissions, c.cfg.WorkingDir()),
 		tools.NewSecurityAuditTool(c.permissions, c.cfg.WorkingDir()),
 		tools.NewVerify3DTool(c.cfg.WorkingDir()),
+		tools.NewAssets3DTool(c.cfg.WorkingDir(), nil),
 		fantasy.RejectUnknownInput(tools.NewWriteTool(c.lspManager, c.permissions, c.history, c.filetracker, c.cfg.WorkingDir(), pathPolicy)),
 	)
 
@@ -1381,7 +1382,6 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 		allTools = append(allTools, c.arbitrageTools()...)
 	}
 	allTools = append(allTools, c.skillRecorderTools(isSubAgent, agent)...)
-	allTools = append(allTools, c.supplyChainTools(isSubAgent, agent)...)
 	allTools = append(allTools, c.supplyChainTools(isSubAgent, agent)...)
 
 	dispatchComputer := func(ctx context.Context, call fantasy.ToolCall) (fantasy.ToolResponse, error) {

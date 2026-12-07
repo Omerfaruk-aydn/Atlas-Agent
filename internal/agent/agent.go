@@ -1248,6 +1248,9 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 		}
 	}
 	dynamicContext.WriteString(buildTaskLedger(currentSession.Todos))
+	if currentSession.SummaryMessageID != "" && !a.isSubAgent {
+		dynamicContext.WriteString(buildWorkingSetBlock(ctx, a.fileTracker, call.SessionID, a.workingDir))
+	}
 	if a.workingDir != "" && !a.isSubAgent {
 		dynamicContext.WriteString(tools.BrowserTaskPromptBlock(a.workingDir, call.SessionID))
 		dynamicContext.WriteString(workplan.PromptBlock(a.projectRoot(call.SessionID)))
@@ -1292,7 +1295,11 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 		}
 		pendingOperations = len(pending) > 0 || st.Paused
 		data, _ := json.Marshal(map[string]any{"usage": st.Usage, "limits": st.Limits, "unresolved_operations": pending})
-		dynamicContext.WriteString("\n\n<execution_status>\n" + string(data) + "\nOperations still marked running may be active background work or interrupted calls. Inspect their actual state; never replay a mutating operation merely because its completion record is absent. Use workflow status/recover.\n</execution_status>")
+		if pendingOperations {
+			dynamicContext.WriteString("\n\n<execution_status>\n" + string(data) + "\nOperations still marked running may be active background work or interrupted calls. Inspect their actual state; never replay a mutating operation merely because its completion record is absent. Use workflow status/recover.\n</execution_status>")
+		} else {
+			dynamicContext.WriteString("\n\n<execution_status>\n" + string(data) + "\n</execution_status>")
+		}
 	}
 
 	// The work guidance points at workflow work for any task beyond a

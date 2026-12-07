@@ -235,6 +235,12 @@ type sessionAgent struct {
 	// cacheAnchors holds the last cache anchor per session; see
 	// context_economy.go.
 	cacheAnchors sync.Map
+	// prefixCache keeps the static system prompt prefix byte-identical
+	// across turns even when volatile env fields drift.
+	prefixCache *sessionPrefixCache
+	// errorEscalator tracks repeated failure signatures per session and
+	// emits root-cause escalation hints on repeat loops.
+	errorEscalator *errorEscalator
 	// stableToolLists holds the last stable tool list per session; see
 	// stableTools.
 	stableToolLists sync.Map
@@ -255,6 +261,8 @@ type sessionAgent struct {
 	workingDir          string
 	engineering         *engineering.Store
 	taskContextConfig   *config.ConfigStore
+	lspManager          *lsp.Manager
+	fileTracker         filetracker.Service
 	readOnlyExecution   bool
 	largeModel          *csync.Value[Model]
 	largeModelFallbacks *csync.Slice[Model]

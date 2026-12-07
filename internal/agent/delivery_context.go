@@ -12,6 +12,7 @@ import (
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/engineering"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/harnessmetrics"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/session"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/workspaceintel"
 )
 
 func (a *sessionAgent) deliveryContext(ctx context.Context, id, prompt string, todos []session.Todo) (string, error) {

@@ -299,9 +299,10 @@ export function RemoteControl() {
                 value={networkMode}
                 options={[
                   { value: "lan", label: t("remote.modeLan") },
+                  { value: "wan", label: t("remote.modeWan") },
                   { value: "local", label: t("remote.modeLocal") },
                 ]}
-                onChange={(v) => setLanMode(v === "local" ? "local" : "lan")}
+                onChange={(v) => setNetworkMode(v === "local" ? "local" : v === "wan" ? "wan" : "lan")}
               />
             </div>
           </div>

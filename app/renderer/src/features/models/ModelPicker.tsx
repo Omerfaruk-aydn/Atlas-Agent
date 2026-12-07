@@ -31,6 +31,18 @@ function Effort({ model, value, onPick }: { model: ModelView; value: string; onP
   if (!model.can_reason || levels.length === 0) return null;
   return (
     <div className="effort" role="radiogroup" aria-label={t("models.effort")}>
+      <button
+        type="button"
+        role="radio"
+        aria-checked={value === "auto"}
+        title={t("models.effortAutoHint")}
+        onClick={(e) => {
+          e.stopPropagation();
+          onPick("auto");
+        }}
+      >
+        {t("models.effortAuto")}
+      </button>
       {levels.map((level) => (
         <button
           key={level}

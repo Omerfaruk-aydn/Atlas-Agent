@@ -599,7 +599,17 @@ export function Composer({ sessionId, autoFocus }: { sessionId: string | null; a
           }
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !voiceActive) {
             e.preventDefault();
-            void submit(e.ctrlKey || e.metaKey);
+            if (e.ctrlKey || e.metaKey) {
+              // Send-now: stop the running turn, then deliver this message.
+              if (busy) void cancel(sessionId ?? undefined);
+              void submit(true);
+            } else if (e.altKey) {
+              // Queue: run as its own follow-up turn once this one ends.
+              void submit(false);
+            } else {
+              // Steer when busy, plain send when idle.
+              void submit(true);
+            }
           }
         }}
       />

@@ -94,7 +94,7 @@ func readOnlyRun(prompt fantasy.Prompt) int {
 // adaptReasoning lowers the effort of one request by a level during a run
 // of read-only steps when auto reasoning effort is enabled.
 func (a *sessionAgent) adaptReasoning(call fantasy.Call, model Model) fantasy.Call {
-	if a.taskContextConfig == nil || !a.harnessOptions().AdaptiveReasoningEnabled() {
+	if a.taskContextConfig == nil || !a.harnessOptions().AdaptiveReasoningEnabled() || model.ModelCfg.ReasoningEffort != config.ReasoningEffortAuto {
 		return call
 	}
 	if readOnlyRun(call.Prompt) < adaptiveLightSteps {

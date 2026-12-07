@@ -135,7 +135,9 @@ export function ModelPicker({ trigger }: { trigger: ReactElement }) {
 
   const pick = (row: Row | undefined, effort?: string) => {
     if (!row) return;
-    const level = effort ?? (row.provider.id === current?.provider && row.model.id === current?.model ? current?.reasoning_effort : row.model.default_reasoning_effort);
+    const isSame = row.provider.id === current?.provider && row.model.id === current?.model;
+    const fallbackLevel = current?.reasoning_effort === "auto" ? "auto" : row.model.default_reasoning_effort;
+    const level = effort ?? (isSame ? current?.reasoning_effort : fallbackLevel);
     close(null);
     void selectModel(row.provider.id, row.model.id, { effort: row.model.reasoning_levels?.length ? level : undefined, think: row.model.can_reason && !row.model.reasoning_levels?.length ? current?.think : undefined });
   };

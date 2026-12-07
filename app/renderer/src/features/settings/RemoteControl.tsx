@@ -8,6 +8,7 @@ import {
   setRemoteDevicePreviews,
   startRemote,
   stopRemote,
+  type RemoteNetworkMode,
   type RemotePairing,
   type RemoteStatus,
 } from "../../api/remote";

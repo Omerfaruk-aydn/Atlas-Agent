@@ -27,15 +27,6 @@ func (a *sessionAgent) deliveryContext(ctx context.Context, id, prompt string, t
 			break
 		}
 	}
-	packet, err := prepareTaskContext(ctx, cfg, a.engineering, task, codegraph.CodeGraph{})
-	if err != nil {
-		return "", err
-	}
-	taskText, err := renderTaskContext(ctx, packet)
-	if err != nil {
-		return "", err
-	}
-	deliveryLimit := max(1024, 24*1024-len(taskText))
 	scope := engineering.GetScope(ctx, id)
 	state, err := a.engineering.Read(ctx, scope.SessionID)
 	if err != nil {
@@ -53,9 +44,9 @@ func (a *sessionAgent) deliveryContext(ctx context.Context, id, prompt string, t
 		}
 		state.Profile = profile
 	}
-	if state.Work != nil && state.Work.Budget.Tier == engineering.TierDirect {
-		// A direct request gets the task context and pointers; project
-		// discovery and the knowledge log stay one call away.
+	if state.Work != nil && state.Work.Budget.Tier == engineering.TierDirect && task.ID == "" {
+		// A direct request with no active workflow task skips the expensive
+		// project scan and graph check; project discovery remains one call away.
 		data, err := json.Marshal(map[string]any{"profile": state.Profile, "project_context": "omitted for a direct request", "next": "workflow prepare/knowledge/trace return the project brief, knowledge and delivery records"})
 		if err != nil {
 			return "", err

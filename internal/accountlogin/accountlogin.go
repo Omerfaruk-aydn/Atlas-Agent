@@ -120,6 +120,8 @@ func Start(ctx context.Context, provider string) (*Session, error) {
 				return grok.PollForToken(ctx, dc)
 			},
 		}, nil
+	case "commandcode":
+		return startCommandCode(ctx)
 	}
 	return nil, fmt.Errorf("%s does not sign in with an account", provider)
 }
@@ -207,4 +209,25 @@ func startMiniMax(ctx context.Context, provider string) (*Session, error) {
 			return minimaxoauth.PollForToken(ctx, region, dc)
 		},
 	}, nil
+}
+
+// startCommandCode runs Command Code's browser loopback sign-in. It mints a
+// non-expiring API key rather than an OAuth token, so the Session carries the
+// key in APIKey and returns a synthetic token only to satisfy the shared
+// *oauth.Token signature; callers must store APIKey as a plain key.
+func startCommandCode(ctx context.Context) (*Session, error) {
+	flow, err := commandcodeoauth.Start(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s := &Session{URL: flow.AuthURL(), close: flow.Close}
+	s.wait = func(ctx context.Context, _ func(string)) (*oauth.Token, error) {
+		creds, err := flow.Wait(ctx)
+		if err != nil {
+			return nil, err
+		}
+		s.APIKey = creds.APIKey
+		return &oauth.Token{AccessToken: creds.APIKey}, nil
+	}
+	return s, nil
 }

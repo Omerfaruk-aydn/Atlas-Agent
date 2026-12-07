@@ -152,6 +152,7 @@ export interface ModelView {
   reasoning_levels?: string[];
   default_reasoning_effort?: string;
   supports_images: boolean;
+  free?: boolean;
   cost_per_1m_in?: number;
   cost_per_1m_out?: number;
 }

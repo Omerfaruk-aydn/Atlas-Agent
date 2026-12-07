@@ -102,7 +102,7 @@ function ModelChip() {
       <button type="button" className="chip-button model-trigger" title={`${t("composer.model")}${keys ? ` (${keys})` : ""}`}>
         {current?.provider && <ProviderLogo id={current.provider} size={14} />}
         <span>{auto ? t("compose.auto") : name}</span>
-        {effort && <span className="chip-note">{effort}</span>}
+        {effort && <span className="chip-note">{effort === "auto" ? t("models.effortAuto") : effort}</span>}
         <IconChevronDown />
       </button>
     } />

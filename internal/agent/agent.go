@@ -606,6 +606,8 @@ func NewSessionAgent(
 		workingDir:             opts.WorkingDir,
 		engineering:            opts.Engineering,
 		taskContextConfig:      opts.TaskContextConfig,
+		lspManager:             opts.LSPManager,
+		fileTracker:            opts.FileTracker,
 		readOnlyExecution:      opts.ReadOnlyExecution,
 		largeModel:             csync.NewValue(opts.LargeModel),
 		largeModelFallbacks:    csync.NewSliceFrom(opts.LargeModelFallbacks),
@@ -1216,6 +1218,13 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 	// It is refreshed after the cache breakpoint on every step, preserving
 	// both provider prompt caching and exact goals across compaction.
 	var dynamicContext strings.Builder
+	if !a.isSubAgent && a.prefixCache != nil {
+		var volatileDelta string
+		systemPrompt, volatileDelta = a.prefixCache.stabilize(call.SessionID, largeModel.CatwalkCfg.ID, systemPrompt)
+		if volatileDelta != "" {
+			dynamicContext.WriteString(volatileDelta + "\n\n")
+		}
+	}
 	var runtimeConfig *config.Config
 	if a.taskContextConfig != nil {
 		runtimeConfig = a.taskContextConfig.Config()

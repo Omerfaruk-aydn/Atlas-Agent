@@ -50,6 +50,7 @@ import (
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/harnessmetrics"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/hooks"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/interaction"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/lsp"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/message"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/permission"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/policy"
@@ -187,6 +188,13 @@ type SessionAgent interface {
 	QueuedPrompts(sessionID string) int
 	QueuedPromptsList(sessionID string) []string
 	ClearQueue(sessionID string)
+	// DequeueLast removes and returns the most recently queued prompt so a
+	// frontend can take it back into the editor.
+	DequeueLast(sessionID string) (string, bool)
+	// RemoveQueued removes the queued prompt at index.
+	RemoveQueued(sessionID string, index int) bool
+	// ReorderQueue moves the queued prompt at from to the to position.
+	ReorderQueue(sessionID string, from, to int) bool
 	Summarize(context.Context, string, fantasy.ProviderOptions, func(context.Context, *fantasy.ProviderError) error) error
 	Model() Model
 	GenerateTitle(ctx context.Context, sessionID, userPrompt string)

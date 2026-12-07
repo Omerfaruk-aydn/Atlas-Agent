@@ -468,6 +468,8 @@ type SessionAgentOptions struct {
 	WorkingDir        string
 	Engineering       *engineering.Store
 	TaskContextConfig *config.ConfigStore
+	LSPManager        *lsp.Manager
+	FileTracker       filetracker.Service
 	ReadOnlyExecution bool
 	LargeModel        Model
 	StageModels       func(string) *Model
@@ -596,6 +598,8 @@ func NewSessionAgent(
 	opts SessionAgentOptions,
 ) SessionAgent {
 	return &sessionAgent{
+		prefixCache:            newSessionPrefixCache(),
+		errorEscalator:         newErrorEscalator(),
 		remoteContext:          opts.RemoteContext,
 		domainGuide:            opts.DomainGuide,
 		skillLoaded:            opts.SkillLoaded,

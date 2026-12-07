@@ -307,7 +307,7 @@ export function RemoteControl() {
             </div>
           </div>
 
-          {lanMode === "lan" && lanOptions.length > 0 && (
+          {networkMode === "lan" && lanOptions.length > 0 && (
             <div className="setting">
               <div className="setting-text">
                 <div>{t("remote.lanAddress")}</div>
@@ -322,6 +322,42 @@ export function RemoteControl() {
                 />
               </div>
             </div>
+          )}
+
+          {networkMode === "wan" && (
+            <>
+              <div className="setting">
+                <div className="setting-text">
+                  <div>{t("remote.wanProvider")}</div>
+                  <span className="setting-hint">{wanMissingHint ?? t("remote.wanProviderHint")}</span>
+                </div>
+                <div className="setting-control">
+                  <Picker
+                    label={t("remote.wanProvider")}
+                    value={wanProvider}
+                    options={wanOptions}
+                    onChange={(v) => setWanProvider(v as RemoteWANProvider)}
+                  />
+                </div>
+              </div>
+              {wanProvider === "relay" && (
+                <div className="setting">
+                  <div className="setting-text">
+                    <div>{t("remote.relayUrl")}</div>
+                    <span className="setting-hint">{t("remote.relayUrlHint")}</span>
+                  </div>
+                  <div className="setting-control">
+                    <input
+                      type="url"
+                      className="input"
+                      placeholder="https://relay.example.com"
+                      value={relayUrl}
+                      onChange={(e) => setRelayUrl(e.target.value)}
+                    />
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </>
       )}

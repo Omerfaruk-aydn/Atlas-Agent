@@ -57,7 +57,9 @@ export function RemoteControl() {
 
   const [status, setStatus] = useState<RemoteStatus | null>(null);
   const [pairing, setPairing] = useState<RemotePairing | null>(null);
-  const [lanMode, setLanMode] = useState<"lan" | "local">("lan");
+  const [networkMode, setNetworkMode] = useState<RemoteNetworkMode>("lan");
+  const [wanProvider, setWanProvider] = useState<RemoteWANProvider>("auto");
+  const [relayUrl, setRelayUrl] = useState<string>("");
   const [selectedLan, setSelectedLan] = useState<string>("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -75,6 +77,9 @@ export function RemoteControl() {
         setSelectedLan(next.selected_lan);
       } else if (!selectedLan && next.lan_addresses.length > 0) {
         setSelectedLan(next.lan_addresses[0].Address);
+      }
+      if (!relayUrl && next.wan_providers?.relay_url) {
+        setRelayUrl(next.wan_providers.relay_url);
       }
       if (!next.running) {
         setPairing(null);

@@ -1234,7 +1234,9 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 	}
 
 	if slices.Contains(agent.AllowedTools, ScriptToolName) {
-		scriptTool, err := c.scriptTool(ctx)
+		scriptTool, err := c.scriptTool(ctx, func(context.Context) []fantasy.AgentTool {
+			return c.filterTools(allTools, agent, nil, nil, isSubAgent)
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -1312,6 +1314,7 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 		tools.NewViewTool(c.lspManager, c.permissions, c.filetracker, c.skillTracker, c.cfg.WorkingDir(), tools.NewViewLimits(c.cfg.Config()), c.cfg.Config().Options.SkillsPaths...),
 		tools.NewVideoTool(c.cfg.WorkingDir(), c.permissions, c.cfg.Config().Options.Voice),
 		tools.NewBlenderTool(c.permissions, c.cfg.WorkingDir()),
+		tools.NewSecurityAuditTool(c.permissions, c.cfg.WorkingDir()),
 		tools.NewVerify3DTool(c.cfg.WorkingDir()),
 		fantasy.RejectUnknownInput(tools.NewWriteTool(c.lspManager, c.permissions, c.history, c.filetracker, c.cfg.WorkingDir(), pathPolicy)),
 	)

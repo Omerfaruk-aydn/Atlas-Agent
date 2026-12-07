@@ -1669,6 +1669,9 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			// Runtime state follows the cached prefix and changes without
 			// altering the provider system prompt or persisted history.
 			dyn := dynamicContext.String()
+			if !a.isSubAgent && a.errorEscalator != nil {
+				dyn += a.errorEscalator.observeSteps(call.SessionID, options.Steps)
+			}
 			if !a.isSubAgent && a.modeEnvelope == nil && a.modeOverlay != nil {
 				if overlay := a.modeOverlay(call.SessionID); overlay != "" {
 					dyn += overlay
@@ -3413,6 +3416,92 @@ func (a *sessionAgent) ClearQueue(sessionID string) {
 		slog.Debug("Clearing queued prompts", "session_id", sessionID)
 		a.clearQueueAndNotify(sessionID)
 	}
+}
+
+// DequeueLast removes and returns the most recently queued prompt. The
+// per-session dispatch lock orders the mutation against drainQueueForStep so
+// a step boundary cannot race the removal; a removed prompt that carried a
+// RunID gets a terminal cancelled RunComplete so a caller waiting on it does
+// not hang.
+func (a *sessionAgent) DequeueLast(sessionID string) (string, bool) {
+	var removed SessionAgentCall
+	var ok bool
+	func() {
+		lock := a.sessionMu(sessionID)
+		lock.Lock()
+		defer lock.Unlock()
+		queued, exists := a.messageQueue.Get(sessionID)
+		if !exists || len(queued) == 0 {
+			return
+		}
+		removed = queued[len(queued)-1]
+		rest := queued[:len(queued)-1]
+		if len(rest) == 0 {
+			a.messageQueue.Del(sessionID)
+		} else {
+			a.messageQueue.Set(sessionID, rest)
+		}
+		ok = true
+	}()
+	if !ok {
+		return "", false
+	}
+	a.publishCanceledQueueDrops([]SessionAgentCall{removed})
+	return removed.Prompt, true
+}
+
+// RemoveQueued removes the queued prompt at index.
+func (a *sessionAgent) RemoveQueued(sessionID string, index int) bool {
+	var removed SessionAgentCall
+	var ok bool
+	func() {
+		lock := a.sessionMu(sessionID)
+		lock.Lock()
+		defer lock.Unlock()
+		queued, exists := a.messageQueue.Get(sessionID)
+		if !exists || index < 0 || index >= len(queued) {
+			return
+		}
+		removed = queued[index]
+		rest := make([]SessionAgentCall, 0, len(queued)-1)
+		rest = append(rest, queued[:index]...)
+		rest = append(rest, queued[index+1:]...)
+		if len(rest) == 0 {
+			a.messageQueue.Del(sessionID)
+		} else {
+			a.messageQueue.Set(sessionID, rest)
+		}
+		ok = true
+	}()
+	if !ok {
+		return false
+	}
+	a.publishCanceledQueueDrops([]SessionAgentCall{removed})
+	return true
+}
+
+// ReorderQueue moves the queued prompt at from to the to position, shifting
+// the intervening entries.
+func (a *sessionAgent) ReorderQueue(sessionID string, from, to int) bool {
+	lock := a.sessionMu(sessionID)
+	lock.Lock()
+	defer lock.Unlock()
+	queued, exists := a.messageQueue.Get(sessionID)
+	if !exists || from < 0 || from >= len(queued) || to < 0 || to >= len(queued) || from == to {
+		return false
+	}
+	moved := queued[from]
+	rest := make([]SessionAgentCall, 0, len(queued)-1)
+	rest = append(rest, queued[:from]...)
+	rest = append(rest, queued[from+1:]...)
+	// Insert after the removal so `to` is interpreted in the post-removal
+	// slice, matching a drag-and-drop reorder.
+	ordered := make([]SessionAgentCall, 0, len(queued))
+	ordered = append(ordered, rest[:to]...)
+	ordered = append(ordered, moved)
+	ordered = append(ordered, rest[to:]...)
+	a.messageQueue.Set(sessionID, ordered)
+	return true
 }
 
 func (a *sessionAgent) CancelAll() {

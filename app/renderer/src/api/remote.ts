@@ -44,11 +44,23 @@ export interface RemoteStatus {
   fingerprint?: string;
   relay_host?: string;
   relay_connected: boolean;
+  wan_provider?: "auto" | "cloudflared" | "tailscale" | "relay" | string;
+  wan_providers?: RemoteWANProviders;
   lan_addresses: HomeNetworkAddress[];
   selected_lan?: string;
   pending: RemotePendingDevice[];
   devices: RemoteDevice[];
   pairing?: RemotePairing;
+}
+
+export type RemoteNetworkMode = "local" | "lan" | "wan";
+export type RemoteWANProvider = "auto" | "cloudflared" | "tailscale" | "relay";
+
+export interface RemoteStartOptions {
+  mode: RemoteNetworkMode;
+  lanAddress?: string;
+  wanProvider?: RemoteWANProvider;
+  relayUrl?: string;
 }
 
 function remoteBase(workspaceId: string): string {

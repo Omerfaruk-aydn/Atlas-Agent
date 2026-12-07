@@ -51,8 +51,27 @@ func (a *sessionAgent) deliveryContext(ctx context.Context, id, prompt string, t
 		if err != nil {
 			return "", err
 		}
-		return taskText + "\n\n<delivery_context>\n" + string(data) + "\n</delivery_context>" + workBlock(state), nil
+		return "\n\n<delivery_context>\n" + string(data) + "\n</delivery_context>" + workBlock(state), nil
 	}
+	pulse := workspaceintel.Collect(ctx, workspaceintel.Options{
+		Root:        a.workingDir,
+		SessionID:   id,
+		LSP:         a.lspManager,
+		FileTracker: a.fileTracker,
+	})
+	packet, err := prepareTaskContextWithSignals(ctx, cfg, a.engineering, task, codegraph.CodeGraph{}, pulse.Signals())
+	if err != nil {
+		return "", err
+	}
+	if pm, pmErr := a.engineering.Project(ctx, a.workingDir); pmErr == nil {
+		pulse.PopulateImpacted(pm, 12)
+	}
+	pulse = pulse.Bounded(2400)
+	taskText, err := renderTaskContext(ctx, packet)
+	if err != nil {
+		return "", err
+	}
+	deliveryLimit := max(1024, 24*1024-len(taskText))
 	brief, knowledge, err := a.engineering.ProjectKnowledge(ctx, a.workingDir, 8)
 	if err != nil {
 		return "", err

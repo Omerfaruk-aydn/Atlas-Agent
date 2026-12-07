@@ -31,9 +31,15 @@ export interface RemoteDevice {
   user_agent?: string;
 }
 
+export interface RemoteWANProviders {
+  cloudflared: boolean;
+  tailscale: boolean;
+  relay_url?: string;
+}
+
 export interface RemoteStatus {
   running: boolean;
-  mode: "off" | "local" | "lan" | "relay" | "funnel" | string;
+  mode: "off" | "local" | "lan" | "relay" | "funnel" | "tunnel" | string;
   urls: string[];
   fingerprint?: string;
   relay_host?: string;

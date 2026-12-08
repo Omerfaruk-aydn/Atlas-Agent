@@ -189,14 +189,13 @@ func paletteSubset(palette []fantasy.AgentTool, names []string) []string {
 }
 
 // capabilityIndex lists authorized tools whose schemas are loaded on demand.
-// It names every non-core tool, loaded or not, so it stays identical across
-// the steps of a turn and does not disturb prompt caching.
+// It groups tools into a compact hierarchical category index so the prefix
+// stays small (~1-1.5 KB) and identical across steps without cache breaks.
 func (d *toolDeferral) capabilityIndex(palette []fantasy.AgentTool) string {
 	if d == nil {
 		return ""
 	}
 	groups := map[string][]string{}
-	hints := map[string]string{}
 	for _, tool := range palette {
 		info := tool.Info()
 		name := info.Name

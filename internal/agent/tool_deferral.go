@@ -221,22 +221,12 @@ func (d *toolDeferral) capabilityIndex(palette []fantasy.AgentTool) string {
 	for _, category := range categories {
 		names := groups[category]
 		slices.Sort(names)
-		shown := names[:min(len(names), maxIndexedNamesPerCategory)]
-		entries := make([]string, 0, len(shown))
-		for _, name := range shown {
-			entry := name
-			if hint := hints[name]; hint != "" && !d.stable {
-				// A stable list carries each hint as the tool's own
-				// description; see tools.ShortSchemaTool.
-				entry += " (" + hint + ")"
-			}
-			entries = append(entries, entry)
+		shown := names[:min(len(names), maxCompactCategorySamples)]
+		heading := category
+		if label := tools.ToolCategoryLabel(category); label != "" && label != category {
+			heading += " — " + label
 		}
-		separator := "; "
-		if d.stable {
-			separator = ", "
-		}
-		fmt.Fprintf(&b, "- %s: %s", category, strings.Join(entries, separator))
+		fmt.Fprintf(&b, "- %s (%d): %s", heading, len(names), strings.Join(shown, ", "))
 		if hidden := len(names) - len(shown); hidden > 0 {
 			fmt.Fprintf(&b, " (+%d more, use tool_search)", hidden)
 		}

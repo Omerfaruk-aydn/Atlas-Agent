@@ -98,13 +98,14 @@ func NewSecurityScanTool(workingDir string) fantasy.AgentTool {
 					BySeverity:   result.BySeverity,
 					ByLanguage:   result.ByLanguage,
 					FilesScanned: result.FilesScanned,
+					SarifPath:    sarifOutPath,
 				},
 			), nil
 		},
 	)
 }
 
-func formatSecurityFindings(r codeintel.SecurityScanResult, workingDir string) string {
+func formatSecurityFindings(r codeintel.SecurityScanResult, workingDir, sarifPath string) string {
 	if r.FilesScanned == 0 {
 		return "No Go files found to scan. Check the path."
 	}

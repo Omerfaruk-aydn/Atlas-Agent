@@ -155,10 +155,29 @@ func NewGrepTool(workingDir string, config config.ToolGrep) fantasy.AgentTool {
 				fileCounts := map[string]int{}
 				for _, match := range matches {
 					if currentFile != match.path {
+						fileCounts[match.path]++
+					} else {
+						fileCounts[match.path]++
+					}
+				}
+				capPerFile := len(matches) > grepFileCapMinTotalCount && len(fileCounts) > 1
+				emittedInFile := 0
+				skippedInFile := 0
+				currentFile = ""
+				flushSkipped := func() {
+					if skippedInFile > 0 {
+						fmt.Fprintf(&output, "  ... (+%d more match(es) in this file)\n", skippedInFile)
+						skippedInFile = 0
+					}
+				}
+				for _, match := range matches {
+					if currentFile != match.path {
+						flushSkipped()
 						if currentFile != "" {
 							output.WriteString("\n")
 						}
 						currentFile = match.path
+						emittedInFile = 0
 						fmt.Fprintf(&output, "%s:\n", filepath.ToSlash(match.path))
 					}
 					if match.lineNum > 0 {

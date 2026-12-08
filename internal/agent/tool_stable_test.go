@@ -11,7 +11,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const stableTools = `, "evaluator": {"enabled": false}, "harness": {"stable_tool_array": true}`
+// These tests measure the tool list, not the completion gate, so the
+// check/diff guards are off; their own tests cover them.
+const stableTools = `, "evaluator": {"enabled": false}, "harness": {"stable_tool_array": true, "check_guard": false, "diff_hygiene": false}`
 
 // With a stable list the request advertises every allowed tool from the
 // first step and never changes the list within the turn: a tool_search in

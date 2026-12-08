@@ -267,7 +267,19 @@ func TestCapabilityIndexIsStableAndExcludesCore(t *testing.T) {
 	require.NotContains(t, index, "todos")
 	require.Equal(t, index, d.capabilityIndex(fixturePalette(palette)))
 	require.Empty(t, (*toolDeferral)(nil).capabilityIndex(fixturePalette(palette)))
-	require.True(t, strings.Contains(index, "tool_search"))
+	require.Contains(t, index, "tool_search")
+
+	// Even with a large palette (100+ tools), the hierarchical index stays compact.
+	large := make([]string, 0, 110)
+	large = append(large, "bash", "tool_search", "browser", "computer")
+	for i := range 25 {
+		large = append(large, fmt.Sprintf("mcp_server_%02d", i))
+		large = append(large, fmt.Sprintf("lsp_tool_%02d", i))
+		large = append(large, fmt.Sprintf("git_tool_%02d", i))
+	}
+	largeIdx := d.capabilityIndex(fixturePalette(large))
+	require.Less(t, len(largeIdx), 2000)
+	require.Contains(t, largeIdx, "+20 more")
 }
 
 func fixturePalette(names []string) []fantasy.AgentTool {

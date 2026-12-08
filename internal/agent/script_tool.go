@@ -35,8 +35,9 @@ const maxScriptAgents = 64
 const maxScriptToolCalls = 200
 
 type ScriptParams struct {
-	Code           string `json:"code" description:"Starlark program. It must define main(), which returns the result. Top-level code only defines things. Builtins: agent(prompt, agent_name=\"\", schema=None), parallel([lambda: agent(...), ...]), log(...), phase(name), agents_used(), json, struct."`
+	Code           string `json:"code" description:"Starlark program. It must define main(), which returns the result. Top-level code only defines things. Builtins: call_tool(name, args={}, check=True), parallel_tools([{\"name\": ..., \"args\": ...}]), list_tools(query=\"\"), tools_used(), agent(prompt, agent_name=\"\", schema=None), parallel([lambda: agent(...), ...]), log(...), phase(name), agents_used(), json, struct."`
 	MaxAgents      int    `json:"max_agents,omitempty" description:"Most agents the script may start (default 16, max 64). Reaching it stops the script with an error."`
+	MaxToolCalls   int    `json:"max_tool_calls,omitempty" description:"Most programmatic tool calls (call_tool / parallel_tools) the script may run (default 64, max 200)."`
 	TimeoutSeconds int    `json:"timeout_seconds,omitempty" description:"Wall-clock limit for the whole script in seconds (default 1800)."`
 }
 

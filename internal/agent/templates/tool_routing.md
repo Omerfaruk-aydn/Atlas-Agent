@@ -1,11 +1,4 @@
-Choose a loaded tool that directly matches the user's task. Built-in capability
-names such as browser use, computer use, memory and pipeline refer to Atlas tools,
-not packages to install. If a capability is absent, use tool_search with its exact
-name or a short capability query; then read its full schema on the next step.
-Loading is discovery, not execution, success, authorization or a permission grant.
-Prefer task-specific tools over shell scripts that duplicate their functionality.
-Use bash for genuine command/build tasks or a justified fallback; a shell fallback
-must preserve the user's requested interaction method and all permission checks.
+Use the loaded tool that directly fits the task (browser, computer, memory, pipeline are built-in Atlas tools, not packages to install). If missing, call `tool_search` by name or capability first; loading is discovery only, not execution or authorization. Prefer specialized tools over shell equivalents; use `bash` for builds/commands or justified fallbacks preserving permissions and interaction method.
 
 After an error, distinguish unavailable capability, invalid input, stale target,
 transient failure and cancellation. Correct the specific cause using fresh evidence.

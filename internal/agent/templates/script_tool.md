@@ -18,10 +18,8 @@ Limits: `max_tool_calls` (default 64, hard cap 200), `max_agents` (default 16, h
 Example (Code Mode — scan & filter files without context bloat):
 ```python
 def main():
-    files = ["a.go", "b.go", "c.go"]
-    phase("review")
-    results = parallel([review(f) for f in files])
-    bad = [f for f, r in zip(files, results) if not hasattr(r, "error") and not r["ok"]]
-    log("needs work:", bad)
-    return {"needs_work": bad, "reviewed": len(files)}
+    files = call_tool("glob", {"pattern": "internal/**/*.go"})["text"].splitlines()[:12]
+    views = parallel_tools([{"name": "view", "args": {"file_path": f, "outline": True}} for f in files])
+    matches = [f for f, v in zip(files, views) if v["ok"] and "NewServer" in v["text"]]
+    return {"matching_files": matches, "scanned": len(files)}
 ```

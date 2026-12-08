@@ -16,11 +16,11 @@ type ProjectMapParams struct {
 	Cursor   string `json:"cursor,omitempty" description:"Source-bound cursor returned by symbols."`
 	NodeID   string `json:"node_id,omitempty" description:"Graph node identity for impact."`
 	Depth    int    `json:"depth,omitempty" description:"Impact depth 1-5, default 2."`
-	FilePath string `json:"file_path,omitempty" description:"Optional literal relative source file for scoped LSP graph analysis."`
+	FilePath string `json:"file_path,omitempty" description:"Relative source file for dependents or scoped LSP graph analysis."`
 }
 
 func NewProjectMapTool(root string, store *engineering.Store, providers ...LSPGraphProvider) fantasy.AgentTool {
-	return fantasy.NewAgentTool("project_map", "Inspect a persistent bounded project map with entry points, test files and Go imports. Refresh after changes. Query results are snapshots, not live facts; oversized/generated/secret files are skipped and truncation is disclosed.", func(ctx context.Context, p ProjectMapParams, call fantasy.ToolCall) (fantasy.ToolResponse, error) {
+	return fantasy.NewAgentTool("project_map", "Inspect a persistent bounded project map with entry points, test files, cross-language imports (Go, TS/JS, Python, Rust), and reverse dependents. Refresh after changes. Query results are snapshots, not live facts; oversized/generated/secret files are skipped and truncation is disclosed.", func(ctx context.Context, p ProjectMapParams, call fantasy.ToolCall) (fantasy.ToolResponse, error) {
 		if p.Offset < 0 || len(p.Query) > 256 {
 			return fantasy.NewTextErrorResponse("invalid query or offset"), nil
 		}

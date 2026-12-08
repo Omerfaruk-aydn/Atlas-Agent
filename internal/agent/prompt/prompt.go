@@ -200,7 +200,7 @@ func (p *Prompt) promptData(ctx context.Context, provider, model string, store *
 	allSkills = skills.Filter(allSkills, cfg.Options.DisabledSkills)
 
 	if len(allSkills) > 0 {
-		availSkillXML = skills.ToPromptXML(allSkills)
+		availSkillXML = skills.ToCompactPromptXML(allSkills, 0)
 	}
 	roleSkillGuidance := renderRoleSkills(ctx, allSkills)
 

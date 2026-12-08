@@ -350,7 +350,7 @@ func processMultiEditExistingFile(edit editContext, params MultiEditParams, call
 	} else {
 		message = fmt.Sprintf("Applied %d edits to file: %s", len(params.Edits), params.FilePath)
 	}
-	message = withWhitespaceNote(message, whitespaceCorrected)
+	message = withWhitespaceNote(message, whitespaceCorrected) + gate.WarningBlock
 
 	return fantasy.WithResponseMetadata(
 		fantasy.NewTextResponse(message),

@@ -10,7 +10,7 @@ import (
 )
 
 type ProjectMapParams struct {
-	Action   string `json:"action,omitempty" description:"refresh, query, refresh_graph, symbols or impact. Graph queries validate current source fingerprints."`
+	Action   string `json:"action,omitempty" description:"refresh, query, dependents, refresh_graph, symbols or impact. Graph queries validate current source fingerprints."`
 	Query    string `json:"query,omitempty" description:"Filter paths, package names or imports."`
 	Offset   int    `json:"offset,omitempty" description:"Page offset; at most 50 files are returned."`
 	Cursor   string `json:"cursor,omitempty" description:"Source-bound cursor returned by symbols."`

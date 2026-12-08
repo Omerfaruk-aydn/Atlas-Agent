@@ -180,6 +180,11 @@ func NewGrepTool(workingDir string, config config.ToolGrep) fantasy.AgentTool {
 						emittedInFile = 0
 						fmt.Fprintf(&output, "%s:\n", filepath.ToSlash(match.path))
 					}
+					if capPerFile && emittedInFile >= maxGrepMatchesPerFile {
+						skippedInFile++
+						continue
+					}
+					emittedInFile++
 					if match.lineNum > 0 {
 						lineText := match.lineText
 						if ansi.StringWidth(lineText) > maxGrepContentWidth {
@@ -194,6 +199,7 @@ func NewGrepTool(workingDir string, config config.ToolGrep) fantasy.AgentTool {
 						fmt.Fprintf(&output, "  %s\n", match.path)
 					}
 				}
+				flushSkipped()
 
 				if truncated {
 					output.WriteString("\n(Results are truncated. Consider using a more specific path or pattern.)")

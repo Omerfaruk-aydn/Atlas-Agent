@@ -5,6 +5,9 @@ the person asks for a picture, illustration, photo-like image, icon,
 poster, logo idea, banner, texture or concept art, or to edit or restyle
 an image they have.
 
+When the person names a picture backend, call this tool directly with
+provider set.
+
 For a whole app screen, a website or a design system, use design_canvas
 instead; its image action places pictures inside a design.
 
@@ -35,3 +38,13 @@ misses the request (wrong count of things, garbled words, wrong style).
 When an account's image quota is used up, the next signed-in account or
 provider is used at once. When none is left the result says which accounts
 wait and until when.
+
+Provider choice matters: auto tries ChatGPT, then Antigravity, then Grok,
+so an unnamed request almost always lands on
+Antigravity. When the person names a backend — "Antigravity ile",
+"ChatGPT ile" — set provider to that backend
+(antigravity, chatgpt or grok) on the first call. Do not
+retry the unnamed auto order hoping for a different backend, and do not
+claim a picture came from the named backend when the result names a
+different one: the result line and any "Not made" note say which backend
+actually made it.

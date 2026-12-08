@@ -214,9 +214,9 @@ func (d *toolDeferral) capabilityIndex(palette []fantasy.AgentTool) string {
 	slices.Sort(categories)
 	var b strings.Builder
 	if d.stable {
-		b.WriteString("\n\n<deferred_tools>\nEvery tool below is enabled and callable now, but listed with a short schema: a one-line description and the names of required arguments, without their types or instructions. Read a tool's full arguments with tool_search before its first call. Reach for one whenever it fits the work better than a shell command. By category:\n")
+		b.WriteString("\n\n<deferred_tools>\nEvery tool below is enabled and callable now with a short schema. Read a tool's full instructions with tool_search before its first call. By category:\n")
 	} else {
-		b.WriteString("\n\n<deferred_tools>\nThe tools above the conversation start with core schemas only. These further tools are enabled for this session; their schemas load on demand. Each name is followed by when it helps; reach for one whenever it fits the work better than a shell command:\n")
+		b.WriteString("\n\n<deferred_tools>\nCore tools above load eagerly; these additional categories load on demand via tool_search (reach for them instead of guessing shell commands):\n")
 	}
 	for _, category := range categories {
 		names := groups[category]

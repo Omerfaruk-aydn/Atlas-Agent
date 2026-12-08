@@ -68,7 +68,10 @@ func TestGreetingSendsCorePaletteOnly(t *testing.T) {
 func TestCodingFlowLoadsDiscoveredToolNextStep(t *testing.T) {
 	// The completion gate is on by default; this test is about tool loading, so
 	// it counts only the working steps.
-	h := newPayloadCoordinator(t, wireOpenAI, `, "evaluator": {"enabled": false}`, "",
+	// This measures tool loading, not the completion gate. Disable the
+	// check/diff guards (their own tests cover them) so the scripted five
+	// working steps are not followed by a gate continuation.
+	h := newPayloadCoordinator(t, wireOpenAI, `, "evaluator": {"enabled": false}, "harness": {"stable_tool_array": false, "check_guard": false, "diff_hygiene": false}`, "",
 		toolCallReply(wireOpenAI, "c1", "tool_search", map[string]any{"names": []string{"project_map"}}),
 		toolCallReply(wireOpenAI, "c2", "view", map[string]any{"file_path": "main.go"}),
 		toolCallReply(wireOpenAI, "c3", "edit", map[string]any{"file_path": "main.go", "old_string": "old", "new_string": "new"}),
@@ -256,9 +259,10 @@ func TestCapabilityIndexIsStableAndExcludesCore(t *testing.T) {
 	d := &toolDeferral{pinned: []string{"todos"}}
 	palette := []string{"bash", "browser", "computer", "todos", "tool_pipeline", "tool_search", "mcp_github_create_issue"}
 	index := d.capabilityIndex(fixturePalette(palette))
-	require.Contains(t, index, "- browser: browser (use a web page like a person")
-	require.Contains(t, index, "- desktop: computer (see and control desktop apps)")
-	require.Contains(t, index, "- mcp: mcp_github_create_issue (fixture mcp_github_create_issue)", "unknown tools fall back to their description")
+	require.Contains(t, index, "- browser (1): browser")
+	require.Contains(t, index, "- desktop (1): computer")
+	require.Contains(t, index, "- mcp (1): mcp_github_create_issue")
+	require.Contains(t, index, "- pipeline — automation (1): tool_pipeline")
 	require.NotContains(t, index, "bash")
 	require.NotContains(t, index, "todos")
 	require.Equal(t, index, d.capabilityIndex(fixturePalette(palette)))

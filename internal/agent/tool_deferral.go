@@ -197,14 +197,12 @@ func (d *toolDeferral) capabilityIndex(palette []fantasy.AgentTool) string {
 	}
 	groups := map[string][]string{}
 	for _, tool := range palette {
-		info := tool.Info()
-		name := info.Name
+		name := tool.Info().Name
 		if slices.Contains(tools.CoreToolNames, name) || slices.Contains(d.pinned, name) {
 			continue
 		}
 		category := tools.ToolCategory(name)
 		groups[category] = append(groups[category], name)
-		hints[name] = tools.ToolHint(name, info.Description)
 	}
 	if len(groups) == 0 {
 		return ""

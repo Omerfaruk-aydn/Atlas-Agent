@@ -294,6 +294,11 @@ func processMultiEditExistingFile(edit editContext, params MultiEditParams, call
 	// Generate diff and check permissions
 	_, additions, removals := diff.GenerateDiff(oldContent, currentContent, strings.TrimPrefix(params.FilePath, edit.workingDir))
 
+	gate := checkSecurityGate(edit.ctx, params.FilePath, oldContent, currentContent)
+	if gate.Blocked {
+		return fantasy.NewTextErrorResponse(gate.BlockMessage), nil
+	}
+
 	editsApplied := len(params.Edits) - len(failedEdits)
 	var description string
 	if len(failedEdits) > 0 {
@@ -318,7 +323,7 @@ func processMultiEditExistingFile(edit editContext, params MultiEditParams, call
 		return fantasy.ToolResponse{}, err
 	}
 	if !p {
-		resp := NewPermissionDeniedResponse(edit.permissions)
+		resp := NewPermissionDeniedResponse(edit.permissions, call.ID)
 		resp = fantasy.WithResponseMetadata(resp, MultiEditResponseMetadata{
 			OldContent:   oldContent,
 			NewContent:   currentContent,

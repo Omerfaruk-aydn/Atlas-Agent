@@ -152,6 +152,7 @@ func NewGrepTool(workingDir string, config config.ToolGrep) fantasy.AgentTool {
 				fmt.Fprintf(&output, "Found %d matches\n", len(matches))
 
 				currentFile := ""
+				fileCounts := map[string]int{}
 				for _, match := range matches {
 					if currentFile != match.path {
 						if currentFile != "" {

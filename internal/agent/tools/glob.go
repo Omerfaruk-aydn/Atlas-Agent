@@ -77,7 +77,7 @@ func NewGlobTool(workingDir string, cfg config.ToolGlob) fantasy.AgentTool {
 				output = "No files found"
 			} else {
 				normalizeFilePaths(files)
-				output = strings.Join(files, "\n")
+				output = compactGlobPaths(files)
 				if truncated {
 					output += "\n\n(Results are truncated. Consider using a more specific path or pattern.)"
 				}

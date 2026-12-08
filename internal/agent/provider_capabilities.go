@@ -98,7 +98,11 @@ func reasoningAdjustments(model Model) []CapabilityAdjustment {
 		out = append(out, CapabilityAdjustment{Setting: "reasoning_effort", Requested: requested, Applied: "none", Reason: "the catalog entry for this model does not support reasoning"})
 	case requested == config.ReasoningEffortAuto && len(levels) == 0:
 		out = append(out, CapabilityAdjustment{Setting: "reasoning_effort", Requested: requested, Applied: "provider default", Reason: "the catalog lists no reasoning levels for this model, so no effort is sent"})
-	case requested != "" && !slices.Contains(levels, requested):
+	case requested != "" && requested != config.ReasoningEffortAuto && !model.CatwalkCfg.CanReason:
+		out = append(out, CapabilityAdjustment{Setting: "reasoning_effort", Requested: requested, Applied: "none", Reason: "the catalog entry for this model does not support reasoning"})
+	case requested != "" && requested != config.ReasoningEffortAuto && len(levels) == 0:
+		out = append(out, CapabilityAdjustment{Setting: "reasoning_effort", Requested: requested, Applied: "provider default", Reason: "the catalog lists no reasoning levels for this model, so no effort is sent"})
+	case requested != "" && requested != config.ReasoningEffortAuto && !slices.Contains(levels, requested):
 		out = append(out, CapabilityAdjustment{Setting: "reasoning_effort", Requested: requested, Applied: cmpOrNone(effectiveReasoningEffort(model)), Reason: "not one of the model's levels: " + strings.Join(levels, ", ")})
 	}
 	if model.ModelCfg.Think && !model.CatwalkCfg.CanReason {
@@ -142,7 +146,7 @@ func ResolveCapabilities(model Model, providerCfg config.ProviderConfig) Provide
 	adapter := adapterType(model, providerCfg)
 	options, adjustments := resolveProviderOptions(model, providerCfg)
 	effort := appliedEffort(options)
-	if requested := model.ModelCfg.ReasoningEffort; requested != "" && effort != requested && len(adjustments) == 0 {
+	if requested := model.ModelCfg.ReasoningEffort; requested != "" && requested != config.ReasoningEffortAuto && effort != requested && len(adjustments) == 0 {
 		adjustments = append(adjustments, CapabilityAdjustment{Setting: "reasoning_effort", Requested: requested, Applied: cmpOrNone(effort), Reason: "the parsed provider options override the selected effort or use a budget instead of an effort level"})
 	}
 	maxOut := model.CatwalkCfg.DefaultMaxTokens

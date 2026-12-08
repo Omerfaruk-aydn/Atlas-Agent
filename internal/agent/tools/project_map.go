@@ -32,10 +32,28 @@ func NewProjectMapTool(root string, store *engineering.Store, providers ...LSPGr
 		switch p.Action {
 		case "refresh":
 			m, err = store.RefreshProject(ctx, root)
+		case "dependents":
+			target := strings.TrimSpace(p.FilePath)
+			if target == "" {
+				target = strings.TrimSpace(p.Query)
+			}
+			if target == "" {
+				return fantasy.NewTextErrorResponse("file_path or query target is required for dependents"), nil
+			}
+			m, err = store.Project(ctx, root)
+			if err != nil {
+				m, err = store.RefreshProject(ctx, root)
+			}
+			if err != nil {
+				return fantasy.NewTextErrorResponse(err.Error()), nil
+			}
+			deps := m.ReverseDependents([]string{target}, 50)
+			data, _ := json.Marshal(map[string]any{"target": target, "dependents": deps, "count": len(deps), "map_truncated": m.Truncated})
+			return fantasy.NewTextResponse(string(data)), nil
 		case "", "query":
 			m, err = store.Project(ctx, root)
 		default:
-			return fantasy.NewTextErrorResponse("use query or refresh"), nil
+			return fantasy.NewTextErrorResponse("use query, refresh or dependents"), nil
 		}
 		if err != nil {
 			return fantasy.NewTextErrorResponse(err.Error()), nil

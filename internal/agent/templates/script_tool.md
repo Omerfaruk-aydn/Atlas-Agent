@@ -2,14 +2,16 @@ Run a short Starlark program (ATLAS Code Mode) to orchestrate tools and sub-agen
 
 The program must define `main()`; its return value (up to 32 KiB JSON/text) is the result. Top-level code only defines things. Starlark is Python-like (`def`, `for`, `if`, comprehensions, `lambda`, `json.encode`/`json.decode`, `struct`).
 
-Builtins:
-- `agent(prompt, agent_name="", schema=None)`: run one sub-agent and wait. Returns its reply as a string, or, when `schema` (a JSON Schema as a dict) is given, the validated reply parsed into dicts and lists. The agent sees only the prompt, so include what it needs. A failed run raises and stops the script.
-- `parallel([lambda: agent(...), ...])`: run the functions at the same time; results come back in order. A branch that fails does not stop the others: its slot holds a struct with an `error` field (`hasattr(r, "error")`). Branches cannot change shared values (a captured list is frozen); return values instead.
-- `log(...)`, `phase(name)`: add to the log shown with the result. Use `phase` to mark stages.
-- `agents_used()`: how many agents have started.
-- `sum(values, start=0)` (Starlark has none built in), `json.encode(x)`, `json.decode(s)`, `struct(a=1)`.
+Tool Calling Builtins (Code Mode):
+- `call_tool(name, args={}, check=True)`: invoke any authorized tool (`view`, `grep`, `glob`, `git_diff`, `security_scan`, MCP tools, etc.). Returns `{"ok": bool, "text": str, "data": parsed_json_or_None, "error": str}`. Intermediate outputs stay in sandbox memory instead of your context. With `check=True` (default), tool errors raise; with `check=False`, inspect `r["ok"]` / `r["error"]`.
+- `parallel_tools([{"name": "view", "args": {...}}, ...])`: run up to 8 tool calls concurrently in order; per-call errors return `ok=False` without aborting siblings.
+- `list_tools(query="")`: list authorized tools (`name`, `summary`, `required`).
+- `tools_used()`: how many programmatic tool calls have run.
 
-Limits: at most `max_agents` agents (default 16, hard cap 64), a step budget against endless loops, and `timeout_seconds` for the whole run. Scripted agents are ordinary sub-agents: they count against the concurrent sub-agent limit, ask the user for permissions like any other, and never get the script tool themselves.
+Sub-agent & Utility Builtins:
+- `agent(prompt, agent_name="", schema=None)`: run a sub-agent and wait.
+- `parallel([lambda: agent(...), ...])`: run sub-agents concurrently.
+- `log(...)`, `phase(name)`, `agents_used()`, `sum(values, start=0)`, `json`, `struct`.
 
 Use `schema` whenever your script reads a field of an answer (`r["verdict"]`); a free-text reply cannot be indexed. A schema checks the shape of an answer, not whether it is true.
 

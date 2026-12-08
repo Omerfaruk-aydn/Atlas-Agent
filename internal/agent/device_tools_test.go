@@ -25,9 +25,12 @@ func TestDeviceToolsStayDeferredOnGreeting(t *testing.T) {
 	}
 	require.NotContains(t, steps[0], "remote_support", "remote support loads only when a task needs it")
 	body := stepBody(t, h, 0)
-	require.Contains(t, body, "devices: android (drive an Android device or emulator); app_loop (")
-	for _, name := range append(slices.Clone(deviceToolNames), "remote_support") {
-		require.Contains(t, body, name+" (", "every device tool is indexed with its hint")
+	// The capability index groups deferred tools by category and samples a
+	// few names; the sixth device tool is elided as "+1 more". The hints
+	// live in the short schemas tool_search returns, not in the index.
+	require.Contains(t, body, "- devices (6):", "every device tool is represented in the deferred index")
+	for _, name := range []string{"android", "app_loop", "isolated_desktop", "remote_node", "remote_support"} {
+		require.Contains(t, body, name, "the sampled device index names %s", name)
 	}
 }
 

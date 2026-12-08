@@ -1,6 +1,6 @@
-Run a short Starlark program that orchestrates sub-agents. Use it when the work is a pattern, not a single call: the same review across twenty files, three independent investigations whose answers you must compare, a fix that is retried until a check passes, a list of agents whose answers you merge. One program has exact control flow, where several hand-written tool calls rely on you keeping track.
+Run a short Starlark program (ATLAS Code Mode) to orchestrate tools and sub-agents inside a hermetic sandbox without filling the LLM context with intermediate outputs. Use it for multi-file scans, batch grep/view filtering, MCP data extraction, or parallel sub-agent workflows where you want only the final distilled result back.
 
-The program must define `main()`; its return value is the result. Top-level code only defines things (loops and assignments belong inside functions). Starlark is Python-like: `def`, `for`, `if`, list and dict comprehensions, `lambda`, string formatting with `%` and `.format()`. There is no file, network, clock or import access; the only way out is `agent()`.
+The program must define `main()`; its return value (up to 32 KiB JSON/text) is the result. Top-level code only defines things. Starlark is Python-like (`def`, `for`, `if`, comprehensions, `lambda`, `json.encode`/`json.decode`, `struct`).
 
 Builtins:
 - `agent(prompt, agent_name="", schema=None)`: run one sub-agent and wait. Returns its reply as a string, or, when `schema` (a JSON Schema as a dict) is given, the validated reply parsed into dicts and lists. The agent sees only the prompt, so include what it needs. A failed run raises and stops the script.

@@ -46,8 +46,10 @@ type ImageResult struct {
 }
 
 // ImageMaker makes one picture. aspect is a ratio such as "16:9"; provider
-// is "", "auto", "chatgpt", "antigravity" or "grok". Options beyond those ride on
-// the context (see WithImageRequest).
+// is "", "auto", "chatgpt", "antigravity" or "grok". Options
+// beyond those ride on the context (see WithImageRequest). The result also
+// names the provider that actually made the picture, so a caller that
+// asked for a specific one can tell a fallback apart from a match.
 type ImageMaker func(ctx context.Context, prompt, aspect, provider string) (ImageResult, error)
 
 // ImageGenerateParams is the input of image_generate.
@@ -59,7 +61,7 @@ type ImageGenerateParams struct {
 	Text       bool     `json:"text,omitempty" description:"The picture contains words (a poster, a logo, a label). Quote them in the prompt."`
 	References []string `json:"references,omitempty" description:"Up to 4 image files to edit or to stay consistent with (a photo to change, a character or style to keep)."`
 	Count      int      `json:"count,omitempty" description:"How many variants to make, 1 (default) to 4."`
-	Provider   string   `json:"provider,omitempty" description:"auto (default: ChatGPT, then Antigravity, then Grok), chatgpt, antigravity or grok."`
+	Provider   string   `json:"provider,omitempty" description:"Which backend makes the picture. Set antigravity/chatgpt/grok when they name that subscription. Omit or auto only when the person did not name one — auto tries ChatGPT, then Antigravity, then Grok."`
 	Overwrite  bool     `json:"overwrite,omitempty" description:"Replace an existing file at path. Without it an existing file is kept and a new name is used."`
 }
 

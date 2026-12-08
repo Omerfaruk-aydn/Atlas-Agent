@@ -259,12 +259,19 @@ func (c *coordinator) scriptTool(ctx context.Context, palette func(context.Conte
 				limiter: limiter, defaultAgent: defaultAgent, palette: palette,
 				sessionID: sessionID, agentMessageID: agentMessageID, callID: call.ID,
 			}
-			limits := script.Limits{MaxAgents: min(params.MaxAgents, maxScriptAgents)}
+			limits := script.Limits{
+				MaxAgents:    min(params.MaxAgents, maxScriptAgents),
+				MaxToolCalls: min(params.MaxToolCalls, maxScriptToolCalls),
+			}
 			if params.TimeoutSeconds > 0 {
 				limits.Timeout = time.Duration(params.TimeoutSeconds) * time.Second
 			}
 			res, err := script.Run(ctx, params.Code, host, limits)
-			meta := ScriptResponseMetadata{Agents: res.Agents}
+			meta := ScriptResponseMetadata{
+				Agents:            res.Agents,
+				ToolCalls:         res.ToolCalls,
+				IntermediateBytes: res.IntermediateBytes,
+			}
 			if err != nil {
 				if ctx.Err() != nil {
 					return fantasy.ToolResponse{}, ctx.Err()

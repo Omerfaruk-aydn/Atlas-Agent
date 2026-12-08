@@ -169,6 +169,11 @@ func processMultiEditWithCreation(edit editContext, params MultiEditParams, call
 
 	currentContent, failedEdits, whitespaceCorrected := applyEditsToContent(firstEdit.NewString, params.Edits[1:], 1)
 
+	gate := checkSecurityGate(edit.ctx, params.FilePath, "", currentContent)
+	if gate.Blocked {
+		return fantasy.NewTextErrorResponse(gate.BlockMessage), nil
+	}
+
 	// Get session and message IDs
 	sessionID := GetSessionFromContext(edit.ctx)
 	if sessionID == "" {

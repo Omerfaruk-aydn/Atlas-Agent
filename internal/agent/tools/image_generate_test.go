@@ -158,6 +158,43 @@ func TestImageGenerateReportsWhyNothingWasMade(t *testing.T) {
 	require.True(t, resp.IsError)
 }
 
+func TestImageGenerateReportsPinnedProviderMismatch(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	// The maker answers as ChatGPT even when antigravity was pinned,
+	// simulating a backend fallback. The tool must say so instead of
+	// letting the model claim the pinned provider made it.
+	maker := &fakeMaker{data: imageGenPNG(t, 8, 8)}
+	resp, meta := runImageTool(t, dir, maker.make, ImageGenerateParams{Prompt: "x", Provider: "antigravity"})
+	require.False(t, resp.IsError, resp.Content)
+	require.Contains(t, resp.Content, "requested antigravity but")
+	require.Contains(t, resp.Content, "made it instead")
+	require.NotEmpty(t, meta.Failed)
+
+	// Matching provider: no mismatch note.
+	makerChat := &fakeMaker{data: imageGenPNG(t, 8, 8)}
+	chatMaker := func(ctx context.Context, prompt, aspect, provider string) (ImageResult, error) {
+		res, err := makerChat.make(ctx, prompt, aspect, provider)
+		res.Provider = "ChatGPT"
+		return res, err
+	}
+	resp, meta = runImageTool(t, dir, chatMaker, ImageGenerateParams{Prompt: "x", Provider: "chatgpt"})
+	require.False(t, resp.IsError, resp.Content)
+	require.NotContains(t, resp.Content, "made it instead")
+	require.Empty(t, meta.Failed)
+	require.Equal(t, "x|1:1|chatgpt", makerChat.asked[0])
+}
+
+func TestImageGenerateIsCoreTool(t *testing.T) {
+	t.Parallel()
+
+	// A picture request must not need a tool_search discovery round-trip
+	// first: the schema is advertised from the first step, otherwise the
+	// model improvises with the browser when a picture is named.
+	require.Contains(t, CoreToolNames, ImageGenerateToolName)
+}
+
 func TestImageSlug(t *testing.T) {
 	t.Parallel()
 	require.Equal(t, "a-cozy-cabin-at-night-under", imageSlug("A cozy cabin, at night under the northern lights"))

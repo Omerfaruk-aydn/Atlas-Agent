@@ -15,6 +15,7 @@ import (
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/config"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/engineering"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/session"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/workspaceintel"
 )
 
 const taskContextLimit = 24 * 1024
@@ -46,6 +47,27 @@ func (c *coordinator) buildTaskContext(ctx context.Context, task session.Todo, g
 }
 
 func prepareTaskContext(ctx context.Context, cfg *config.ConfigStore, store *engineering.Store, task session.Todo, graph codegraph.CodeGraph) (ContextPacket, error) {
+	return prepareTaskContextWithSignals(ctx, cfg, store, task, graph, workspaceintel.Signals{})
+}
+
+func workspaceSignalBoost(path string, signals workspaceintel.Signals) int {
+	boost := 0
+	if signals.Diagnostic[path] {
+		boost += 6
+	}
+	if signals.Dirty[path] {
+		boost += 4
+	}
+	if signals.Recent[path] {
+		boost += 2
+	}
+	if signals.Impacted[path] {
+		boost += 2
+	}
+	return boost
+}
+
+func prepareTaskContextWithSignals(ctx context.Context, cfg *config.ConfigStore, store *engineering.Store, task session.Todo, graph codegraph.CodeGraph, signals workspaceintel.Signals) (ContextPacket, error) {
 	root := cfg.WorkingDir()
 	packet := ContextPacket{Root: root, TaskID: task.ID, TaskFingerprint: session.TaskFingerprint(task), Sources: []ContextSource{}}
 	if task.ID != "" {

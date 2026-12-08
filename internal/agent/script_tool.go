@@ -116,10 +116,101 @@ func (h *scriptHost) RunAgent(ctx context.Context, req script.AgentRequest) (scr
 	return out, nil
 }
 
-// scriptTool lets a model write one program instead of many tool calls. Each
-// agent() in the program is an ordinary sub-agent run (see scriptHost), and
-// the program itself is hermetic Starlark with hard limits (internal/script).
-func (c *coordinator) scriptTool(ctx context.Context) (fantasy.AgentTool, error) {
+func (h *scriptHost) RunTool(ctx context.Context, req script.ToolRequest) (script.ToolResult, error) {
+	if h.palette == nil {
+		return script.ToolResult{}, errors.New("tool palette is not available")
+	}
+	if strings.EqualFold(req.Name, ScriptToolName) || strings.EqualFold(req.Name, "tool_pipeline") {
+		return script.ToolResult{}, fmt.Errorf("recursive call to %q is not allowed inside a script", req.Name)
+	}
+
+	var target fantasy.AgentTool
+	for _, tool := range tools.ScopeToolsForDesktop(ctx, h.palette(ctx)) {
+		if tool.Info().Name == req.Name {
+			target = tool
+			break
+		}
+	}
+	if target == nil {
+		return script.ToolResult{}, fmt.Errorf("tool %q is not enabled or authorized for this agent", req.Name)
+	}
+
+	argsMap := req.Args
+	if argsMap == nil {
+		argsMap = map[string]any{}
+	}
+	inputBytes, err := json.Marshal(argsMap)
+	if err != nil {
+		return script.ToolResult{}, fmt.Errorf("encode args for %s: %w", req.Name, err)
+	}
+
+	n := h.toolCount.Add(1)
+	resp, err := target.Run(ctx, fantasy.ToolCall{
+		ID:    fmt.Sprintf("%s-tool-%d", h.callID, n),
+		Name:  req.Name,
+		Input: string(inputBytes),
+	})
+	if err != nil {
+		return script.ToolResult{}, err
+	}
+
+	out := script.ToolResult{
+		Text:  resp.Content,
+		IsErr: resp.IsError,
+	}
+	if !resp.IsError {
+		trimmed := strings.TrimSpace(resp.Content)
+		if strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[") {
+			var decoded any
+			if json.Unmarshal([]byte(trimmed), &decoded) == nil {
+				out.Value = decoded
+			}
+		}
+	}
+	return out, nil
+}
+
+func (h *scriptHost) ListTools(ctx context.Context, query string) ([]script.ToolInfo, error) {
+	if h.palette == nil {
+		return nil, nil
+	}
+	q := strings.ToLower(strings.TrimSpace(query))
+	palette := tools.ScopeToolsForDesktop(ctx, h.palette(ctx))
+	out := make([]script.ToolInfo, 0, len(palette))
+	for _, tool := range palette {
+		info := tool.Info()
+		if info.Name == ScriptToolName {
+			continue
+		}
+		summary := tools.ToolHint(info.Name, info.Description)
+		if summary == "" {
+			if firstLine, _, _ := strings.Cut(info.Description, "\n"); firstLine != "" {
+				summary = strings.TrimSpace(firstLine)
+			}
+		}
+		if q != "" && !strings.Contains(strings.ToLower(info.Name), q) && !strings.Contains(strings.ToLower(summary), q) {
+			continue
+		}
+		out = append(out, script.ToolInfo{
+			Name:     info.Name,
+			Summary:  summary,
+			Required: slices.Clone(info.Required),
+		})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].Name < out[j].Name
+	})
+	if len(out) > 40 {
+		out = out[:40]
+	}
+	return out, nil
+}
+
+// scriptTool lets a model write one program instead of many tool calls or
+// sub-agents (ATLAS Code Mode). Each call_tool() runs against the live
+// authorized palette with full permissions/hooks/security gates, and agent()
+// runs an ordinary sub-agent.
+func (c *coordinator) scriptTool(ctx context.Context, palette func(context.Context) []fantasy.AgentTool) (fantasy.AgentTool, error) {
 	agentCfg, ok := c.cfg.Config().Agents[config.AgentTask]
 	if !ok {
 		return nil, errors.New("task agent not configured")
@@ -165,7 +256,7 @@ func (c *coordinator) scriptTool(ctx context.Context) (fantasy.AgentTool, error)
 			}
 			host := &scriptHost{
 				c: c, agentCfg: agentCfg, discovered: discovered, subagentInstances: subagentInstances,
-				limiter: limiter, defaultAgent: defaultAgent,
+				limiter: limiter, defaultAgent: defaultAgent, palette: palette,
 				sessionID: sessionID, agentMessageID: agentMessageID, callID: call.ID,
 			}
 			limits := script.Limits{MaxAgents: min(params.MaxAgents, maxScriptAgents)}

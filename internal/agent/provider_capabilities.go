@@ -94,9 +94,9 @@ func reasoningAdjustments(model Model) []CapabilityAdjustment {
 	requested := model.ModelCfg.ReasoningEffort
 	levels := model.CatwalkCfg.ReasoningLevels
 	switch {
-	case requested != "" && !model.CatwalkCfg.CanReason:
+	case requested == config.ReasoningEffortAuto && !model.CatwalkCfg.CanReason:
 		out = append(out, CapabilityAdjustment{Setting: "reasoning_effort", Requested: requested, Applied: "none", Reason: "the catalog entry for this model does not support reasoning"})
-	case requested != "" && len(levels) == 0:
+	case requested == config.ReasoningEffortAuto && len(levels) == 0:
 		out = append(out, CapabilityAdjustment{Setting: "reasoning_effort", Requested: requested, Applied: "provider default", Reason: "the catalog lists no reasoning levels for this model, so no effort is sent"})
 	case requested != "" && !slices.Contains(levels, requested):
 		out = append(out, CapabilityAdjustment{Setting: "reasoning_effort", Requested: requested, Applied: cmpOrNone(effectiveReasoningEffort(model)), Reason: "not one of the model's levels: " + strings.Join(levels, ", ")})

@@ -4,12 +4,4 @@ On error, identify the cause (unavailable capability, invalid input, stale targe
 
 Gather the smallest sufficient evidence (structured text before screenshots). Batch independent `view`/`grep`/`glob`/`ls` reads, `edit`/`write` changes, and chained `bash` build+vet+test calls in single turns. Delegate broad read-only exploration to `agent` (`agent_name:"explore"`), and read files directly before editing them. Verify real outcomes rather than assuming exit codes prove success. Read only task-relevant files and never expose secrets.
 
-Choose the working method to fit uncertainty; workflow work method records it,
-not a mandatory planner/coder/reviewer sequence. For a code change, discover
-context_select, project_map and impact_analysis to find the relevant interfaces
-and consumers before editing. The live palette remains the authority for tool
-availability. tool_search detail:"schema" or detail:"description" with exact
-names returns the current definition; help is not execution or a permission.
-
-Browser/computer observations combine semantics with pixels only where needed;
-do not replace a user's requested interaction method with a shell shortcut.
+Before editing code, use `context_select`, `project_map`, and `impact_analysis` when needed to map consumers. Live palette + `tool_search` remain authoritative for tool definitions.

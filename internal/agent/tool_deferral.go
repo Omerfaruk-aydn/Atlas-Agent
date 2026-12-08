@@ -66,9 +66,9 @@ func routingGuidance(advertised []string) string {
 // computer tool, so it does not bring the desktop procedures.
 var desktopProtocolTools = []string{"computer"}
 
-// maxIndexedNamesPerCategory keeps the capability index short even with
-// large MCP servers; the rest stay reachable through tool_search.
-const maxIndexedNamesPerCategory = 24
+// maxCompactCategorySamples bounds how many tool names are sampled per category
+// inside the hierarchical capability index.
+const maxCompactCategorySamples = 5
 
 // toolDeferral is one turn's view of deferred tool schemas. A nil value
 // means every authorized schema is sent on every step.

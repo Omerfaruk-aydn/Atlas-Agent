@@ -135,6 +135,9 @@ func (s *sceneEvidence) observe(l *evaluatorLedger, tc fantasy.ToolCallContent, 
 			return
 		}
 		if bashWritesSceneFile(command) {
+			if len(s.shots) > 0 {
+				s.polishEdits++
+			}
 			s.lastEdit = l.seq
 		}
 		return
@@ -142,6 +145,13 @@ func (s *sceneEvidence) observe(l *evaluatorLedger, tc fantasy.ToolCallContent, 
 	if media, ok := fantasy.AsToolResultOutputType[fantasy.ToolResultOutputContentMedia](result); ok {
 		if strings.HasPrefix(media.MediaType, "image/") {
 			s.shots = append(s.shots, l.seq)
+			if fm, decoded := analyzeSceneImage(media.MediaType, media.Data); decoded {
+				s.shotMetrics = append(s.shotMetrics, sceneShotMetric{seq: l.seq, metrics: fm})
+				if s.polishEdits == 0 && s.prePolishMetrics == nil {
+					cp := fm
+					s.prePolishMetrics = &cp
+				}
+			}
 			if blender && strings.Contains(strings.ToLower(filepath.Base(evaluatorCallPath(tc))), "zebra") {
 				s.zebras = append(s.zebras, l.seq)
 			}

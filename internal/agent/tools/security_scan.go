@@ -91,10 +91,12 @@ func NewSecurityScanTool(workingDir string) fantasy.AgentTool {
 			}
 
 			return fantasy.WithResponseMetadata(
-				fantasy.NewTextResponse(formatSecurityFindings(result, workingDir)),
+				fantasy.NewTextResponse(outputText),
 				SecurityScanResponseMetadata{
 					Total:        len(result.Findings),
 					ByKind:       result.ByKind,
+					BySeverity:   result.BySeverity,
+					ByLanguage:   result.ByLanguage,
 					FilesScanned: result.FilesScanned,
 				},
 			), nil

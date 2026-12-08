@@ -81,20 +81,56 @@ func snapshotProject(ctx context.Context, root string) (map[string]fileBaseline,
 		if !info.Mode().IsRegular() {
 			continue
 		}
-		b := readBaseline(abs)
-		if b.tooLarge {
-			// Large outputs such as .blend or .glb files are tracked by size
-			// and modification time instead of content; failing the whole
-			// snapshot would leave every such task unverifiable.
-			b.stamp = fmt.Sprintf("%d:%d", info.Size(), info.ModTime().UnixNano())
-		}
-		bytes += len(b.content)
-		if bytes > 64<<20 || len(out) >= 20000 {
-			return nil, fmt.Errorf("project snapshot memory bound exceeded")
+		var b fileBaseline
+		if dirty != nil && !dirty[p] {
+			// Clean tracked files in large git repositories use size+mtime
+			// stamps instead of opening thousands of files synchronously.
+			b = fileBaseline{
+				existed: true,
+				stamp:   fmt.Sprintf("%d:%d", info.Size(), info.ModTime().UnixNano()),
+			}
+		} else {
+			b = readBaseline(abs)
+			if b.tooLarge {
+				// Large outputs such as .blend or .glb files are tracked by size
+				// and modification time instead of content; failing the whole
+				// snapshot would leave every such task unverifiable.
+				b.stamp = fmt.Sprintf("%d:%d", info.Size(), info.ModTime().UnixNano())
+			}
+			bytes += len(b.content)
+			if bytes > 64<<20 || len(out) >= 20000 {
+				return nil, fmt.Errorf("project snapshot memory bound exceeded")
+			}
 		}
 		out[abs] = b
 	}
 	return out, nil
+}
+
+func gitDirtyPaths(ctx context.Context, root string) map[string]bool {
+	cmd := exec.CommandContext(ctx, "git", "status", "--porcelain=v1", "-z")
+	cmd.Dir = root
+	data, err := cmd.Output()
+	if err != nil {
+		return nil
+	}
+	dirty := map[string]bool{}
+	parts := strings.Split(string(data), "\x00")
+	for i := 0; i < len(parts); i++ {
+		entry := parts[i]
+		if len(entry) < 4 {
+			continue
+		}
+		path := filepath.ToSlash(entry[3:])
+		dirty[path] = true
+		if entry[0] == 'R' || entry[0] == 'C' || entry[1] == 'R' || entry[1] == 'C' {
+			if i+1 < len(parts) && parts[i+1] != "" {
+				dirty[filepath.ToSlash(parts[i+1])] = true
+				i++
+			}
+		}
+	}
+	return dirty
 }
 
 func hasGitAncestor(root string) bool {

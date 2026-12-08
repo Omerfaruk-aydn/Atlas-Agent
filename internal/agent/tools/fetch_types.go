@@ -26,7 +26,8 @@ type AgenticFetchPermissionsParams struct {
 
 // WebFetchParams defines the parameters for the web_fetch tool.
 type WebFetchParams struct {
-	URL string `json:"url" description:"The URL to fetch content from"`
+	URL   string `json:"url" description:"The URL to fetch content from"`
+	Query string `json:"query,omitempty" description:"Optional focus keywords to extract relevant paragraphs when the page is large."`
 }
 
 // WebSearchParams defines the parameters for the web_search tool.

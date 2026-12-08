@@ -121,6 +121,10 @@ func formatDiff(d gitx.Diff, params GitDiffParams, staged, withPatch bool) strin
 			if f.Patch == "" {
 				continue
 			}
+			if params.Path == "" && isGeneratedOrLockfilePath(f.Path) {
+				fmt.Fprintf(&b, "\n--- %s ---\n[collapsed generated/lockfile patch (+%d/-%d) — pass path=%q to inspect]\n", f.Path, f.Insertions, f.Deletions, f.Path)
+				continue
+			}
 			fmt.Fprintf(&b, "\n--- %s ---\n%s", f.Path, f.Patch)
 		}
 		if d.Truncated {

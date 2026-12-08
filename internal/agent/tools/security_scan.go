@@ -54,9 +54,40 @@ func NewSecurityScanTool(workingDir string) fantasy.AgentTool {
 
 			result, err := codeintel.SecurityScan(root, codeintel.SecurityScanOptions{
 				IncludeTests: params.IncludeTests != nil && *params.IncludeTests,
+				MinSeverity:  params.MinSeverity,
+				Languages:    params.Languages,
 			})
 			if err != nil {
 				return fantasy.NewTextErrorResponse(err.Error()), nil
+			}
+
+			sarifOutPath := ""
+			var sarifBytes []byte
+			wantsSarif := strings.EqualFold(strings.TrimSpace(params.Format), "sarif") || strings.TrimSpace(params.SarifOutput) != ""
+			if wantsSarif {
+				sarifBytes, err = codeintel.FormatSARIF(result, workingDir)
+				if err != nil {
+					return fantasy.NewTextErrorResponse(fmt.Sprintf("failed to encode SARIF: %v", err)), nil
+				}
+				if out := strings.TrimSpace(params.SarifOutput); out != "" {
+					if !filepath.IsAbs(out) {
+						out = filepath.Join(workingDir, out)
+					}
+					if mkErr := os.MkdirAll(filepath.Dir(out), 0o755); mkErr != nil {
+						return fantasy.NewTextErrorResponse(fmt.Sprintf("failed to create SARIF directory: %v", mkErr)), nil
+					}
+					if wrErr := os.WriteFile(out, sarifBytes, 0o644); wrErr != nil {
+						return fantasy.NewTextErrorResponse(fmt.Sprintf("failed to write SARIF report: %v", wrErr)), nil
+					}
+					sarifOutPath = out
+				}
+			}
+
+			outputText := ""
+			if strings.EqualFold(strings.TrimSpace(params.Format), "sarif") {
+				outputText = string(sarifBytes)
+			} else {
+				outputText = formatSecurityFindings(result, workingDir, sarifOutPath)
 			}
 
 			return fantasy.WithResponseMetadata(

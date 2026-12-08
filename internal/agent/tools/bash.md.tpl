@@ -16,9 +16,8 @@ Uses mvdan/sh (Bash-compatible on all OSes including Windows). Use forward slash
 </usage_notes>
 
 <background_execution>
-- run_in_background=true runs the command in a separate shell and returns its ID; read it with job_output and stop it with job_kill. NEVER end a command with `&`.
-- Run in the background: servers (`npm start`, `python -m http.server`), watchers (`npm run watch`, `tail -f`) and anything that does not exit on its own.
-- Keep in the foreground: builds, test suites, git and file operations, short scripts.
+- `run_in_background=true` starts a detached shell and returns an ID (`job_output` to read, `job_kill` to stop). Never end a command with `&`.
+- Background servers/watchers; keep builds, tests, git, and short scripts in the foreground.
 </background_execution>
 
 <git>
@@ -72,7 +71,4 @@ EOF
 The user sees the command output, so no reply is needed after it.
 </git>
 
-Structured checks may supply `argv` instead of `command`. Each element is a
-literal argument: no variable expansion, command substitution or shell chaining.
-Use exactly one of these fields. `argv` executes in the foreground and retains
-ordinary permissions, command policy, budgets and configured isolation.
+Optional `argv` (mutually exclusive with `command`) runs literal arguments in the foreground without shell expansion, preserving permissions, policy, budgets, and isolation.

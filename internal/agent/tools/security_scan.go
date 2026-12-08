@@ -5,6 +5,7 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -24,8 +25,12 @@ var securityScanDescription string
 const maxSecurityFindingsShown = 80
 
 type SecurityScanParams struct {
-	Path         string `json:"path,omitempty" description:"Directory or single file to scan. Defaults to the working directory."`
-	IncludeTests *bool  `json:"include_tests,omitempty" description:"Also scan test files. Off by default."`
+	Path         string   `json:"path,omitempty" description:"Directory or single file to scan. Defaults to the working directory."`
+	IncludeTests *bool    `json:"include_tests,omitempty" description:"Also scan test files. Off by default."`
+	MinSeverity  string   `json:"min_severity,omitempty" description:"Minimum severity to report: low, medium, high, or critical."`
+	Languages    []string `json:"languages,omitempty" description:"Optional language filter (go, typescript, javascript, python, rust, dockerfile, github-actions)."`
+	Format       string   `json:"format,omitempty" description:"Output format: 'text' (default) or 'sarif' (SARIF 2.1.0 JSON)."`
+	SarifOutput  string   `json:"sarif_output,omitempty" description:"Optional path to write a SARIF 2.1.0 JSON report file."`
 }
 
 type SecurityScanResponseMetadata struct {

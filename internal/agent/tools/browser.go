@@ -747,6 +747,8 @@ func runBrowserAction(ctx context.Context, sess browser.Session, action string, 
 		}
 		return guardedEval(ctx, sess, BrowserParams{Script: designAuditScript})
 	case "navigate":
+		// Argument shape is enforced by browserArgumentPreflight before
+		// dispatch; these guards stay as defense for direct callers.
 		if params.URL == "" {
 			return fantasy.NewTextErrorResponse("url is required for the navigate action"), nil
 		}

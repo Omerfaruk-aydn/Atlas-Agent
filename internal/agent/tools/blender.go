@@ -39,7 +39,7 @@ const BlenderToolName = "blender"
 const BlenderToolsDir = ".atlas/blender"
 
 // blenderAssets are the guide's scripts copied into BlenderToolsDir.
-var blenderAssets = []string{"atlas_blender_qa.py", "atlas_bpy_kit.py", "atlas_blender_live.py", "atlas_game_qa.py", "atlas_print_qa.py"}
+var blenderAssets = []string{"atlas_blender_qa.py", "atlas_bpy_kit.py", "atlas_pro_kit.py", "atlas_pro_materials.py", "atlas_pro_builders.py", "atlas_pro_surface.py", "atlas_pro_pipeline.py", "atlas_pro_cameras.py", "atlas_pro_character.py", "atlas_pro_environment.py", "atlas_blender_live.py", "atlas_game_qa.py", "atlas_print_qa.py"}
 
 const (
 	blenderStartTimeout   = 120 * time.Second

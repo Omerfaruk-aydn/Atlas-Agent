@@ -291,7 +291,11 @@ func scriptReport(res script.Result) string {
 	if res.Log != "" {
 		b.WriteString("\n\n--- script log ---\n" + res.Log)
 	}
-	fmt.Fprintf(&b, "\n\n[%d agent(s) ran]", res.Agents)
+	if res.ToolCalls > 0 {
+		fmt.Fprintf(&b, "\n\n[%d agent(s), %d tool call(s) ran inside sandbox; %d bytes filtered locally]", res.Agents, res.ToolCalls, res.IntermediateBytes)
+	} else {
+		fmt.Fprintf(&b, "\n\n[%d agent(s) ran]", res.Agents)
+	}
 	return b.String()
 }
 
@@ -299,7 +303,7 @@ func scriptFailure(err error, res script.Result) string {
 	var b strings.Builder
 	b.WriteString("The script failed: " + err.Error())
 	if errors.Is(err, script.ErrBudget) {
-		b.WriteString("\nRaise max_agents or timeout_seconds, or split the work.")
+		b.WriteString("\nRaise max_agents, max_tool_calls, or timeout_seconds, or split the work.")
 	}
 	if res.Log != "" {
 		b.WriteString("\n\n--- script log ---\n" + res.Log)

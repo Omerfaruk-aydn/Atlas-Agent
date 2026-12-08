@@ -484,7 +484,13 @@ func (s *sceneEvidence) summary() string {
 	if s.report.seq < s.lastEdit {
 		stale = " (taken before the last change)"
 	}
-	return fmt.Sprintf("latest QA report %s%s; %d image(s) in the request", state, stale, len(s.shots))
+	base := fmt.Sprintf("latest QA report %s%s; %d image(s), %d post-capture polish pass(es)", state, stale, len(s.shots), s.polishEdits)
+	if s.polishEdits > 0 && s.prePolishMetrics != nil && len(s.shotMetrics) > 0 {
+		latest := s.shotMetrics[len(s.shotMetrics)-1].metrics
+		_, delta := comparePolishDelta(*s.prePolishMetrics, latest)
+		base += "; " + delta
+	}
+	return base
 }
 
 // sceneGapLines is the 3D part of the completion decision.
@@ -502,13 +508,13 @@ func (a *sessionAgent) sceneGapLines(sessionID string) []string {
 }
 
 // sceneReviewRubric is added to the reviewer's instructions for 3D work.
-const sceneReviewRubric = `This is 3D work (a three.js/WebGL scene, world or model). The screenshots show different states or views; judge them together:
-- Form: do the main shapes read as clear silhouettes with a hierarchy, or as bare boxes and spheres? Are proportions believable against known objects (doors, cars, people)?
-- Detail: are there secondary parts and surface detail where the viewer looks, with variation between repeated objects (no clone army)?
-- Light and colour: a key light with form and shadows that ground objects, a softer fill, colours neither washed out nor crushed, fog matching the horizon.
-- Completeness: is every element and state the request names visible in some screenshot (growth over time, night lighting, controls)?
-- Defects: blank or black areas, z-fighting, black or white materials, stretched textures, floating or sunk objects, clipped UI; in an early or start state, parts of objects not yet built (flat roofs or bases on empty land).
-A missing requested element or state, or a visible defect, fails the work. Programmer-art quality (untextured primitives, flat ambient light, rainbow colours) fails it when the request asked for a polished, detailed or professional result; then name the concrete change.`
+const sceneReviewRubric = `This is 3D work (a three.js/WebGL scene, world or model). Act as a strict AAA Art Director and inspect the screenshots together across 5 axes (score mentally 1-10; fail if any axis is < 7/10):
+- 1. Silhouette & Form Realism: do hero structures read as crafted multi-layered silhouettes with chamfers, arches, and secondary structural detail, OR do they look like stacked primitive boxes/cylinders/cones ("toy / programmer art")?
+- 2. PBR Surface Depth: do materials show genuine micro-detail (matched normal/roughness/AO depth, weathered stone/metal/wood variation), OR flat uniform plastic/2D fillRect cartoons?
+- 3. Lighting, Reflections & Grounding: is there directional key light + cool fill + real outdoor sky reflections (not grey indoor RoomEnvironment) + contact shadows/AO grounding objects to terrain?
+- 4. Composition & Completeness: foreground/midground/background depth, believable scale, and every element/state requested by the user visibly rendered.
+- 5. Zero Defects: no blank/crushed-black/blown-out areas, no z-fighting, no floating or sunk objects, no stretched textures, no reliance on heavy bloom/fog to hide missing geometry.
+FAIL the work immediately if the result looks like low-effort programmer art, primitive box/cylinder stacking, flat plastic textures, or stopped with 0 polish passes while clear visual flaws remain; name the exact geometry/material/lighting fix needed.`
 
 // blenderReviewRubric is added to the reviewer's instructions for a Blender
 // model.

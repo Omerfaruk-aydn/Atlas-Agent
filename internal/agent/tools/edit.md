@@ -1,4 +1,4 @@
-Edit a file by exact find-and-replace; can also create or delete content. If old_string differs from the file only in whitespace, the matching lines are still edited and new_string is re-indented to the file's style; the response says when this happened, so verify the result. For whole-function/method/type replacements prefer `lsp_replace_symbol` (no whitespace matching needed). For renames prefer `lsp_rename` (semantic, cross-file). For large edits use write.
+Edit a file by exact find-and-replace (or create/delete content). Whitespace-only mismatches are auto-matched and re-indented (verify the result). Prefer `lsp_replace_symbol` for whole symbols, `lsp_rename` for renames, and `write` for large edits.
 
 For an edit based on a captured snapshot, pass `expected_file_hash` (SHA-256 of
 the exact file bytes, including line endings) with `old_string`. The current file

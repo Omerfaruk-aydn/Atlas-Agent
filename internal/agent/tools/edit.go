@@ -614,7 +614,7 @@ func replaceByAnchor(edit editContext, filePath string, anchorLine int, anchorHa
 	}
 
 	return fantasy.WithResponseMetadata(
-		fantasy.NewTextResponse(fmt.Sprintf("Content replaced in file: %s", filePath)),
+		fantasy.NewTextResponse(fmt.Sprintf("Content replaced in file: %s", filePath)+gate.WarningBlock),
 		EditResponseMetadata{
 			OldContent: oldContent,
 			NewContent: writeContent,

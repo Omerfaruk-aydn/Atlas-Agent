@@ -410,7 +410,7 @@ func deleteContent(edit editContext, filePath, oldString string, replaceAll bool
 		return fantasy.ToolResponse{}, err
 	}
 	if !p {
-		resp := NewPermissionDeniedResponse(edit.permissions)
+		resp := NewPermissionDeniedResponse(edit.permissions, call.ID)
 		resp = fantasy.WithResponseMetadata(resp, EditResponseMetadata{
 			OldContent: oldContent,
 			NewContent: newContent,
@@ -455,6 +455,11 @@ func replaceContent(edit editContext, filePath, oldString, newString string, rep
 	}
 	if result == oldContent {
 		return fantasy.NewTextErrorResponse("new content is the same as old content. No changes made."), nil
+	}
+
+	gate := checkSecurityGate(edit.ctx, filePath, oldContent, result)
+	if gate.Blocked {
+		return fantasy.NewTextErrorResponse(gate.BlockMessage), nil
 	}
 
 	_, additions, removals := diff.GenerateDiff(

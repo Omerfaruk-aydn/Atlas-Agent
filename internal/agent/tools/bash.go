@@ -256,7 +256,7 @@ func NewBashTool(permissions permission.Service, workingDir string, attribution 
 			return fantasy.ToolResponse{}, err
 		}
 		if !p {
-			return NewPermissionDeniedResponse(permissions), nil
+			return NewPermissionDeniedResponse(permissions, call.ID), nil
 		}
 		if execution.HasBinding(ctx) {
 			return runIsolatedBash(ctx, params, call, execWorkingDir, blocks, limits)
@@ -460,6 +460,7 @@ func startArgvJob(ctx context.Context, params BashParams, workingDir string, blo
 
 // formatOutput formats the output of a completed command with error handling
 func formatOutput(stdout, stderr string, execErr error, maxOutputLength int, logRoot string) string {
+	stdout, stderr = applyBashDistiller(logRoot, stdout, stderr)
 	stdout, stderr = spillOutput(logRoot, stdout, stderr)
 	interrupted := shell.IsInterrupt(execErr)
 	exitCode := shell.ExitCode(execErr)

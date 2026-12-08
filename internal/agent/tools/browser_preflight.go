@@ -51,6 +51,28 @@ func visibleTextOf(selector string) string {
 // refused call never reaches the page. refBound reports that a pipeline
 // binding supplies ref at run time.
 func browserArgumentPreflight(action string, params BrowserParams, refBound bool) error {
+	switch action {
+	case "navigate":
+		if !refBound && strings.TrimSpace(params.URL) == "" {
+			return computer.NewContractError("invalid_arguments", "url",
+				"navigate needs url. No input sent",
+				"Send the destination in the url field, e.g. {\"action\":\"navigate\",\"url\":\"https://example.com\"}.",
+				`{"action":"navigate","url":"https://example.com"}`)
+		}
+		if !refBound && params.URL != "" && !strings.HasPrefix(params.URL, "http://") && !strings.HasPrefix(params.URL, "https://") && !strings.HasPrefix(params.URL, "file:///") {
+			return computer.NewContractError("invalid_arguments", "url",
+				"navigate url must be http(s), or a file in the project folder. No input sent",
+				"Send a full http(s) URL in the url field.",
+				`{"action":"navigate","url":"https://example.com"}`)
+		}
+	case "tab_select", "tab_close":
+		if !refBound && strings.TrimSpace(params.Advanced.TabID) == "" {
+			return computer.NewContractError("invalid_arguments", "advanced.tab_id",
+				action+" needs advanced.tab_id (from the tabs action). No input sent",
+				"List tabs first, then send {\"action\":\"tab_select\",\"advanced\":{\"tab_id\":\"<targetId>\"}}.",
+				`{"action":"tabs"}`)
+		}
+	}
 	selectors := map[string]string{"selector": params.Selector, "advanced.selector": params.Advanced.Selector, "advanced.scope": params.Advanced.Scope}
 	for i, field := range params.Advanced.Fields {
 		selectors[fmt.Sprintf("advanced.fields[%d].selector", i)] = field.Selector

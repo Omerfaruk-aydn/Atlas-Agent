@@ -218,7 +218,24 @@ func TestBrowserToolNavigateRequiresURL(t *testing.T) {
 	t.Parallel()
 	resp := runBrowserTool(t, newFakeBrowserSessions(), &mockPermissionService{}, BrowserParams{Action: "navigate"})
 	require.True(t, resp.IsError)
-	require.Contains(t, resp.Content, "url is required")
+	require.Contains(t, resp.Content, "navigate needs url")
+	// Preflight refusals are contract errors: nothing was sent, so the
+	// outcome guard must treat them as dispatched-none, never unknown.
+	require.Contains(t, resp.Content, `"input_sent":false`)
+	code, _ := browserErrorCode(resp.Content)
+	require.Equal(t, "invalid_arguments", code)
+	require.Equal(t, "none", dispatchState("navigate", resp, code))
+}
+
+func TestBrowserToolTabSelectRequiresTabID(t *testing.T) {
+	t.Parallel()
+	resp := runBrowserTool(t, newFakeBrowserSessions(), &mockPermissionService{}, BrowserParams{Action: "tab_select"})
+	require.True(t, resp.IsError)
+	require.Contains(t, resp.Content, "advanced.tab_id")
+	require.Contains(t, resp.Content, `"input_sent":false`)
+	code, _ := browserErrorCode(resp.Content)
+	require.Equal(t, "invalid_arguments", code)
+	require.Equal(t, "none", dispatchState("tab_select", resp, code))
 }
 
 func TestBrowserToolNavigateRejectsNonHTTPScheme(t *testing.T) {

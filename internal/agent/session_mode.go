@@ -98,6 +98,16 @@ func (c *coordinator) selectSessionMode(sessionID, promptText string) (string, b
 	if changed {
 		slog.Debug("Auto mode selected", "session_id", sessionID, "mode", modeName, "changed", changed, "score", score, "reason", reason)
 		slog.Info("Auto mode selected", "session_id", sessionID, "mode", modeName, "changed", changed, "score", score, "reason", reason)
+		// Tell the person the session itself changed specialty, the same
+		// way a mid-turn mode_switch does, so an automatic shift (e.g.
+		// frontend -> security) is visible in the chat instead of silent.
+		if modeName != "" && c.notify != nil {
+			c.notify.Publish(pubsub.CreatedEvent, notify.Notification{
+				SessionID: sessionID,
+				Type:      notify.TypeCapabilityNotice,
+				Message:   fmt.Sprintf("Switched to mode %q (automatic routing: %s)", modeName, reason),
+			})
+		}
 	} else {
 		slog.Debug("Auto mode kept", "session_id", sessionID, "mode", modeName, "changed", changed, "score", score, "reason", reason)
 	}
@@ -312,6 +322,17 @@ func (c *coordinator) sessionModeModel(ctx context.Context) (Model, bool, error)
 		roleCfg, ok = measured, true
 	}
 	if !ok {
+		return Model{}, false, nil
+	}
+	// A role model that exists but cannot actually serve (plan
+	// exhausted, billing gone, no credential) must never hijack the
+	// turn: fall back to the session's own selected model so the
+	// conversation continues on the model the user is talking to. A
+	// role naming a nonexistent provider/model keeps the hard error
+	// downstream (broken explicit assignment, not an exhausted plan).
+	if !c.cfg.Config().RoleModelUsable(roleCfg) && c.cfg.Config().ModelExists(roleCfg.Provider, roleCfg.Model) {
+		slog.Warn("Session mode's model role is unavailable; staying on the session's own model",
+			"mode", mode.Name, "provider", roleCfg.Provider, "model", roleCfg.Model)
 		return Model{}, false, nil
 	}
 	model, err := c.resolveModel(ctx, roleCfg, false)

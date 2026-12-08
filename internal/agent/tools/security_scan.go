@@ -118,7 +118,20 @@ func formatSecurityFindings(r codeintel.SecurityScanResult, workingDir, sarifPat
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "%d finding(s) across %d Go file(s).\n", len(r.Findings), r.FilesScanned)
+	fmt.Fprintf(&b, "%d finding(s) across %d file(s).\n", len(r.Findings), r.FilesScanned)
+
+	if len(r.BySeverity) > 0 {
+		sevOrder := []string{"critical", "high", "medium", "low"}
+		var parts []string
+		for _, s := range sevOrder {
+			if n := r.BySeverity[s]; n > 0 {
+				parts = append(parts, fmt.Sprintf("%s %d", s, n))
+			}
+		}
+		if len(parts) > 0 {
+			fmt.Fprintf(&b, "by severity: %s\n", strings.Join(parts, ", "))
+		}
+	}
 
 	if len(r.ByKind) > 0 {
 		type entry struct {
@@ -154,7 +167,19 @@ func formatSecurityFindings(r codeintel.SecurityScanResult, workingDir, sarifPat
 			currentFile = rel
 			fmt.Fprintf(&b, "\n%s\n", rel)
 		}
-		fmt.Fprintf(&b, "  %d  [%s] %s\n", f.Line, f.Kind, f.Message)
+		meta := f.Kind
+		if f.Severity != "" && f.CWE != "" {
+			meta = fmt.Sprintf("%s | %s | %s", strings.ToUpper(f.Severity), f.CWE, f.Kind)
+		} else if f.Severity != "" {
+			meta = fmt.Sprintf("%s | %s", strings.ToUpper(f.Severity), f.Kind)
+		}
+		fmt.Fprintf(&b, "  %d  [%s] %s\n", f.Line, meta, f.Message)
+		if f.TaintFlow != "" {
+			fmt.Fprintf(&b, "      taint: %s\n", f.TaintFlow)
+		}
+		if f.Remediation != "" {
+			fmt.Fprintf(&b, "      fix: %s\n", f.Remediation)
+		}
 	}
 
 	if len(shown) < len(r.Findings) {

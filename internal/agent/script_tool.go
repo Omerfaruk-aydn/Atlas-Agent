@@ -58,10 +58,12 @@ type scriptHost struct {
 	subagentInstances *csync.Map[string, SessionAgent]
 	limiter           *concurrencyLimiter
 	defaultAgent      func(context.Context) (SessionAgent, error)
+	palette           func(context.Context) []fantasy.AgentTool
 	sessionID         string
 	agentMessageID    string
 	callID            string
 	count             atomic.Int64
+	toolCount         atomic.Int64
 }
 
 func (h *scriptHost) RunAgent(ctx context.Context, req script.AgentRequest) (script.AgentResult, error) {

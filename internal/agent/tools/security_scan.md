@@ -1,16 +1,8 @@
-Scan Go source for five syntactic security smells that compile cleanly but create real risk: hardcoded credentials, broken cryptographic primitives, disabled TLS verification, and SQL or shell commands built with string formatting instead of parameterization.
+Multi-language SAST and intra-function taint scanner for Go, TypeScript/JavaScript, Python, Rust, Dockerfiles, and GitHub Actions workflows, with CWE/OWASP metadata and SARIF 2.1.0 export.
 
 WHEN TO USE THIS TOOL:
-- Reviewing a diff or a package before merging, to catch a secret someone typed in as a literal or a query built with fmt.Sprintf
-- Auditing an unfamiliar codebase for security smells that go vet and most linters don't catch
-- Before deploying, as a quick sweep for InsecureSkipVerify or a leftover crypto/md5 import
-
-WHAT IT FLAGS:
-- hardcoded-credential: a variable or constant named like a password/secret/token/API key, assigned a string literal that isn't an obvious placeholder ("", "changeme", "TODO", something shorter than 8 characters).
-- weak-crypto: an import of crypto/md5, crypto/sha1, crypto/des, or crypto/rc4 -- all broken or deprecated for security use.
-- insecure-tls: a struct literal setting `InsecureSkipVerify: true`, which disables TLS certificate verification entirely.
-- sql-injection-risk: a call to Query/QueryContext/QueryRow/QueryRowContext/Exec/ExecContext whose first argument is built with fmt.Sprintf instead of a parameterized placeholder.
-- command-injection-risk: an exec.Command call with an argument built via fmt.Sprintf instead of passed as a separate, literal argument.
+- Auditing a diff, package, or repository before merging to catch SQL/command/code injection, XSS, path traversal, SSRF, insecure deserialization, broken crypto, disabled TLS verification, hardcoded credentials, or CI/container misconfigurations.
+- Exporting standardized SARIF 2.1.0 reports (`format: "sarif"` or `sarif_output: "path.sarif"`).
 
 PARAMETERS:
 - path: directory or single file to scan. Defaults to the working directory.

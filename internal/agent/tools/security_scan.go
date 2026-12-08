@@ -183,9 +183,12 @@ func formatSecurityFindings(r codeintel.SecurityScanResult, workingDir, sarifPat
 	}
 
 	if len(shown) < len(r.Findings) {
-		fmt.Fprintf(&b, "\n... and %d more. Narrow with `path`.\n", len(r.Findings)-len(shown))
+		fmt.Fprintf(&b, "\n... and %d more. Narrow with `path` or `min_severity`.\n", len(r.Findings)-len(shown))
+	}
+	if sarifPath != "" {
+		fmt.Fprintf(&b, "\nSARIF 2.1.0 report written to: %s\n", relOrAbs(sarifPath, workingDir))
 	}
 
-	b.WriteString("\nThis is name- and shape-based, not type-checked or data-flow aware: confirm exploitability before treating a finding as a real vulnerability.\n")
+	b.WriteString("\nThis is name-, shape-, and intra-function taint-based, not type-checked across packages: confirm exploitability before treating a finding as a real vulnerability.\n")
 	return b.String()
 }

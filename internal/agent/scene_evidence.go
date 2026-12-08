@@ -56,13 +56,16 @@ type sceneReport struct {
 // sceneEvidence tracks, for a request under the 3D guide, the last change to
 // the scene and the QA reports and screenshots taken since.
 type sceneEvidence struct {
-	active    bool
-	kind      string
-	lastEdit  int
-	shots     []int
-	zebras    []int
-	report    *sceneReport
-	reportsOK int
+	active           bool
+	kind             string
+	lastEdit         int
+	shots            []int
+	zebras           []int
+	polishEdits      int
+	prePolishMetrics *sceneFrameMetrics
+	shotMetrics      []sceneShotMetric
+	report           *sceneReport
+	reportsOK        int
 }
 
 // maxImages bounds the screenshots kept for the visual review.
@@ -101,6 +104,9 @@ func (s *sceneEvidence) observe(l *evaluatorLedger, tc fantasy.ToolCallContent, 
 	if slices.Contains(evaluatorFileTools, tc.ToolName) {
 		path := evaluatorCallPath(tc)
 		if !failed && (isSceneFile(path) && !blender || blender && isBlenderSource(path)) {
+			if len(s.shots) > 0 {
+				s.polishEdits++
+			}
 			s.lastEdit = l.seq
 		}
 		return

@@ -325,6 +325,15 @@ func (a *sessionAgent) diffFindings(ledger *evaluatorLedger) (weakened, leftover
 			leftovers = append(leftovers, threejsCraftFindings(c)...)
 		}
 	}
+	if ledger.lastEdit > 0 && len(ledger.commands) > 0 && opts.CheckGuardEnabled() {
+		var postEditPassing []string
+		for _, cmd := range ledger.commands {
+			if !cmd.failed && cmd.seq >= ledger.lastEdit {
+				postEditPassing = append(postEditPassing, cmd.command)
+			}
+		}
+		leftovers = append(leftovers, targetedVerifyFindings(a.workingDir, a.baselineChanges(ledger), postEditPassing)...)
+	}
 	return weakened, leftovers
 }
 

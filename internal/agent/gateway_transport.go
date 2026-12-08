@@ -53,7 +53,16 @@ func useNativeCLI(pc config.ProviderConfig, modelID, baseURL string) (bool, erro
 			return false, err
 		}
 		official := baseURL == "" || strings.EqualFold(endpoint.Hostname(), "opencode.ai") && endpoint.Scheme == "https"
-		return official && (strings.HasSuffix(modelID, "-free") || modelID == "big-pickle"), nil
+		if !official {
+			return false, nil
+		}
+		// A keyless Zen provider has no API credential at all: its free
+		// models can only run through the local CLI, so they route
+		// there regardless of the endpoint bookkeeping above.
+		if strings.TrimSpace(pc.APIKey) == "" && (strings.HasSuffix(modelID, "-free") || modelID == "big-pickle") {
+			return true, nil
+		}
+		return strings.HasSuffix(modelID, "-free") || modelID == "big-pickle", nil
 	default:
 		return false, fmt.Errorf("invalid opencode_transport %q: use auto, api or cli", pc.OpenCodeTransport)
 	}

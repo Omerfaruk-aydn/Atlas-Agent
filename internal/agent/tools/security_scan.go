@@ -36,7 +36,10 @@ type SecurityScanParams struct {
 type SecurityScanResponseMetadata struct {
 	Total        int            `json:"total"`
 	ByKind       map[string]int `json:"by_kind"`
+	BySeverity   map[string]int `json:"by_severity,omitempty"`
+	ByLanguage   map[string]int `json:"by_language,omitempty"`
 	FilesScanned int            `json:"files_scanned"`
+	SarifPath    string         `json:"sarif_path,omitempty"`
 }
 
 func NewSecurityScanTool(workingDir string) fantasy.AgentTool {

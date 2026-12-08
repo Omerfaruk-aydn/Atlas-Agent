@@ -5,13 +5,13 @@ Uses mvdan/sh (Bash-compatible on all OSes including Windows). Use forward slash
 </cross_platform>
 
 <usage_notes>
-- Banned commands ({{ .BannedCommands }}) return an error: explain it to the user. Safe read-only commands run without prompts.
-- Commands running longer than 1 minute (default, configurable via `auto_background_after`) move to the background and return a shell ID. Output past {{ .MaxOutputLength }} characters is truncated; the result includes errors and <cwd></cwd> metadata.
-- Use Grep/Glob/Agent tools instead of 'find'/'grep', and View/LS instead of 'cat'/'head'/'tail'/'ls'.
-- Chain with ';' or '&&', avoid newlines except in quoted strings. Each command runs in its own shell: no state persists between calls.
-- Prefer absolute paths over 'cd' (use 'cd' only if the user asks): `pytest /foo/bar/tests`, not `cd /foo/bar && pytest tests`.
+- Banned commands ({{ .BannedCommands }}) return an error. Safe read-only commands run without prompts.
+- Commands exceeding 1 minute (configurable via `auto_background_after`) move to background and return a shell ID. Output past {{ .MaxOutputLength }} chars truncates; results include errors and `<cwd></cwd>`.
+- Prefer Grep/Glob/Agent over `find`/`grep`, and View/LS over `cat`/`head`/`tail`/`ls`.
+- Chain with `;` or `&&`; avoid unquoted newlines. Each call runs in a fresh shell (no persisted state).
+- Prefer absolute paths over `cd` unless asked: `pytest /foo/bar/tests`.
 {{- if .RgAvailable }}
-- Ripgrep (`rg`) is available; prefer it over `grep` for faster, more intuitive searching
+- Prefer `rg` over `grep` when searching via shell.
 {{- end }}
 </usage_notes>
 

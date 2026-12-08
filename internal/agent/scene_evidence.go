@@ -193,6 +193,13 @@ func (s *sceneEvidence) observeBlenderTool(seq int, tc fantasy.ToolCallContent, 
 		return
 	}
 	s.shots = append(s.shots, seq)
+	if fm, decoded := analyzeSceneImage(media.MediaType, media.Data); decoded {
+		s.shotMetrics = append(s.shotMetrics, sceneShotMetric{seq: seq, metrics: fm})
+		if s.polishEdits == 0 && s.prePolishMetrics == nil {
+			cp := fm
+			s.prePolishMetrics = &cp
+		}
+	}
 	if strings.HasPrefix(in.Mode, "zebra") {
 		s.zebras = append(s.zebras, seq)
 	}
@@ -430,6 +437,33 @@ func (s *sceneEvidence) gaps() []string {
 			"the stripes must run in smooth, evenly spaced curves, and every wobble, break or pinch is a surface defect to fix")
 	} else if !blender && shots < sceneEvidenceMinShots {
 		gaps = append(gaps, fmt.Sprintf("3D evidence: %d screenshot(s) since the last change to the scene; capture at least %d distinct states or views from the evidence matrix and critique them", shots, sceneEvidenceMinShots))
+	}
+
+	var postMetrics []sceneShotMetric
+	for _, sm := range s.shotMetrics {
+		if sm.seq >= s.lastEdit {
+			postMetrics = append(postMetrics, sm)
+		}
+	}
+	for i, sm := range postMetrics {
+		if reason := sm.metrics.defectReason(); reason != "" {
+			gaps = append(gaps, fmt.Sprintf("3D visual check: captured screenshot #%d is defective (%s); fix the scene and re-capture", i+1, reason))
+			break
+		}
+	}
+	if len(postMetrics) >= 2 {
+		hasDistinctPair := false
+		for i := 0; i < len(postMetrics) && !hasDistinctPair; i++ {
+			for j := i + 1; j < len(postMetrics); j++ {
+				if framesLookDistinct(postMetrics[i].metrics, postMetrics[j].metrics) {
+					hasDistinctPair = true
+					break
+				}
+			}
+		}
+		if !hasDistinctPair {
+			gaps = append(gaps, "3D visual check: captured screenshots look pixel-identical (same camera angle/state); capture genuinely distinct views or states before finishing")
+		}
 	}
 	return gaps
 }

@@ -158,6 +158,11 @@ func createNewFile(edit editContext, filePath, content string, call fantasy.Tool
 		return fantasy.ToolResponse{}, fmt.Errorf("session ID is required for creating a new file")
 	}
 
+	gate := checkSecurityGate(edit.ctx, filePath, "", content)
+	if gate.Blocked {
+		return fantasy.NewTextErrorResponse(gate.BlockMessage), nil
+	}
+
 	_, additions, removals := diff.GenerateDiff(
 		"",
 		content,

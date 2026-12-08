@@ -217,7 +217,7 @@ func newComputerToolWithState(state *computerToolState, description string) fant
 				return withToolOutcome(fantasy.ToolResponse{}, computerOutcome(action, params, fantasy.ToolResponse{}, false)), err
 			}
 			if !p {
-				resp := NewPermissionDeniedResponse(state.permissions)
+				resp := NewPermissionDeniedResponse(state.permissions, call.ID)
 				return withToolOutcome(resp, computerOutcome(action, params, resp, false)), nil
 			}
 

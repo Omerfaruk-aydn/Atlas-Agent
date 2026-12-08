@@ -308,6 +308,10 @@ func scriptFailure(err error, res script.Result) string {
 	if res.Log != "" {
 		b.WriteString("\n\n--- script log ---\n" + res.Log)
 	}
-	fmt.Fprintf(&b, "\n\n[%d agent(s) ran before it stopped; their work is not lost]", res.Agents)
+	if res.ToolCalls > 0 {
+		fmt.Fprintf(&b, "\n\n[%d agent(s), %d tool call(s) ran before it stopped; their work is not lost]", res.Agents, res.ToolCalls)
+	} else {
+		fmt.Fprintf(&b, "\n\n[%d agent(s) ran before it stopped; their work is not lost]", res.Agents)
+	}
 	return b.String()
 }

@@ -563,6 +563,11 @@ func replaceByAnchor(edit editContext, filePath string, anchorLine int, anchorHa
 		return fantasy.NewTextErrorResponse("new content is the same as old content. No changes made."), nil
 	}
 
+	gate := checkSecurityGate(edit.ctx, filePath, oldContent, result)
+	if gate.Blocked {
+		return fantasy.NewTextErrorResponse(gate.BlockMessage), nil
+	}
+
 	_, additions, removals := diff.GenerateDiff(
 		oldContent,
 		result,
@@ -589,7 +594,7 @@ func replaceByAnchor(edit editContext, filePath string, anchorLine int, anchorHa
 		return fantasy.ToolResponse{}, err
 	}
 	if !p {
-		resp := NewPermissionDeniedResponse(edit.permissions)
+		resp := NewPermissionDeniedResponse(edit.permissions, call.ID)
 		resp = fantasy.WithResponseMetadata(resp, EditResponseMetadata{
 			OldContent: oldContent,
 			NewContent: result,

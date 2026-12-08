@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -28,6 +30,9 @@ const ScriptToolName = "script"
 // maxScriptAgents is the most agents one script run may start, however high
 // the caller sets max_agents.
 const maxScriptAgents = 64
+
+// maxScriptToolCalls is the hard cap for programmatic tool calls in one script.
+const maxScriptToolCalls = 200
 
 type ScriptParams struct {
 	Code           string `json:"code" description:"Starlark program. It must define main(), which returns the result. Top-level code only defines things. Builtins: agent(prompt, agent_name=\"\", schema=None), parallel([lambda: agent(...), ...]), log(...), phase(name), agents_used(), json, struct."`

@@ -56,6 +56,10 @@ func snapshotProject(ctx context.Context, root string) (map[string]fileBaseline,
 			return nil, err
 		}
 	}
+	var dirty map[string]bool
+	if gitErr == nil && len(paths) > 200 {
+		dirty = gitDirtyPaths(ctx, root)
+	}
 	out := map[string]fileBaseline{}
 	var bytes int
 	for _, p := range paths {

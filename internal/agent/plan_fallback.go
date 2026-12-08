@@ -99,7 +99,7 @@ func planFallbackConfig(selected config.SelectedModel, fallback catwalk.Model) c
 	cfg := config.SelectedModel{Provider: selected.Provider, Model: fallback.ID}
 	if fallback.CanReason {
 		cfg.Think = selected.Think
-		if slices.Contains(fallback.ReasoningLevels, selected.ReasoningEffort) {
+		if (selected.ReasoningEffort == config.ReasoningEffortAuto && len(fallback.ReasoningLevels) > 0) || slices.Contains(fallback.ReasoningLevels, selected.ReasoningEffort) {
 			cfg.ReasoningEffort = selected.ReasoningEffort
 		}
 	}

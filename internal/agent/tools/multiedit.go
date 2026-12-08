@@ -207,7 +207,7 @@ func processMultiEditWithCreation(edit editContext, params MultiEditParams, call
 		return fantasy.ToolResponse{}, err
 	}
 	if !p {
-		resp := NewPermissionDeniedResponse(edit.permissions)
+		resp := NewPermissionDeniedResponse(edit.permissions, call.ID)
 		resp = fantasy.WithResponseMetadata(resp, MultiEditResponseMetadata{
 			OldContent:   "",
 			NewContent:   currentContent,
@@ -250,7 +250,7 @@ func processMultiEditWithCreation(edit editContext, params MultiEditParams, call
 	} else {
 		message = fmt.Sprintf("File created with %d edits: %s", len(params.Edits), params.FilePath)
 	}
-	message = withWhitespaceNote(message, whitespaceCorrected)
+	message = withWhitespaceNote(message, whitespaceCorrected) + gate.WarningBlock
 
 	return fantasy.WithResponseMetadata(
 		fantasy.NewTextResponse(message),

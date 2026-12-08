@@ -107,10 +107,14 @@ func NewSecurityScanTool(workingDir string) fantasy.AgentTool {
 
 func formatSecurityFindings(r codeintel.SecurityScanResult, workingDir, sarifPath string) string {
 	if r.FilesScanned == 0 {
-		return "No Go files found to scan. Check the path."
+		return "No scannable source files found. Check the path."
 	}
 	if len(r.Findings) == 0 {
-		return fmt.Sprintf("No security smells found across %d Go file(s).", r.FilesScanned)
+		msg := fmt.Sprintf("No security smells found across %d file(s).", r.FilesScanned)
+		if sarifPath != "" {
+			msg += fmt.Sprintf("\nSARIF 2.1.0 report written to: %s", relOrAbs(sarifPath, workingDir))
+		}
+		return msg
 	}
 
 	var b strings.Builder

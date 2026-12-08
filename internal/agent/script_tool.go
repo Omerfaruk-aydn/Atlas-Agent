@@ -42,12 +42,15 @@ type ScriptParams struct {
 }
 
 type ScriptResponseMetadata struct {
-	Agents int `json:"agents"`
+	Agents            int `json:"agents"`
+	ToolCalls         int `json:"tool_calls,omitempty"`
+	IntermediateBytes int `json:"intermediate_bytes,omitempty"`
 }
 
 // scriptHost serves a script's agent() calls with this coordinator's
-// sub-agent machinery, so a scripted agent is an ordinary sub-agent: same
-// limits, same permissions, same cost accounting, same team board.
+// sub-agent machinery, and its call_tool()/list_tools() calls with the
+// coordinator's live authorized tool palette (preserving permissions, hooks,
+// and security gates).
 type scriptHost struct {
 	c                 *coordinator
 	agentCfg          config.Agent

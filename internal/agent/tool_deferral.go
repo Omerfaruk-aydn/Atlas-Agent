@@ -236,7 +236,7 @@ func (d *toolDeferral) capabilityIndex(palette []fantasy.AgentTool) string {
 		b.WriteString(`Search/load with tool_search ({"names":["browser"]} or {"query":"..."}). Approvals and workspace limits still apply.` + "\n</deferred_tools>")
 		return b.String()
 	}
-	b.WriteString(`To use one, first call tool_search with exact names ({"names":["browser"]}) or a short capability query ({"query":"browser screenshot"}); its full schema is callable from your next step. Load several related tools in one call when a task needs them. Loading runs nothing and grants no permission: approvals, hooks and workspace limits still apply. Never guess the arguments of a tool whose schema you have not seen.` + "\n</deferred_tools>")
+	b.WriteString(`Load with tool_search ({"names":["browser"]} or {"query":"..."}), callable from the next step. Approvals and workspace limits still apply.` + "\n</deferred_tools>")
 	return b.String()
 }
 

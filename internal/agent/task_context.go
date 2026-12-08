@@ -258,7 +258,7 @@ func prepareTaskContextWithSignals(ctx context.Context, cfg *config.ConfigStore,
 			return
 		}
 		queued[path] = true
-		*list = append(*list, contextCandidate{path: path, hash: hash, kind: kind, content: string(data), score: termScore(string(data), terms)})
+		*list = append(*list, contextCandidate{path: path, hash: hash, kind: kind, content: string(data), score: termScore(string(data), terms) + workspaceSignalBoost(path, signals)})
 	}
 	for _, file := range project.Files {
 		if owned(file.Path) && !file.Test {
@@ -268,6 +268,14 @@ func prepareTaskContextWithSignals(ctx context.Context, cfg *config.ConfigStore,
 	for _, file := range project.Files {
 		if file.Test && owned(file.Path) {
 			queue(&testC, file.Path, file.Fingerprint, "test-candidate")
+		}
+	}
+	for _, file := range project.Files {
+		switch {
+		case signals.Diagnostic[file.Path]:
+			queue(&relatedC, file.Path, file.Fingerprint, "workspace-diagnostic")
+		case signals.Impacted[file.Path]:
+			queue(&relatedC, file.Path, file.Fingerprint, "workspace-impacted")
 		}
 	}
 	nodes := make(map[string]codegraph.Node, len(graph.Nodes))

@@ -99,3 +99,14 @@ func TestResolveCapabilitiesDescribesReplayAndAdapter(t *testing.T) {
 	require.Len(t, caps.Adjustments, 1)
 	require.Equal(t, "max_tokens", caps.Adjustments[0].Setting)
 }
+
+func TestResolveCapabilitiesAcceptsAutoEffort(t *testing.T) {
+	t.Parallel()
+
+	model := Model{
+		CatwalkCfg: catwalk.Model{ID: "m", CanReason: true, ReasoningLevels: []string{"low", "medium", "high"}, DefaultReasoningEffort: "medium"},
+		ModelCfg:   config.SelectedModel{Provider: "anthropic", Model: "m", ReasoningEffort: config.ReasoningEffortAuto},
+	}
+	caps := ResolveCapabilities(model, config.ProviderConfig{ID: "anthropic", Type: catwalk.TypeAnthropic})
+	require.Empty(t, caps.Adjustments)
+}

@@ -1,9 +1,7 @@
-Execute shell commands; long-running commands automatically move to background and return a shell ID.
+Execute shell commands; long-running commands auto-background and return a shell ID.
 
 <cross_platform>
-Uses mvdan/sh interpreter (Bash-compatible on all platforms including Windows).
-Use forward slashes for paths: "ls C:/foo/bar" not "ls C:\foo\bar".
-Common shell builtins and core utils available on Windows.
+Uses mvdan/sh (Bash-compatible on all OSes including Windows). Use forward slashes ("ls C:/foo/bar"); common builtins/core utils work on Windows.
 </cross_platform>
 
 <usage_notes>

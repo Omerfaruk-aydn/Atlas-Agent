@@ -13,17 +13,10 @@ Sub-agent & Utility Builtins:
 - `parallel([lambda: agent(...), ...])`: run sub-agents concurrently.
 - `log(...)`, `phase(name)`, `agents_used()`, `sum(values, start=0)`, `json`, `struct`.
 
-Use `schema` whenever your script reads a field of an answer (`r["verdict"]`); a free-text reply cannot be indexed. A schema checks the shape of an answer, not whether it is true.
+Limits: `max_tool_calls` (default 64, hard cap 200), `max_agents` (default 16, hard cap 64), step budget, and `timeout_seconds` (default 1800). All workspace permissions, hooks, and security gates still apply.
 
-Example: review every changed file in parallel, then fix the ones that failed.
-
-```
-SCHEMA = {"type": "object", "required": ["ok", "issues"],
-          "properties": {"ok": {"type": "boolean"}, "issues": {"type": "array", "items": {"type": "string"}}}}
-
-def review(path):
-    return lambda: agent("Review " + path + " for bugs. Report ok=false with the issues.", agent_name="reviewer", schema=SCHEMA)
-
+Example (Code Mode — scan & filter files without context bloat):
+```python
 def main():
     files = ["a.go", "b.go", "c.go"]
     phase("review")

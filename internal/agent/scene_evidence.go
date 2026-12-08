@@ -112,7 +112,12 @@ func (s *sceneEvidence) observe(l *evaluatorLedger, tc fantasy.ToolCallContent, 
 		return
 	}
 	if blender && tc.ToolName == tools.BlenderToolName {
+		hadShots := len(s.shots) > 0
+		prevEdit := s.lastEdit
 		s.observeBlenderTool(l.seq, tc, result, failed)
+		if hadShots && s.lastEdit > prevEdit {
+			s.polishEdits++
+		}
 		return
 	}
 	if failed {

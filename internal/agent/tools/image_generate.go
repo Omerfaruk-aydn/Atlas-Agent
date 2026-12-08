@@ -87,6 +87,21 @@ type ImageGenerateMetadata struct {
 
 var imageAspects = []string{"1:1", "4:3", "3:4", "16:9", "9:16"}
 
+// providerDisplayName maps a requested provider id to the name its
+// results carry, for the pinned-provider mismatch check.
+func providerDisplayName(id string) string {
+	switch strings.ToLower(strings.TrimSpace(id)) {
+	case "chatgpt":
+		return "ChatGPT"
+	case "antigravity":
+		return "Antigravity"
+	case "grok":
+		return "Grok"
+	default:
+		return id
+	}
+}
+
 // NewImageGenerateTool builds image_generate for the project at
 // workingDir. maker is nil when no picture maker is set up.
 func NewImageGenerateTool(workingDir string, maker ImageMaker) fantasy.AgentTool {
@@ -136,6 +151,12 @@ func NewImageGenerateTool(workingDir string, maker ImageMaker) fantasy.AgentTool
 					msg += " " + strings.Join(meta.Failed, "; ")
 				}
 				return fantasy.WithResponseMetadata(fantasy.NewTextErrorResponse(msg), meta), nil
+			}
+			// A pinned provider must be the one that answered. If the
+			// backend fell back to another provider, say so in the report
+			// so the model never claims the requested one made it.
+			if req.Provider != "" && req.Provider != "auto" && !strings.EqualFold(first.Provider, providerDisplayName(req.Provider)) {
+				meta.Failed = append(meta.Failed, fmt.Sprintf("requested %s but %s made it instead", req.Provider, first.Provider))
 			}
 			resp := fantasy.NewImageResponse(first.Data, first.Mime)
 			resp.Content = meta.report()

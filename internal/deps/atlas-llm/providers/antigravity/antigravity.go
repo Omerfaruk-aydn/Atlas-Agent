@@ -89,9 +89,22 @@ type provider struct {
 	options options
 }
 
+var defaultHTTPClient = func() *http.Client {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.DialContext = (&net.Dialer{
+		Timeout:   15 * time.Second,
+		KeepAlive: 30 * time.Second,
+	}).DialContext
+	tr.TLSHandshakeTimeout = 15 * time.Second
+	tr.ResponseHeaderTimeout = 90 * time.Second
+	tr.IdleConnTimeout = 60 * time.Second
+	tr.ExpectContinueTimeout = 1 * time.Second
+	return &http.Client{Transport: tr}
+}()
+
 // New creates a new Antigravity provider.
 func New(opts ...Option) (fantasy.Provider, error) {
-	o := options{headers: map[string]string{}, client: http.DefaultClient}
+	o := options{headers: map[string]string{}, client: defaultHTTPClient}
 	for _, opt := range opts {
 		opt(&o)
 	}

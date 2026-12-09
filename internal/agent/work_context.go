@@ -290,13 +290,44 @@ func adaptiveEffort(ctx context.Context, store *engineering.Store, sessionID, pr
 	if chosen == "" {
 		return model, ""
 	}
-	current := effectiveReasoningEffort(model)
-	order := model.CatwalkCfg.ReasoningLevels
-	if slices.Index(order, current) >= slices.Index(order, "high") {
-		return model, ""
+	model.ModelCfg.ReasoningEffort = chosen
+	return model, "auto effort selected " + chosen + " for a " + budget.Tier + " turn"
+}
+
+func autoEffortLevel(tier string, model Model) string {
+	levels := model.CatwalkCfg.ReasoningLevels
+	if len(levels) == 0 {
+		return ""
 	}
-	model.ModelCfg.ReasoningEffort = "high"
-	return model, "reasoning effort raised from " + cmpOr(current, "default") + " to high for a deep task; set reasoning_effort to fix it"
+	active := make([]string, 0, len(levels))
+	for _, level := range levels {
+		if !slices.Contains(noEffortLevels, strings.ToLower(level)) {
+			active = append(active, level)
+		}
+	}
+	if len(active) == 0 {
+		active = levels
+	}
+	switch tier {
+	case engineering.TierDirect:
+		if slices.Contains(levels, "low") {
+			return "low"
+		}
+		return active[0]
+	case engineering.TierDeep:
+		if slices.Contains(levels, "high") {
+			return "high"
+		}
+		return active[len(active)-1]
+	default:
+		if slices.Contains(levels, "medium") {
+			return "medium"
+		}
+		if def := model.CatwalkCfg.DefaultReasoningEffort; def != "" && slices.Contains(active, def) {
+			return def
+		}
+		return active[len(active)/2]
+	}
 }
 
 func continuationPrompt(prompt string) bool {

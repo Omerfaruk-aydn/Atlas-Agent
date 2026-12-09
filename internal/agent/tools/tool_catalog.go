@@ -66,7 +66,7 @@ var toolCategoryByName = map[string]string{
 	"agent": "agents", "agent_result": "agents", "delegate": "agents", "orchestrate": "agents", "debate": "agents", "script": "agents", "vibe": "agents",
 	"todos": "planning", "goal": "planning", "requirement_trace": "planning", "exit_plan_mode": "planning", "enter_plan_mode": "planning", "image_compare": "vision", "image_generate": "vision", "pdf_render": "vision", "question": "planning",
 	"memory": "memory", "facts": "memory", "session_search": "memory", "session_read": "memory", "walkthrough": "planning", "issues": "planning", "knowledge": "memory", "context_select": "memory",
-	"code_query": "code", "code_map": "code", "project_map": "code", "project_model": "code", "dead_code": "code", "type_hierarchy": "code", "import_graph": "code",
+	"code_query": "code", "code_map": "code", "project_map": "code", "workspace_pulse": "code", "project_model": "code", "dead_code": "code", "type_hierarchy": "code", "import_graph": "code",
 	"impact_analysis": "code", "code_metrics": "code", "api_surface": "code", "anti_pattern_scan": "code", "todo_scan": "code",
 	"verify": "testing", "test_select": "testing", "mutation_test": "testing", "invariant_forge": "testing", "test_run": "testing", "coverage_report": "testing",
 	"lint_run": "testing", "bug_reproduce": "testing", "repro_minimize": "testing", "benchmark_compare": "testing",
@@ -86,7 +86,15 @@ var toolCategoryByName = map[string]string{
 	"agent_jobs": "platform", "task_board": "platform", "source_memory": "memory", "attempt": "agents",
 	"list_mcp_resources": "mcp", "read_mcp_resource": "mcp",
 	"isolated_desktop": "devices", "android": "devices", "remote_node": "devices", "remote_support": "devices", "screen_mark": "devices", "app_loop": "devices",
-	"integrations": "mcp", "local_app": "apps", "blender": "3d", "verify_3d": "3d",
+	"integrations": "mcp", "local_app": "apps", "blender": "3d", "verify_3d": "3d", "assets_3d": "3d",
+}
+
+// ToolCategoryLabel returns the concise human label for category.
+func ToolCategoryLabel(category string) string {
+	if c, ok := toolCategories[category]; ok && c.ID != "" {
+		return c.ID
+	}
+	return category
 }
 
 // ToolCategory reports the capability group of a tool by name.

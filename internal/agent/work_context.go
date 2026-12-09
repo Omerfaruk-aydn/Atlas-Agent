@@ -260,12 +260,11 @@ func truncateRunes(s string, n int) string {
 	return string(r[:n]) + "…"
 }
 
-// adaptiveEffort raises the reasoning effort for a deep task when the user
-// has not chosen one. An explicit effort is never changed, and the raise
-// only uses a level the catalog lists for the model. The tier is previewed
-// from the same deterministic classifier the turn will record.
+// adaptiveEffort sets the reasoning effort for a turn based on the task tier
+// when the user has explicitly selected auto reasoning effort. Any fixed effort
+// (or empty provider default) is preserved unchanged.
 func adaptiveEffort(ctx context.Context, store *engineering.Store, sessionID, prompt, override string, model Model) (Model, string) {
-	if store == nil || model.ModelCfg.ReasoningEffort != "" || !model.CatwalkCfg.CanReason || !slices.Contains(model.CatwalkCfg.ReasoningLevels, "high") {
+	if model.ModelCfg.ReasoningEffort != config.ReasoningEffortAuto || !model.CatwalkCfg.CanReason || len(model.CatwalkCfg.ReasoningLevels) == 0 {
 		return model, ""
 	}
 	st, err := store.Read(ctx, sessionID)

@@ -44,7 +44,7 @@ func (f *fakeSession) ConsoleLogs() []ConsoleEntry                           { r
 func (f *fakeSession) PendingDialogs() []DialogInfo                          { return nil }
 func (f *fakeSession) HandleDialog(bool, string) error                       { return nil }
 func (f *fakeSession) RawCDP(string, map[string]any) (map[string]any, error) { return nil, nil }
-func (f *fakeSession) Close()                                                { f.closed = true }
+func (f *fakeSession) Close() { f.closed = true }
 
 func newTestManager() (*Manager, *int) {
 	created := 0

@@ -43,9 +43,13 @@ func executable(path string) (string, error) {
 		// node_modules/opencode-ai/bin/opencode.exe, the scoped
 		// @opencode/cli package at node_modules/@opencode/cli/bin/opencode.exe.
 		for _, directory := range filepath.SplitList(os.Getenv("PATH")) {
-			candidate := filepath.Join(directory, "node_modules", "opencode-ai", "bin", "opencode.exe")
-			if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
-				return candidate, nil
+			for _, candidate := range []string{
+				filepath.Join(directory, "node_modules", "opencode-ai", "bin", "opencode.exe"),
+				filepath.Join(directory, "node_modules", "@opencode", "cli", "bin", "opencode.exe"),
+			} {
+				if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+					return candidate, nil
+				}
 			}
 		}
 	}
@@ -53,7 +57,9 @@ func executable(path string) (string, error) {
 }
 
 func runCLI(ctx context.Context, options Options, modelID, prompt string) (cliResult, error) {
-	path, err := executable(options.Executable)
+	// No local install? Atlas fetches its pinned CLI build into its
+	// own cache (see install.go) so a free-model turn works anywhere.
+	path, err := ensureCLI(options.Executable)
 	if err != nil {
 		return cliResult{}, err
 	}

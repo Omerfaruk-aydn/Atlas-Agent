@@ -469,6 +469,15 @@ func (c *Config) configureProviders(ctx context.Context, store *ConfigStore, env
 			c.Providers.Del(string(p.ID))
 			continue
 		default:
+			// OpenCode Zen's free models run keyless through the local
+			// OpenCode CLI, so a Zen provider with no API key is still
+			// kept — but only its free models; paid ones need the key.
+			if p.ID == catwalk.InferenceProviderOpenCodeZen && len(config.Models) == 0 {
+				prepared.Models = freeModelsOnly(p.Models)
+				prepared.APIKey = ""
+				c.Providers.Set(string(p.ID), prepared)
+				continue
+			}
 			// if the provider api or endpoint are missing we skip them
 			v, err := resolver.ResolveValue(p.APIKey)
 			if v == "" || err != nil {
@@ -842,6 +851,15 @@ func (c *Config) defaultModelSelection(knownProviders []catwalk.Provider) (large
 		providerConfig, ok := c.Providers.Get(string(p.ID))
 		if !ok || providerConfig.Disable {
 			continue
+		}
+		// A keyless provider (OpenCode Zen's free tier) cannot serve
+		// the catalog's paid defaults, so its first model stands in
+		// for both roles instead of falling through to the paid
+		// default that is not in its list.
+		if providerConfig.APIKey == "" && len(providerConfig.Models) > 0 && c.GetModel(string(p.ID), p.DefaultLargeModelID) == nil {
+			first := providerConfig.Models[0]
+			sel := SelectedModel{Provider: string(p.ID), Model: first.ID, MaxTokens: first.DefaultMaxTokens, ReasoningEffort: first.DefaultReasoningEffort}
+			return sel, sel, nil
 		}
 		defaultLargeModel := c.GetModel(string(p.ID), p.DefaultLargeModelID)
 		if defaultLargeModel == nil {

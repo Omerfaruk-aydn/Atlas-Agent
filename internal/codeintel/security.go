@@ -106,12 +106,12 @@ func looksLikeCredentialName(name string) bool {
 // generic to be a real secret -- an empty default, "TODO", "changeme", and
 // the like show up constantly in legitimate struct field defaults.
 func isPlaceholderLiteral(v string) bool {
-	trimmed := strings.Trim(v, `"`+"`")
+	trimmed := strings.Trim(v, `"`+"`'")
 	if len(trimmed) < 8 {
 		return true
 	}
 	lower := strings.ToLower(trimmed)
-	for _, placeholder := range []string{"todo", "changeme", "xxx", "example", "placeholder", "your-", "<", "$"} {
+	for _, placeholder := range []string{"todo", "changeme", "xxx", "example", "placeholder", "your-", "<", "$", "dummy", "sample"} {
 		if strings.Contains(lower, placeholder) {
 			return true
 		}

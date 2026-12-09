@@ -156,7 +156,7 @@ func NewViewTool(
 						ToolName:    ViewToolName,
 						Action:      "read",
 						Description: fmt.Sprintf("Read file outside working directory: %s", absFilePath),
-						Params:      ViewPermissionsParams(params),
+						Params:      ViewPermissionsParams{FilePath: params.FilePath, Offset: params.Offset, Limit: params.Limit},
 					},
 				)
 				if permReqErr != nil {
@@ -285,6 +285,21 @@ func NewViewTool(
 			}
 
 			// Read the file content
+			if params.Outline && !isSkillFile && fileInfo.Size() <= maxOutlineFileBytes {
+				if raw, readErr := os.ReadFile(filePath); readErr == nil && utf8.Valid(raw) {
+					if outline, totalLines, ok := buildFileOutline(filePath, raw); ok {
+						openInLSPs(ctx, lspManager, filePath)
+						filetracker.RecordRead(ctx, sessionID, filePath)
+						output := fmt.Sprintf("<file outline=\"true\" path=%q total_lines=\"%d\">\n%s\n\n(Outline mode: call view with offset and limit to read specific line ranges.)\n</file>\n", filePath, totalLines, outline)
+						output += getDiagnostics(filePath, lspManager)
+						return fantasy.WithResponseMetadata(
+							fantasy.NewTextResponse(output),
+							ViewResponseMetadata{FilePath: filePath, Outline: true},
+						), nil
+					}
+				}
+			}
+
 			maxContentSize := MaxViewSize
 			if isSkillFile {
 				maxContentSize = 0

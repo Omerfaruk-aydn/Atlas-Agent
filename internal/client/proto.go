@@ -458,6 +458,24 @@ func (c *Client) ClearAgentSessionQueuedPrompts(ctx context.Context, id string, 
 	return nil
 }
 
+// EditAgentSessionQueue applies a queue edit (dequeue_last, remove, reorder)
+// to a session's queued prompts and reports the result.
+func (c *Client) EditAgentSessionQueue(ctx context.Context, id string, req proto.QueueOpRequest) (proto.QueueOpResponse, error) {
+	rsp, err := c.post(ctx, fmt.Sprintf("/workspaces/%s/agent/sessions/%s/prompts/edit", id, req.SessionID), nil, jsonBody(req), http.Header{"Content-Type": []string{"application/json"}})
+	if err != nil {
+		return proto.QueueOpResponse{}, fmt.Errorf("failed to edit session queue: %w", err)
+	}
+	defer rsp.Body.Close()
+	if rsp.StatusCode != http.StatusOK {
+		return proto.QueueOpResponse{}, fmt.Errorf("failed to edit session queue: status code %d", rsp.StatusCode)
+	}
+	var out proto.QueueOpResponse
+	if err := json.NewDecoder(rsp.Body).Decode(&out); err != nil {
+		return proto.QueueOpResponse{}, fmt.Errorf("failed to decode queue edit: %w", err)
+	}
+	return out, nil
+}
+
 // GetAgentInfo retrieves the agent status for a workspace.
 func (c *Client) GetAgentInfo(ctx context.Context, id string) (*proto.AgentInfo, error) {
 	return c.getAgentInfo(ctx, id, "")

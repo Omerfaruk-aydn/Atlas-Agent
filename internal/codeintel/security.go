@@ -128,15 +128,22 @@ func SecurityScan(root string, opts SecurityScanOptions) (SecurityScanResult, er
 		return SecurityScanResult{}, err
 	}
 
-	result := SecurityScanResult{ByKind: map[string]int{}}
-	for _, path := range files {
-		src, err := os.ReadFile(path)
+	result := SecurityScanResult{
+		ByKind:     map[string]int{},
+		BySeverity: map[string]int{},
+		ByLanguage: map[string]int{},
+	}
+
+	for _, f := range files {
+		src, err := os.ReadFile(f.path)
 		if err != nil {
 			continue
 		}
-		fset := token.NewFileSet()
-		file, err := parser.ParseFile(fset, path, src, parser.SkipObjectResolution)
-		if err != nil {
+		if bytes.IndexByte(src, 0) >= 0 {
+			continue
+		}
+		findings, ok := scanSingleContent(f.path, f.lang, src, opts)
+		if !ok {
 			continue
 		}
 		result.FilesScanned++

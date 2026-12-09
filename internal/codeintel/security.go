@@ -451,6 +451,130 @@ func inspectGoExpr(expr ast.Expr, path string, fset *token.FileSet, fn string, t
 	})
 }
 
+func isHTTPRequestType(expr ast.Expr) bool {
+	star, ok := expr.(*ast.StarExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := star.X.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	pkg, ok := sel.X.(*ast.Ident)
+	return ok && pkg.Name == "http" && sel.Sel.Name == "Request"
+}
+
+func isSafeSanitizerExpr(expr ast.Expr) bool {
+	call, ok := expr.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	pkg, ok := sel.X.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	if pkg.Name == "filepath" && sel.Sel.Name == "Base" {
+		return true
+	}
+	if pkg.Name == "strconv" && (sel.Sel.Name == "Atoi" || sel.Sel.Name == "ParseInt" || sel.Sel.Name == "ParseUint" || sel.Sel.Name == "ParseBool") {
+		return true
+	}
+	if pkg.Name == "url" && sel.Sel.Name == "QueryEscape" {
+		return true
+	}
+	return false
+}
+
+func exprTaintSource(expr ast.Expr, tainted map[string]string) string {
+	if expr == nil || isSafeSanitizerExpr(expr) {
+		return ""
+	}
+	switch v := expr.(type) {
+	case *ast.Ident:
+		if src, ok := tainted[v.Name]; ok {
+			return src
+		}
+	case *ast.BinaryExpr:
+		if v.Op == token.ADD {
+			if src := exprTaintSource(v.X, tainted); src != "" {
+				return src
+			}
+			if src := exprTaintSource(v.Y, tainted); src != "" {
+				return src
+			}
+		}
+	case *ast.SelectorExpr:
+		// e.g. r.URL.Path, r.Host, r.RequestURI
+		if src := exprTaintSource(v.X, tainted); src != "" {
+			return src + "." + v.Sel.Name
+		}
+	case *ast.CallExpr:
+		if src := directCallTaintSource(v, tainted); src != "" {
+			return src
+		}
+		// Propagation through fmt.Sprintf or strings.*
+		if isSprintfCall(v) {
+			for _, arg := range v.Args[1:] {
+				if src := exprTaintSource(arg, tainted); src != "" {
+					return src + " -> fmt.Sprintf"
+				}
+			}
+		}
+		if sel, ok := v.Fun.(*ast.SelectorExpr); ok {
+			if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "strings" {
+				for _, arg := range v.Args {
+					if src := exprTaintSource(arg, tainted); src != "" {
+						return src + " -> strings." + sel.Sel.Name
+					}
+				}
+			}
+		}
+	case *ast.IndexExpr:
+		if src := exprTaintSource(v.X, tainted); src != "" {
+			return src
+		}
+	}
+	return ""
+}
+
+func directCallTaintSource(call *ast.CallExpr, tainted map[string]string) string {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return ""
+	}
+	if pkg, ok := sel.X.(*ast.Ident); ok {
+		if pkg.Name == "os" && sel.Sel.Name == "Getenv" {
+			return "os.Getenv"
+		}
+		if src, ok := tainted[pkg.Name]; ok {
+			switch sel.Sel.Name {
+			case "FormValue", "PostFormValue", "PathValue":
+				return pkg.Name + "." + sel.Sel.Name
+			case "Query", "Param", "PostForm", "Get":
+				return src + "." + sel.Sel.Name
+			}
+		}
+	}
+	// Chained calls such as r.URL.Query().Get("q") or r.Header.Get("X-...")
+	if innerCall, ok := sel.X.(*ast.CallExpr); ok {
+		if src := directCallTaintSource(innerCall, tainted); src != "" {
+			return src + "." + sel.Sel.Name
+		}
+	}
+	if innerSel, ok := sel.X.(*ast.SelectorExpr); ok {
+		if base, ok := innerSel.X.(*ast.Ident); ok {
+			if _, isReq := tainted[base.Name]; isReq && (innerSel.Sel.Name == "URL" || innerSel.Sel.Name == "Header") {
+				return base.Name + "." + innerSel.Sel.Name + "." + sel.Sel.Name
+			}
+		}
+	}
+	return ""
+}
+
 func checkHardcodedCredentialAssign(v *ast.AssignStmt, path string, fset *token.FileSet, fn string, findings *[]SecurityFinding) {
 	if len(v.Lhs) != len(v.Rhs) {
 		return
@@ -465,12 +589,18 @@ func checkHardcodedCredentialAssign(v *ast.AssignStmt, path string, fset *token.
 			continue
 		}
 		*findings = append(*findings, SecurityFinding{
-			Kind:    "hardcoded-credential",
-			File:    path,
-			Line:    fset.Position(lit.Pos()).Line,
-			Func:    fn,
-			Message: fmt.Sprintf("%s is assigned a literal string that looks like a real credential", id.Name),
-			Snippet: fmt.Sprintf("%s = %s", id.Name, redactCredential(lit.Value)),
+			Kind:        "hardcoded-credential",
+			Severity:    "high",
+			CWE:         "CWE-798",
+			OWASP:       "A07:2021-Identification and Authentication Failures",
+			Language:    "go",
+			Confidence:  "medium",
+			File:        path,
+			Line:        fset.Position(lit.Pos()).Line,
+			Func:        fn,
+			Message:     fmt.Sprintf("%s is assigned a literal string that looks like a real credential", id.Name),
+			Snippet:     fmt.Sprintf("%s = %s", id.Name, redactCredential(lit.Value)),
+			Remediation: "Load secrets from environment variables or a secret manager rather than source literals.",
 		})
 	}
 }

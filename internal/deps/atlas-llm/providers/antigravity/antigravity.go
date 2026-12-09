@@ -617,7 +617,7 @@ func (m *languageModel) do(ctx context.Context, method string, body envelope) (*
 
 	client := m.options.client
 	if client == nil {
-		client = http.DefaultClient
+		client = defaultHTTPClient
 	}
 	return client.Do(req) //nolint: bodyclose // caller closes
 }

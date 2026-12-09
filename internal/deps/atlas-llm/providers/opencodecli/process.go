@@ -39,6 +39,9 @@ func executable(path string) (string, error) {
 	}
 	if runtime.GOOS == "windows" {
 		// npm on Windows installs shell shims beside the native executable.
+		// Two package layouts exist in the wild: opencode-ai puts it at
+		// node_modules/opencode-ai/bin/opencode.exe, the scoped
+		// @opencode/cli package at node_modules/@opencode/cli/bin/opencode.exe.
 		for _, directory := range filepath.SplitList(os.Getenv("PATH")) {
 			candidate := filepath.Join(directory, "node_modules", "opencode-ai", "bin", "opencode.exe")
 			if info, err := os.Stat(candidate); err == nil && !info.IsDir() {

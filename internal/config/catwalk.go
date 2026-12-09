@@ -82,6 +82,12 @@ func (s *catwalkSync) Get(ctx context.Context) ([]catwalk.Provider, error) {
 			s.result = embedded.GetAll()
 			return
 		}
+		defer func() {
+			// The embedded catalog is the floor: a remote/cache reply
+			// that predates a provider this binary ships must not hide
+			// it (commandcode vanished from both picker and app that way).
+			s.result = mergeEmbeddedProviders(s.result)
+		}()
 
 		cached, etag, cachedErr := s.cache.Get()
 		if len(cached) == 0 || cachedErr != nil {

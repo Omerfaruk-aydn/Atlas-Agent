@@ -192,8 +192,33 @@ func scanSingleContent(filePath, lang string, src []byte, opts SecurityScanOptio
 		if !ok {
 			return nil, false
 		}
+	} else {
+		raw = scanMultiLangSource(filePath, lang, src)
+	}
 
-		scanFileBody(file, path, fset, &result.Findings)
+	lines := strings.Split(string(src), "\n")
+	filtered := make([]SecurityFinding, 0, len(raw))
+	seen := make(map[string]bool, len(raw))
+
+	for _, f := range raw {
+		if f.Language == "" {
+			f.Language = lang
+		}
+		if f.Severity == "" {
+			f.Severity = "medium"
+		}
+		if f.Line >= 1 && f.Line <= len(lines) && hasSecuritySuppression(lines[f.Line-1]) {
+			continue
+		}
+		if !meetsMinSeverity(f.Severity, opts.MinSeverity) {
+			continue
+		}
+		key := fmt.Sprintf("%s:%d:%s", f.File, f.Line, f.Kind)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		filtered = append(filtered, f)
 	}
 
 	sort.SliceStable(result.Findings, func(i, j int) bool {

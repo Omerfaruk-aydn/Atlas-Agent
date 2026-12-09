@@ -618,12 +618,18 @@ func checkHardcodedCredentialSpec(v *ast.ValueSpec, path string, fset *token.Fil
 			continue
 		}
 		*findings = append(*findings, SecurityFinding{
-			Kind:    "hardcoded-credential",
-			File:    path,
-			Line:    fset.Position(lit.Pos()).Line,
-			Func:    fn,
-			Message: fmt.Sprintf("%s is declared with a literal string that looks like a real credential", name.Name),
-			Snippet: fmt.Sprintf("%s = %s", name.Name, redactCredential(lit.Value)),
+			Kind:        "hardcoded-credential",
+			Severity:    "high",
+			CWE:         "CWE-798",
+			OWASP:       "A07:2021-Identification and Authentication Failures",
+			Language:    "go",
+			Confidence:  "medium",
+			File:        path,
+			Line:        fset.Position(lit.Pos()).Line,
+			Func:        fn,
+			Message:     fmt.Sprintf("%s is declared with a literal string that looks like a real credential", name.Name),
+			Snippet:     fmt.Sprintf("%s = %s", name.Name, redactCredential(lit.Value)),
+			Remediation: "Load secrets from environment variables or a secret manager rather than source literals.",
 		})
 	}
 }
@@ -638,12 +644,18 @@ func checkInsecureTLS(v *ast.KeyValueExpr, path string, fset *token.FileSet, fn 
 		return
 	}
 	*findings = append(*findings, SecurityFinding{
-		Kind:    "insecure-tls",
-		File:    path,
-		Line:    fset.Position(v.Pos()).Line,
-		Func:    fn,
-		Message: "InsecureSkipVerify: true disables TLS certificate verification",
-		Snippet: "InsecureSkipVerify: true",
+		Kind:        "insecure-tls",
+		Severity:    "high",
+		CWE:         "CWE-295",
+		OWASP:       "A07:2021-Identification and Authentication Failures",
+		Language:    "go",
+		Confidence:  "high",
+		File:        path,
+		Line:        fset.Position(v.Pos()).Line,
+		Func:        fn,
+		Message:     "InsecureSkipVerify: true disables TLS certificate verification",
+		Snippet:     "InsecureSkipVerify: true",
+		Remediation: "Remove InsecureSkipVerify: true or configure a pinned RootCAs pool.",
 	})
 }
 

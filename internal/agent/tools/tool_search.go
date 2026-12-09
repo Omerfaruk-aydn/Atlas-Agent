@@ -385,7 +385,7 @@ func inlineInstructions(palette []fantasy.AgentTool, load, full []string, protoc
 			later = append(later, info.Name)
 			continue
 		}
-		entry, err := toolInstructions(info, protocol)
+		entry, err := buildCompactToolInstructions(info, action, forceCompact, protocol)
 		if err != nil {
 			return nil, nil, err
 		}

@@ -1,8 +1,4 @@
-Find and load tools that are enabled for this agent but whose schemas are not
-loaded yet. Search by capability ("browser", "git diff", "desktop window",
-"test coverage", "tarayıcı", "masaüstü") or load exact names from the deferred
-tool index with {"names":["browser"]}. A query made only of exact tool names
-loads just those tools; related tools are listed as suggestions.
+Discover and load enabled deferred tools or lazy skills. Search by capability (`{"query":"browser screenshot"}`), exact names (`{"names":["browser"]}`), or lazy skills (`{"skills_query":"pdf"}` -> read SKILL.md with `view`).
 
 Results are short summaries, not schemas. In deferred mode, results marked
 loaded=true become callable on your NEXT step with their complete schemas;

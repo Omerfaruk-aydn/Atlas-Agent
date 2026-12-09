@@ -13,19 +13,24 @@ import (
 
 // SecurityFinding is one static security finding in source or config files.
 type SecurityFinding struct {
-	// Kind is one of "hardcoded-credential", "weak-crypto", "insecure-tls",
-	// "sql-injection-risk", "command-injection-risk".
-	Kind    string
-	File    string
-	Line    int
-	Func    string
-	Message string
-	Snippet string
+	Kind        string `json:"kind"`
+	Severity    string `json:"severity,omitempty"`
+	CWE         string `json:"cwe,omitempty"`
+	OWASP       string `json:"owasp,omitempty"`
+	Language    string `json:"language,omitempty"`
+	Confidence  string `json:"confidence,omitempty"`
+	File        string `json:"file"`
+	Line        int    `json:"line"`
+	Func        string `json:"func,omitempty"`
+	Message     string `json:"message"`
+	Snippet     string `json:"snippet,omitempty"`
+	TaintFlow   string `json:"taint_flow,omitempty"`
+	Remediation string `json:"remediation,omitempty"`
 }
 
 // SecurityScanOptions narrows a scan.
 type SecurityScanOptions struct {
-	// IncludeTests scans _test.go files too. Off by default: fixtures and
+	// IncludeTests scans test files too. Off by default: fixtures and
 	// mock secrets in tests are normal and not worth flagging.
 	IncludeTests bool
 }

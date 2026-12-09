@@ -1,6 +1,7 @@
 package codeintel
 
 import (
+	"bytes"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -10,7 +11,7 @@ import (
 	"strings"
 )
 
-// SecurityFinding is one syntactic security smell found in a Go source file.
+// SecurityFinding is one static security finding in source or config files.
 type SecurityFinding struct {
 	// Kind is one of "hardcoded-credential", "weak-crypto", "insecure-tls",
 	// "sql-injection-risk", "command-injection-risk".

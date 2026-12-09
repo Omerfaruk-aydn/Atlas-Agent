@@ -105,7 +105,7 @@ func (m *Manager) launch(ctx context.Context, id string, opts Options) (Session,
 	defer cancel()
 
 	if opts.UseRealProfile && opts.UserDataDir == "" {
-		opts.UserDataDir = defaultProfileDir()
+		opts.UserDataDir = DefaultProfileDir()
 	}
 	if opts.IsolateProfiles && opts.RemoteURL == "" && opts.UserDataDir != "" {
 		hash := sha256.Sum256([]byte(id))
@@ -117,7 +117,28 @@ func (m *Manager) launch(ctx context.Context, id string, opts Options) (Session,
 		}
 		opts.UserDataDir = dest
 	}
-	return m.connect(ctx, opts)
+	// A session that lands on the long-lived remote browser (the one
+	// ensureRemoteBrowser keeps alive across runs) must not also get a
+	// per-session UserDataDir copy: the seeded copy is what login and
+	// generation would disagree on, and the remote browser already
+	// holds the signed-in profile.
+	if opts.RemoteURL != "" && opts.UserDataDir != "" {
+		opts.UserDataDir = ""
+	}
+	sess, err := m.connect(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	// The connect path only honors initialURL on the remote-attach path;
+	// a local launch ignores it, so the very first navigation to the
+	// authorized destination happens here. GetManager's connect and
+	// NewManager's connect both land here, and direct tool calls that
+	// already navigated are unaffected (sessionContext returns the
+	// cached session next time without relaunching).
+	if opts.initialURL != "" {
+		_ = sess.Navigate(opts.initialURL)
+	}
+	return sess, nil
 }
 
 func (m *Manager) dropLocked(id string) retiredSession {

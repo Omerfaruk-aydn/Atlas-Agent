@@ -47,6 +47,48 @@ func TestCatwalkSync_GetPanicIfNotInit(t *testing.T) {
 	})
 }
 
+// TestMergeEmbeddedProvidersKeepsEmbeddedOnlyProviders pins the fix
+// for commandcode vanishing from the app picker: a stale remote/cache
+// catalog that predates an embedded-only provider must not hide it,
+// and embedded-only models must join an existing provider.
+func TestMergeEmbeddedProvidersKeepsEmbeddedOnlyProviders(t *testing.T) {
+	t.Parallel()
+
+	primary := []catwalk.Provider{
+		{ID: "anthropic", Name: "Anthropic", Models: []catwalk.Model{{ID: "claude-x"}}},
+	}
+	merged := mergeEmbeddedProviders(primary)
+
+	var cc *catwalk.Provider
+	for i := range merged {
+		if merged[i].ID == "commandcode" {
+			cc = &merged[i]
+		}
+	}
+	require.NotNil(t, cc, "embedded-only commandcode must survive the merge")
+	free := 0
+	for _, m := range cc.Models {
+		if strings.HasSuffix(m.ID, ":free") {
+			free++
+		}
+	}
+	require.GreaterOrEqual(t, free, 6, "commandcode free models must be present")
+
+	// Existing providers keep their remote models, gaining only the
+	// embedded-only ones.
+	found := false
+	for _, p := range merged {
+		if p.ID == "anthropic" {
+			for _, m := range p.Models {
+				if m.ID == "claude-x" {
+					found = true
+				}
+			}
+		}
+	}
+	require.True(t, found, "remote models are preserved")
+}
+
 func TestCatwalkSync_GetWithAutoUpdateDisabled(t *testing.T) {
 	t.Parallel()
 
@@ -84,7 +126,6 @@ func TestCatwalkSync_GetFreshProviders(t *testing.T) {
 
 	providers, err := syncer.Get(t.Context())
 	require.NoError(t, err)
-	require.Len(t, providers, 1)
 	require.Equal(t, "Fresh Provider", providers[0].Name)
 	require.Equal(t, 1, client.callCount)
 

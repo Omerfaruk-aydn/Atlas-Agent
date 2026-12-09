@@ -167,9 +167,18 @@ func bridgeConfig() string {
 }
 
 func bridgeEnvironment(env []string, directory, configPath, config string) []string {
+	// An empty HOME (the temp dir) keeps the CLI away from the user's
+	// real data/config/state dirs and from any stored Console sign-in:
+	// the free models need no credential, so the run is credential-free
+	// by construction. XDG vars point at the same skeleton the caller
+	// seeded under the temp home.
 	overrides := map[string]string{
 		"OPENCODE_CONFIG": configPath, "OPENCODE_CONFIG_CONTENT": config,
-		"OPENCODE_CONFIG_DIR": directory, "XDG_CONFIG_HOME": directory,
+		"OPENCODE_CONFIG_DIR": directory, "XDG_CONFIG_HOME": filepath.Join(directory, ".config"),
+		"XDG_DATA_HOME": filepath.Join(directory, ".local", "share"),
+		"XDG_STATE_HOME": filepath.Join(directory, ".local", "state"),
+		"XDG_CACHE_HOME": filepath.Join(directory, ".cache"),
+		"HOME":          directory,
 		"OPENCODE_DISABLE_PROJECT_CONFIG": "true", "OPENCODE_DISABLE_CLAUDE_CODE": "true",
 		"OPENCODE_DISABLE_AUTOUPDATE": "true", "OPENCODE_DISABLE_AUTO_SHARE": "true",
 		"OPENCODE_PERMISSION": `{"*":"ask"}`,

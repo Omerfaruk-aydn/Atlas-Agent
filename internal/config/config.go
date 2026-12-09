@@ -83,6 +83,10 @@ const (
 	AgentTask  string = "task"
 )
 
+// ReasoningEffortAuto instructs the agent to choose reasoning effort
+// dynamically per turn based on the incoming task complexity.
+const ReasoningEffortAuto = "auto"
+
 type SelectedModel struct {
 	// The model id as used by the provider API.
 	// Required.

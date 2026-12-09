@@ -258,7 +258,7 @@ func TestCatwalkSync_GetCalledMultipleTimesUsesOnce(t *testing.T) {
 
 	providers2, err2 := syncer.Get(t.Context())
 	require.NoError(t, err2)
-	require.Len(t, providers2, 1)
+	require.Equal(t, len(providers1), len(providers2))
 
 	// Client should only be called once due to sync.Once.
 	require.Equal(t, 1, client.callCount)

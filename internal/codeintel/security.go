@@ -147,18 +147,50 @@ func SecurityScan(root string, opts SecurityScanOptions) (SecurityScanResult, er
 			continue
 		}
 		result.FilesScanned++
+		result.Findings = append(result.Findings, findings...)
+	}
 
-		imported := importedWeakCrypto(file)
-		for pkg, importPath := range imported {
-			pos := fset.Position(file.Pos())
-			result.Findings = append(result.Findings, SecurityFinding{
-				Kind:    "weak-crypto",
-				File:    path,
-				Line:    pos.Line,
-				Message: fmt.Sprintf("imports %s, a broken or deprecated cryptographic primitive", importPath),
-				Snippet: fmt.Sprintf("import %q", importPath),
-			})
-			_ = pkg
+	sortSecurityFindings(result.Findings)
+	for _, f := range result.Findings {
+		result.ByKind[f.Kind]++
+		if f.Severity != "" {
+			result.BySeverity[f.Severity]++
+		}
+		if f.Language != "" {
+			result.ByLanguage[f.Language]++
+		}
+	}
+	return result, nil
+}
+
+// SecurityScanContent scans an in-memory buffer as if it lived at filePath.
+// Used by the real-time write/edit security gate and single-file audits.
+func SecurityScanContent(filePath string, content []byte, opts SecurityScanOptions) []SecurityFinding {
+	lang := detectSecurityLanguage(filePath)
+	if lang == "" {
+		return nil
+	}
+	if !opts.IncludeTests && isSecurityTestFile(filePath, lang) {
+		return nil
+	}
+	if !languageAllowed(lang, opts.Languages) {
+		return nil
+	}
+	if bytes.IndexByte(content, 0) >= 0 {
+		return nil
+	}
+	findings, _ := scanSingleContent(filePath, lang, content, opts)
+	sortSecurityFindings(findings)
+	return findings
+}
+
+func scanSingleContent(filePath, lang string, src []byte, opts SecurityScanOptions) ([]SecurityFinding, bool) {
+	var raw []SecurityFinding
+	if lang == "go" {
+		var ok bool
+		raw, ok = scanGoSource(filePath, src)
+		if !ok {
+			return nil, false
 		}
 
 		scanFileBody(file, path, fset, &result.Findings)

@@ -189,6 +189,7 @@ func TestCatwalkSync_GetEmptyResultFallbackToCached(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "empty providers list from catwalk")
 	require.Equal(t, "Cached Provider", providers[0].Name)
+	require.Greater(t, len(providers), 1, "embedded floor merges embedded providers in")
 }
 
 func TestCatwalkSync_GetEmptyCacheDefaultsToEmbedded(t *testing.T) {
@@ -252,7 +253,8 @@ func TestCatwalkSync_GetCalledMultipleTimesUsesOnce(t *testing.T) {
 	// Call Get multiple times.
 	providers1, err1 := syncer.Get(t.Context())
 	require.NoError(t, err1)
-	require.Len(t, providers1, 1)
+	require.Equal(t, "Provider", providers1[0].Name)
+	require.Greater(t, len(providers1), 1, "embedded floor merges embedded providers in")
 
 	providers2, err2 := syncer.Get(t.Context())
 	require.NoError(t, err2)

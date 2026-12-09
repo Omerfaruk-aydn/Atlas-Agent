@@ -782,6 +782,137 @@ func checkCommandInjectionRisk(v *ast.CallExpr, path string, fset *token.FileSet
 	}
 }
 
+func checkPathTraversalRisk(v *ast.CallExpr, path string, fset *token.FileSet, fn string, tainted map[string]string, findings *[]SecurityFinding) {
+	sel, ok := v.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return
+	}
+	pkg, ok := sel.X.(*ast.Ident)
+	if !ok || pkg.Name != "os" {
+		return
+	}
+	switch sel.Sel.Name {
+	case "ReadFile", "Open", "WriteFile", "Create", "OpenFile":
+	default:
+		return
+	}
+	if len(v.Args) == 0 {
+		return
+	}
+	if flow := exprTaintSource(v.Args[0], tainted); flow != "" {
+		*findings = append(*findings, SecurityFinding{
+			Kind:        "path-traversal-risk",
+			Severity:    "high",
+			CWE:         "CWE-22",
+			OWASP:       "A01:2021-Broken Access Control",
+			Language:    "go",
+			Confidence:  "high",
+			File:        path,
+			Line:        fset.Position(v.Pos()).Line,
+			Func:        fn,
+			Message:     fmt.Sprintf("os.%s opens a path derived from untrusted input without filepath.Base/containment check", sel.Sel.Name),
+			Snippet:     fmt.Sprintf("os.%s(tainted_path)", sel.Sel.Name),
+			TaintFlow:   flow + " -> os." + sel.Sel.Name,
+			Remediation: "Clean and verify the resolved path stays inside the intended base directory (filepath.Rel).",
+		})
+	}
+}
+
+func checkSSRFRisk(v *ast.CallExpr, path string, fset *token.FileSet, fn string, tainted map[string]string, findings *[]SecurityFinding) {
+	sel, ok := v.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return
+	}
+	pkg, ok := sel.X.(*ast.Ident)
+	if !ok || pkg.Name != "http" {
+		return
+	}
+	urlIdx := -1
+	switch sel.Sel.Name {
+	case "Get", "Post", "Head", "PostForm":
+		urlIdx = 0
+	case "NewRequest":
+		urlIdx = 1
+	case "NewRequestWithContext":
+		urlIdx = 2
+	}
+	if urlIdx < 0 || len(v.Args) <= urlIdx {
+		return
+	}
+	if flow := exprTaintSource(v.Args[urlIdx], tainted); flow != "" {
+		*findings = append(*findings, SecurityFinding{
+			Kind:        "ssrf-risk",
+			Severity:    "high",
+			CWE:         "CWE-918",
+			OWASP:       "A10:2021-Server-Side Request Forgery",
+			Language:    "go",
+			Confidence:  "high",
+			File:        path,
+			Line:        fset.Position(v.Pos()).Line,
+			Func:        fn,
+			Message:     fmt.Sprintf("http.%s makes an outbound request using a URL derived from untrusted input", sel.Sel.Name),
+			Snippet:     fmt.Sprintf("http.%s(..., tainted_url)", sel.Sel.Name),
+			TaintFlow:   flow + " -> http." + sel.Sel.Name,
+			Remediation: "Allowlist permitted hosts/schemes and block loopback/private metadata IP ranges.",
+		})
+	}
+}
+
+func checkGoXSSRisk(v *ast.CallExpr, path string, fset *token.FileSet, fn string, tainted map[string]string, findings *[]SecurityFinding) {
+	sel, ok := v.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return
+	}
+	pkg, ok := sel.X.(*ast.Ident)
+	if !ok || pkg.Name != "template" {
+		return
+	}
+	switch sel.Sel.Name {
+	case "HTML", "JS", "URL":
+	default:
+		return
+	}
+	if len(v.Args) == 0 {
+		return
+	}
+	if _, isLit := v.Args[0].(*ast.BasicLit); isLit {
+		return
+	}
+	flow := exprTaintSource(v.Args[0], tainted)
+	sev := "medium"
+	conf := "medium"
+	if flow != "" {
+		sev = "high"
+		conf = "high"
+		flow += " -> template." + sel.Sel.Name
+	}
+	*findings = append(*findings, SecurityFinding{
+		Kind:        "xss-risk",
+		Severity:    sev,
+		CWE:         "CWE-79",
+		OWASP:       "A03:2021-Injection",
+		Language:    "go",
+		Confidence:  conf,
+		File:        path,
+		Line:        fset.Position(v.Pos()).Line,
+		Func:        fn,
+		Message:     fmt.Sprintf("template.%s bypasses Go html/template auto-escaping on a non-literal value", sel.Sel.Name),
+		Snippet:     fmt.Sprintf("template.%s(...)", sel.Sel.Name),
+		TaintFlow:   flow,
+		Remediation: "Let html/template escape untrusted values automatically or sanitize with a strict HTML policy.",
+	})
+}
+
+func isStringConcatExpr(e ast.Expr) bool {
+	bin, ok := e.(*ast.BinaryExpr)
+	if !ok || bin.Op != token.ADD {
+		return false
+	}
+	_, leftLit := bin.X.(*ast.BasicLit)
+	_, rightLit := bin.Y.(*ast.BasicLit)
+	return !leftLit || !rightLit
+}
+
 func isSprintfCall(e ast.Expr) bool {
 	call, ok := e.(*ast.CallExpr)
 	if !ok {
@@ -800,7 +931,7 @@ func isSprintfCall(e ast.Expr) bool {
 // live credential is never one field-read away from leaking into a
 // transcript or a log.
 func redactCredential(litValue string) string {
-	v := strings.Trim(litValue, "`\"")
+	v := strings.Trim(litValue, "`\"'")
 	if len(v) <= 8 {
 		return `"` + strings.Repeat("*", len(v)) + `"`
 	}

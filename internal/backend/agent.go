@@ -389,6 +389,44 @@ func (b *Backend) ClearQueue(workspaceID, sessionID string) error {
 	return nil
 }
 
+// DequeueLast removes and returns the most recently queued prompt so a
+// frontend can restore it to the editor.
+func (b *Backend) DequeueLast(workspaceID, sessionID string) (string, bool, error) {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return "", false, err
+	}
+	if ws.AgentCoordinator == nil {
+		return "", false, nil
+	}
+	prompt, ok := ws.AgentCoordinator.DequeueLast(sessionID)
+	return prompt, ok, nil
+}
+
+// RemoveQueued removes the queued prompt at index.
+func (b *Backend) RemoveQueued(workspaceID, sessionID string, index int) (bool, error) {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return false, err
+	}
+	if ws.AgentCoordinator == nil {
+		return false, nil
+	}
+	return ws.AgentCoordinator.RemoveQueued(sessionID, index), nil
+}
+
+// ReorderQueue moves a queued prompt from one position to another.
+func (b *Backend) ReorderQueue(workspaceID, sessionID string, from, to int) (bool, error) {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return false, err
+	}
+	if ws.AgentCoordinator == nil {
+		return false, nil
+	}
+	return ws.AgentCoordinator.ReorderQueue(sessionID, from, to), nil
+}
+
 // QueuedPromptsList returns the list of queued prompt strings for a
 // session.
 func (b *Backend) QueuedPromptsList(workspaceID, sessionID string) ([]string, error) {

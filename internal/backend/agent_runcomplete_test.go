@@ -44,6 +44,9 @@ func (c *errorCoordinator) IsSessionBusy(string) bool                         { 
 func (c *errorCoordinator) QueuedPrompts(string) int                          { return 0 }
 func (c *errorCoordinator) QueuedPromptsList(string) []string                 { return nil }
 func (c *errorCoordinator) ClearQueue(string)                                 {}
+func (c *errorCoordinator) DequeueLast(string) (string, bool)                 { return "", false }
+func (c *errorCoordinator) RemoveQueued(string, int) bool                     { return false }
+func (c *errorCoordinator) ReorderQueue(string, int, int) bool                { return false }
 func (c *errorCoordinator) StartGoal(context.Context, string, string) error   { return nil }
 func (c *errorCoordinator) ClearGoal(context.Context, string) error           { return nil }
 func (c *errorCoordinator) GoalStatus(string) (string, int, int, bool)        { return "", 0, 0, false }

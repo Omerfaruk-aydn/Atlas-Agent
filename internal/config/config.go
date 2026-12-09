@@ -2026,11 +2026,19 @@ func (c *Config) GetModel(provider, model string) *catwalk.Model {
 	return nil
 }
 
-// IsModelAvailable returns true if the provider is enabled and the model
-// exists in its catalog. Unlike GetModel, it rejects disabled providers.
+// IsModelAvailable returns true if the provider is enabled, has at
+// least one usable credential, and the model exists in its catalog.
+// Unlike GetModel, it rejects disabled providers. This is the single
+// availability gate for automatic model switching (session restore,
+// model roles, subagent routing): a model that cannot actually serve
+// must never be switched to automatically, or the turn dies on its
+// auth/billing error before the user's chosen model ever runs.
 func (c *Config) IsModelAvailable(provider, model string) bool {
 	providerConfig, ok := c.Providers.Get(provider)
 	if !ok || providerConfig.Disable {
+		return false
+	}
+	if len(providerConfig.Credentials()) == 0 {
 		return false
 	}
 	for _, m := range providerConfig.Models {

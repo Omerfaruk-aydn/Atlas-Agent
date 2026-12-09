@@ -53,6 +53,7 @@ func NewWebFetchTool(workingDir string, client *http.Client, policy URLPolicy) f
 			if err != nil {
 				return fantasy.NewTextErrorResponse(fmt.Sprintf("Failed to fetch URL: %s", err)), nil
 			}
+			content = cleanFetchedWebContent(content, params.Query, 0)
 
 			hasLargeContent := len(content) > LargeContentThreshold
 			var result strings.Builder

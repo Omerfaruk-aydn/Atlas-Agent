@@ -122,6 +122,10 @@ func NewWriteTool(
 					return fantasy.NewTextErrorResponse(refusal), nil
 				}
 			}
+			gate := checkSecurityGate(ctx, filePath, oldContent, newContent)
+			if gate.Blocked {
+				return fantasy.NewTextErrorResponse(gate.BlockMessage), nil
+			}
 
 			p, err := permissions.Request(
 				ctx,

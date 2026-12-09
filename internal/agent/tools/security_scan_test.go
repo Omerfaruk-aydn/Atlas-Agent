@@ -55,7 +55,7 @@ func TestSecurityScanToolReportsNoFiles(t *testing.T) {
 	dir := t.TempDir()
 	resp := runSecurityScanTool(t, dir, SecurityScanParams{})
 	require.False(t, resp.IsError)
-	require.Contains(t, resp.Content, "No Go files found")
+	require.Contains(t, resp.Content, "No scannable source files found")
 }
 
 func TestSecurityScanToolSkipsTestFilesByDefault(t *testing.T) {
@@ -63,7 +63,7 @@ func TestSecurityScanToolSkipsTestFilesByDefault(t *testing.T) {
 	writeDeadCodeFile(t, dir, "a_test.go", securityFixture)
 
 	resp := runSecurityScanTool(t, dir, SecurityScanParams{})
-	require.Contains(t, resp.Content, "No Go files found")
+	require.Contains(t, resp.Content, "No scannable source files found")
 }
 
 func TestSecurityScanToolIncludesTestFilesWhenAsked(t *testing.T) {

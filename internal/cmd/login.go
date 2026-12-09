@@ -113,6 +113,8 @@ atlas login -f copilot
 		"factory",
 		"coderabbit",
 		"zed",
+		"commandcode",
+		"cmdc",
 		"muse",
 		"muse-code",
 		"kimi",
@@ -195,6 +197,8 @@ atlas login -f copilot
 			return loginCodeRabbit(ws, force)
 		case "zed":
 			return loginZed(ws, force)
+		case "commandcode", "cmdc":
+			return loginCommandCode(ws, force)
 		case "muse", "muse-code":
 			return loginMuse(ws, force)
 		case "kimi", "kimi-code", "kimi-plan", "kimi-membership":

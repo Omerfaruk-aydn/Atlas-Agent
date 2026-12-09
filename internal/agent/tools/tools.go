@@ -84,6 +84,17 @@ func NewPermissionDeniedResponse(perms permission.Service, toolCallID ...string)
 				"2. If you have not presented a plan yet, write the plan out as text first, then call \"exit_plan_mode\".",
 		)
 	}
+	// A denial that came with a comment is a "change this" request, not a
+	// stop: return the reason and let the model revise in the same turn.
+	if len(toolCallID) > 0 && toolCallID[0] != "" {
+		if feedback := permission.TakeDenyFeedback(toolCallID[0]); feedback != "" {
+			resp := fantasy.NewTextErrorResponse(
+				"The user denied this action and asked for a change. Revise to address their comment and try again:\n\n" + feedback,
+			)
+			resp.StopTurn = false
+			return resp
+		}
+	}
 	resp := fantasy.NewTextErrorResponse("User denied permission")
 	resp.StopTurn = true
 	return resp

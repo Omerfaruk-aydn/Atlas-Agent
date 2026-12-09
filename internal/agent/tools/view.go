@@ -52,6 +52,8 @@ type ViewParams struct {
 	FilePath string `json:"file_path" description:"The path to the file to read"`
 	Offset   int    `json:"offset,omitempty" description:"The line number to start reading from (0-based)"`
 	Limit    int    `json:"limit,omitempty" description:"The number of lines to read (defaults to 200)"`
+	Force    bool   `json:"force,omitempty" description:"Force returning full file content even if unchanged since a recent view in this session."`
+	Outline  bool   `json:"outline,omitempty" description:"Return a compact structural outline (types, functions, classes, headings with line ranges) instead of full contents."`
 }
 
 type ViewPermissionsParams struct {

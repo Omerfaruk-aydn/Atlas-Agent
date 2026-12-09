@@ -256,8 +256,8 @@ func TestProviders_KeepsCatalogWhenCachingFails(t *testing.T) {
 
 	// The failure is reported, but as a warning alongside a usable catalog.
 	require.Error(t, err)
-	require.Len(t, providers, 1)
 	require.Equal(t, catwalk.InferenceProvider("p1"), providers[0].ID)
+	require.Greater(t, len(providers), 1, "embedded floor merges embedded providers in")
 }
 
 // TestProviders_HonorsDisableDefaultProviders makes sure the embedded

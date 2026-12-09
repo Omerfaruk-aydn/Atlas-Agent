@@ -369,7 +369,8 @@ func browserStepPreflight(s PipelineStep) string {
 		return fmt.Sprintf("step %s: %s. No step of this pipeline was run", s.ID, err.Error())
 	}
 	action := strings.ToLower(strings.TrimSpace(params.Action))
-	refBound := s.Bindings["ref"] != "" || s.Bindings["selector"] != ""
+	refBound := s.Bindings["ref"] != "" || s.Bindings["selector"] != "" ||
+		s.Bindings["url"] != "" || s.Bindings["advanced.tab_id"] != ""
 	if err := browserArgumentPreflight(action, params, refBound); err != nil {
 		return fmt.Sprintf("step %s: %s. No step of this pipeline was run", s.ID, err.Error())
 	}

@@ -33,13 +33,49 @@ type SecurityScanOptions struct {
 	// IncludeTests scans test files too. Off by default: fixtures and
 	// mock secrets in tests are normal and not worth flagging.
 	IncludeTests bool
+	// MinSeverity filters out findings below this severity ("low", "medium",
+	// "high", "critical"). Empty includes all severities.
+	MinSeverity string
+	// Languages restricts scanning to the listed language identifiers (for
+	// example "go", "typescript", "python"). Empty scans all supported
+	// languages.
+	Languages []string
 }
 
 // SecurityScanResult is the outcome of a scan.
 type SecurityScanResult struct {
-	Findings     []SecurityFinding
-	FilesScanned int
-	ByKind       map[string]int
+	Findings     []SecurityFinding `json:"findings"`
+	FilesScanned int               `json:"files_scanned"`
+	ByKind       map[string]int    `json:"by_kind"`
+	BySeverity   map[string]int    `json:"by_severity,omitempty"`
+	ByLanguage   map[string]int    `json:"by_language,omitempty"`
+}
+
+var severityRank = map[string]int{
+	"critical": 0,
+	"high":     1,
+	"medium":   2,
+	"low":      3,
+}
+
+func normalizeSeverity(sev string) string {
+	s := strings.ToLower(strings.TrimSpace(sev))
+	if _, ok := severityRank[s]; ok {
+		return s
+	}
+	return ""
+}
+
+func meetsMinSeverity(sev, minSev string) bool {
+	minNorm := normalizeSeverity(minSev)
+	if minNorm == "" {
+		return true
+	}
+	sevNorm := normalizeSeverity(sev)
+	if sevNorm == "" {
+		sevNorm = "medium"
+	}
+	return severityRank[sevNorm] <= severityRank[minNorm]
 }
 
 var weakCryptoPackages = map[string]string{

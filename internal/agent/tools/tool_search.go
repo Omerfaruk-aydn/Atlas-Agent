@@ -99,11 +99,12 @@ func NewToolSearchTool(opts ToolSearchOptions) fantasy.AgentTool {
 			}
 		}
 		query := slices.DeleteFunc(searchTokens(p.Query), func(word string) bool { return slices.Contains(searchStopwords, word) })
-		if len(p.Query) > toolSearchMaxQuery || len(p.Names) > toolSearchMaxNames || p.Limit < 0 || p.Limit > toolSearchMaxLimit {
+		skillsQuery := strings.TrimSpace(p.SkillsQuery)
+		if len(p.Query) > toolSearchMaxQuery || len(p.SkillsQuery) > toolSearchMaxQuery || len(p.Names) > toolSearchMaxNames || p.Limit < 0 || p.Limit > toolSearchMaxLimit {
 			return fantasy.NewTextErrorResponse(fmt.Sprintf("query must be at most %d bytes, names at most %d entries and limit 1-%d", toolSearchMaxQuery, toolSearchMaxNames, toolSearchMaxLimit)), nil
 		}
-		if len(query) == 0 && len(p.Names) == 0 {
-			return fantasy.NewTextErrorResponse(`provide a capability query such as {"query":"browser"} or exact names such as {"names":["browser"]}`), nil
+		if len(query) == 0 && len(p.Names) == 0 && skillsQuery == "" {
+			return fantasy.NewTextErrorResponse(`provide a capability query such as {"query":"browser"}, exact names such as {"names":["browser"]}, or {"skills_query":"pdf"}`), nil
 		}
 		if p.Limit == 0 {
 			p.Limit = toolSearchDefaultLimit

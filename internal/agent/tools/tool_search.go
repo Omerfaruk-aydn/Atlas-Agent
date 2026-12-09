@@ -237,6 +237,14 @@ func NewToolSearchTool(opts ToolSearchOptions) fantasy.AgentTool {
 				}
 				entry := map[string]any{"description": description}
 				if p.Detail == "schema" {
+					if strings.TrimSpace(p.Action) != "" || p.Compact {
+						compactEntry, err := buildCompactToolInstructions(info, p.Action, p.Compact, opts.Protocol)
+						if err != nil {
+							return fantasy.ToolResponse{}, err
+						}
+						details[info.Name] = compactEntry
+						continue
+					}
 					data, err := json.Marshal(map[string]any{"type": "object", "properties": info.Parameters, "required": info.Required})
 					if err != nil {
 						return fantasy.ToolResponse{}, err
@@ -284,6 +292,11 @@ func NewToolSearchTool(opts ToolSearchOptions) fantasy.AgentTool {
 		}
 		if opts.Observe != nil && strings.TrimSpace(p.Query) != "" {
 			opts.Observe(ctx, strings.TrimSpace(p.Query), len(results), len(closest))
+		}
+		if skillsQuery != "" {
+			if skillMatches := searchSkillResults(opts.Skills, skillsQuery, p.Limit); len(skillMatches) > 0 {
+				response["skills"] = skillMatches
+			}
 		}
 		data, err := json.Marshal(response)
 		if err != nil {

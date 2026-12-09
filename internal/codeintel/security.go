@@ -287,7 +287,7 @@ func importedWeakCrypto(file *ast.File) map[string]string {
 	for _, imp := range file.Imports {
 		p := strings.Trim(imp.Path.Value, `"`)
 		for name, weakPath := range weakCryptoPackages {
-			if path == weakPath {
+			if p == weakPath {
 				found[name] = weakPath
 			}
 		}
@@ -296,9 +296,19 @@ func importedWeakCrypto(file *ast.File) map[string]string {
 }
 
 func scanFileBody(file *ast.File, path string, fset *token.FileSet, findings *[]SecurityFinding) {
-	var currentFunc string
-	ast.Inspect(file, func(n ast.Node) bool {
-		switch v := n.(type) {
+	// Top-level declarations (package vars/consts) and struct literals outside funcs.
+	for _, decl := range file.Decls {
+		switch d := decl.(type) {
+		case *ast.GenDecl:
+			ast.Inspect(d, func(n ast.Node) bool {
+				switch v := n.(type) {
+				case *ast.ValueSpec:
+					checkHardcodedCredentialSpec(v, path, fset, "", findings)
+				case *ast.KeyValueExpr:
+					checkInsecureTLS(v, path, fset, "", findings)
+				}
+				return true
+			})
 		case *ast.FuncDecl:
 			if v.Name != nil {
 				currentFunc = v.Name.Name

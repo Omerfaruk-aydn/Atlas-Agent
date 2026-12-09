@@ -252,13 +252,40 @@ func scanGoSource(path string, src []byte) ([]SecurityFinding, bool) {
 	if err != nil {
 		return nil, false
 	}
-	return result, nil
+
+	var findings []SecurityFinding
+	imported := importedWeakCrypto(file)
+	for _, imp := range file.Imports {
+		importPath := strings.Trim(imp.Path.Value, `"`)
+		for _, weakPath := range imported {
+			if importPath == weakPath {
+				pos := fset.Position(imp.Pos())
+				findings = append(findings, SecurityFinding{
+					Kind:        "weak-crypto",
+					Severity:    "medium",
+					CWE:         "CWE-327",
+					OWASP:       "A02:2021-Cryptographic Failures",
+					Language:    "go",
+					Confidence:  "high",
+					File:        path,
+					Line:        pos.Line,
+					Message:     fmt.Sprintf("imports %s, a broken or deprecated cryptographic primitive", importPath),
+					Snippet:     fmt.Sprintf("import %q", importPath),
+					Remediation: "Replace with crypto/sha256, crypto/sha512, or golang.org/x/crypto primitives.",
+				})
+				break
+			}
+		}
+	}
+
+	scanFileBody(file, path, fset, &findings)
+	return findings, true
 }
 
 func importedWeakCrypto(file *ast.File) map[string]string {
 	found := map[string]string{}
 	for _, imp := range file.Imports {
-		path := strings.Trim(imp.Path.Value, `"`)
+		p := strings.Trim(imp.Path.Value, `"`)
 		for name, weakPath := range weakCryptoPackages {
 			if path == weakPath {
 				found[name] = weakPath

@@ -2049,6 +2049,31 @@ func (c *Config) IsModelAvailable(provider, model string) bool {
 	return false
 }
 
+// ModelExists reports whether provider/model exists in the catalog at
+// all, ignoring credentials and billing. It separates a broken
+// explicit role assignment (nonexistent — a hard error) from an
+// exhausted plan (exists but cannot serve — a graceful fallback).
+func (c *Config) ModelExists(provider, model string) bool {
+	providerConfig, ok := c.Providers.Get(provider)
+	if !ok {
+		return false
+	}
+	for _, m := range providerConfig.Models {
+		if m.ID == model {
+			return true
+		}
+	}
+	return false
+}
+
+// RoleModelUsable reports whether a role's assigned model can actually
+// serve right now. False for nonexistent and for unusable models. Role
+// routing uses ModelExists alongside it to decide between hard-error
+// (broken assignment) and fallback (exhausted plan).
+func (c *Config) RoleModelUsable(model SelectedModel) bool {
+	return c.IsModelAvailable(model.Provider, model.Model)
+}
+
 func (c *Config) GetProviderForModel(modelType SelectedModelType) *ProviderConfig {
 	model, ok := c.Models[modelType]
 	if !ok {
@@ -2295,6 +2320,7 @@ func allToolNames() []string {
 		"integrations",
 		"local_app",
 		"blender",
+		"install_security_audit",
 		"verify_3d",
 		"design_sync",
 		"skill_recorder",

@@ -659,12 +659,16 @@ func checkInsecureTLS(v *ast.KeyValueExpr, path string, fset *token.FileSet, fn 
 	})
 }
 
-func checkSQLInjectionRisk(v *ast.CallExpr, path string, fset *token.FileSet, fn string, findings *[]SecurityFinding) {
+func checkSQLInjectionRisk(v *ast.CallExpr, path string, fset *token.FileSet, fn string, tainted map[string]string, findings *[]SecurityFinding) {
 	sel, ok := v.Fun.(*ast.SelectorExpr)
 	if !ok || !sqlExecMethods[sel.Sel.Name] {
 		return
 	}
-	if len(v.Args) == 0 {
+	argIdx := 0
+	if strings.HasSuffix(sel.Sel.Name, "Context") {
+		argIdx = 1
+	}
+	if len(v.Args) <= argIdx {
 		return
 	}
 	if isSprintfCall(v.Args[0]) {

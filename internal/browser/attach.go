@@ -65,7 +65,7 @@ func ensureRemoteBrowser(opts Options) (string, error) {
 	// launched without this flag would come up and never answer.
 	dir := opts.UserDataDir
 	if dir == "" {
-		dir = defaultProfileDir()
+		dir = DefaultProfileDir()
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", fmt.Errorf("create browser profile directory: %w", err)

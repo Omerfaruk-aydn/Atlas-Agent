@@ -202,10 +202,10 @@ func remotePort(raw string) (string, error) {
 	return port, nil
 }
 
-// defaultProfileDir is where a browser launched for attaching keeps its
+// DefaultProfileDir is where a browser launched for attaching keeps its
 // profile when the user named none. It sits under the user's cache dir so
 // the logins written into it outlive any one session.
-func defaultProfileDir() string {
+func DefaultProfileDir() string {
 	base, err := os.UserCacheDir()
 	if err != nil {
 		base = os.TempDir()

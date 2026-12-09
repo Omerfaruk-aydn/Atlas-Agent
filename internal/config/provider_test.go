@@ -104,8 +104,8 @@ func TestProviders_Integration_WithCachedData(t *testing.T) {
 	// Get providers - should use cached.
 	catwalkResult, err := testCatwalkSyncer.Get(t.Context())
 	require.NoError(t, err)
-	require.Len(t, catwalkResult, 2)
 	require.Equal(t, "Cached1", catwalkResult[0].Name)
+	require.Greater(t, len(catwalkResult), 2, "embedded floor merges embedded providers in")
 }
 
 // TestProviders_FallsBackToEmbeddedCatalog covers the case that keeps the

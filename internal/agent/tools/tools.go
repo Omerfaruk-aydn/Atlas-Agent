@@ -75,7 +75,7 @@ func GetModelNameFromContext(ctx context.Context) string {
 // result itself on the instructions, which weaker models follow far more
 // reliably than an earlier system reminder. Retries are cheap (plan mode
 // denies without a dialog) and the loop's step limit still bounds them.
-func NewPermissionDeniedResponse(perms permission.Service) fantasy.ToolResponse {
+func NewPermissionDeniedResponse(perms permission.Service, toolCallID ...string) fantasy.ToolResponse {
 	if perms != nil && perms.Mode() == permission.ModePlan {
 		return fantasy.NewTextErrorResponse(
 			"Denied: you are in PLAN MODE (read-only), so the system auto-denied this call — the user did not reject it, and retrying any write/edit/execute tool will be denied the same way.\n\n" +

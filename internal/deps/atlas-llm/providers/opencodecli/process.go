@@ -109,9 +109,15 @@ func runCLI(ctx context.Context, options Options, modelID, prompt string) (cliRe
 	if err := os.WriteFile(configPath, []byte(config), 0o600); err != nil {
 		return cliResult{}, fmt.Errorf("opencode-cli: write isolated config: %w", err)
 	}
-	args := []string{"run", "--pure", "--agent", "build", "--model", "opencode/" + modelID, "--format", "json", "--title", "Atlas inference"}
+	// The 2.x CLI dropped --pure and --variant; the model string itself
+	// carries the variant as provider/model#variant. --standalone runs
+	// a private server instead of attaching to the user's background
+	// service (whose fixed port collides when more than one isolated
+	// home runs), and needs no Console sign-in: the free models are
+	// served without a credential, verified live in an empty home.
+	args := []string{"run", "--standalone", "--agent", "build", "--model", "opencode/" + modelID, "--format", "json", "--title", "Atlas inference"}
 	if options.Variant != "" {
-		args = append(args, "--variant", options.Variant)
+		args[4] = "opencode/" + modelID + "#" + options.Variant
 	}
 	cmd := exec.CommandContext(ctx, path, args...)
 	hideWindow(cmd)

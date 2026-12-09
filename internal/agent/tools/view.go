@@ -75,6 +75,8 @@ type ViewResponseMetadata struct {
 	ResourceType        ViewResourceType `json:"resource_type,omitempty"`
 	ResourceName        string           `json:"resource_name,omitempty"`
 	ResourceDescription string           `json:"resource_description,omitempty"`
+	Unchanged           bool             `json:"unchanged,omitempty"`
+	Outline             bool             `json:"outline,omitempty"`
 }
 
 const (
@@ -105,6 +107,7 @@ func NewViewTool(
 	limits ViewLimits,
 	skillsPaths ...string,
 ) fantasy.AgentTool {
+	cache := newViewReadCache()
 	return fantasy.NewParallelAgentTool(
 		ViewToolName,
 		viewDescription(limits),

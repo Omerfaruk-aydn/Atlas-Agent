@@ -727,9 +727,9 @@ func checkSQLInjectionRisk(v *ast.CallExpr, path string, fset *token.FileSet, fn
 	}
 }
 
-func checkCommandInjectionRisk(v *ast.CallExpr, path string, fset *token.FileSet, fn string, findings *[]SecurityFinding) {
+func checkCommandInjectionRisk(v *ast.CallExpr, path string, fset *token.FileSet, fn string, tainted map[string]string, findings *[]SecurityFinding) {
 	sel, ok := v.Fun.(*ast.SelectorExpr)
-	if !ok || sel.Sel.Name != "Command" {
+	if !ok || (sel.Sel.Name != "Command" && sel.Sel.Name != "CommandContext") {
 		return
 	}
 	pkg, ok := sel.X.(*ast.Ident)

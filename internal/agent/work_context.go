@@ -267,9 +267,11 @@ func adaptiveEffort(ctx context.Context, store *engineering.Store, sessionID, pr
 	if model.ModelCfg.ReasoningEffort != config.ReasoningEffortAuto || !model.CatwalkCfg.CanReason || len(model.CatwalkCfg.ReasoningLevels) == 0 {
 		return model, ""
 	}
-	st, err := store.Read(ctx, sessionID)
-	if err != nil {
-		return model, ""
+	var st engineering.State
+	if store != nil {
+		if read, err := store.Read(ctx, sessionID); err == nil {
+			st = read
+		}
 	}
 	var budget engineering.WorkBudget
 	switch {
@@ -284,7 +286,8 @@ func adaptiveEffort(ctx context.Context, store *engineering.Store, sessionID, pr
 		}
 		budget = engineering.RaiseForRuntimeSignals(engineering.ClassifyBudget(prompt, w, cmpOr(st.Profile, engineering.InferProfile(prompt))), w, st)
 	}
-	if budget.Tier != engineering.TierDeep {
+	chosen := autoEffortLevel(budget.Tier, model)
+	if chosen == "" {
 		return model, ""
 	}
 	current := effectiveReasoningEffort(model)

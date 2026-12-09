@@ -6,7 +6,11 @@ WHEN TO USE THIS TOOL:
 
 PARAMETERS:
 - path: directory or single file to scan. Defaults to the working directory.
-- include_tests: also scan _test.go files. Off by default, since mock secrets and fixtures in tests are normal.
+- include_tests: also scan test/fixture files. Off by default.
+- min_severity: filter to findings at or above "low", "medium", "high", or "critical".
+- languages: optional list of languages to include ("go", "typescript", "javascript", "python", "rust", "dockerfile", "github-actions").
+- format: "text" (default) or "sarif" (SARIF 2.1.0 JSON).
+- sarif_output: optional path to write SARIF 2.1.0 JSON while returning the text summary.
 
 HOW TO READ THE RESULTS:
-This is name- and shape-based, not type-checked or data-flow aware -- it can't tell whether a Sprintf's inputs are actually attacker-controlled, and a credential-shaped variable holding a legitimately public value is a false positive. Every finding is a candidate for review, not a confirmed vulnerability; read the surrounding code and confirm exploitability before treating it as a real issue.
+Findings include severity, CWE ID, language, and intra-function taint flow when traced from HTTP/CLI input sources. This scanner is not whole-program type-checked across packages; confirm exploitability in context. Intentional safe lines can be suppressed with `atlas:ignore-security` or `nosec`.

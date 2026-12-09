@@ -147,7 +147,7 @@ func NewWriteTool(
 				return fantasy.ToolResponse{}, err
 			}
 			if !p {
-				resp := NewPermissionDeniedResponse(permissions)
+				resp := NewPermissionDeniedResponse(permissions, call.ID)
 				resp = fantasy.WithResponseMetadata(resp, WriteResponseMetadata{
 					Diff:      diff,
 					Additions: additions,
@@ -214,6 +214,9 @@ func NewWriteTool(
 			}
 			result = fmt.Sprintf("<result>\n%s\n</result>", result)
 			result += getDiagnostics(filePath, lspManager)
+			if gate.WarningBlock != "" {
+				result += gate.WarningBlock
+			}
 			return fantasy.WithResponseMetadata(
 				fantasy.NewTextResponse(result),
 				WriteResponseMetadata{

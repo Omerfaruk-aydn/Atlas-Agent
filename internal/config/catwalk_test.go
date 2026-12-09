@@ -160,6 +160,7 @@ func TestCatwalkSync_GetNotModifiedUsesCached(t *testing.T) {
 	providers, err := syncer.Get(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, "Cached Provider", providers[0].Name)
+	require.Greater(t, len(providers), 1, "embedded floor merges embedded providers in")
 	require.Equal(t, 1, client.callCount)
 }
 
@@ -187,7 +188,6 @@ func TestCatwalkSync_GetEmptyResultFallbackToCached(t *testing.T) {
 	providers, err := syncer.Get(t.Context())
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "empty providers list from catwalk")
-	require.Len(t, providers, 1)
 	require.Equal(t, "Cached Provider", providers[0].Name)
 }
 

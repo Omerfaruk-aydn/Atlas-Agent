@@ -319,6 +319,23 @@ func NewViewTool(
 
 			openInLSPs(ctx, lspManager, filePath)
 			waitForLSPDiagnostics(ctx, lspManager, filePath, 300*time.Millisecond)
+			if !isSkillFile && sessionID != "" {
+				hash := contentSHA256Short(content)
+				lineCount := 0
+				if content != "" {
+					lineCount = strings.Count(content, "\n") + 1
+				}
+				key := viewCacheKey(sessionID, absFilePath, params.Offset, params.Limit, limits.HashAnchors)
+				if hit, deduped := cache.checkAndRecord(key, hash, call.ID, len(content), lineCount, hasMore, params.Force, time.Now()); deduped {
+					filetracker.RecordRead(ctx, sessionID, filePath)
+					output := formatDeduplicatedView(filePath, params.Offset+1, lineCount, hash, hit)
+					output += getDiagnostics(filePath, lspManager)
+					return fantasy.WithResponseMetadata(
+						fantasy.NewTextResponse(output),
+						ViewResponseMetadata{FilePath: filePath, Unchanged: true},
+					), nil
+				}
+			}
 			output := "<file>\n"
 			output += addLineNumbers(content, params.Offset+1, limits.HashAnchors)
 

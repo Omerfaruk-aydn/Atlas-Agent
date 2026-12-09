@@ -671,14 +671,58 @@ func checkSQLInjectionRisk(v *ast.CallExpr, path string, fset *token.FileSet, fn
 	if len(v.Args) <= argIdx {
 		return
 	}
-	if isSprintfCall(v.Args[0]) {
+	queryArg := v.Args[argIdx]
+	flow := exprTaintSource(queryArg, tainted)
+	switch {
+	case flow != "":
+		sinkName := sel.Sel.Name
+		if recv, ok := sel.X.(*ast.Ident); ok {
+			sinkName = recv.Name + "." + sel.Sel.Name
+		}
 		*findings = append(*findings, SecurityFinding{
-			Kind:    "sql-injection-risk",
-			File:    path,
-			Line:    fset.Position(v.Pos()).Line,
-			Func:    fn,
-			Message: fmt.Sprintf("%s query is built with fmt.Sprintf instead of a parameterized placeholder", sel.Sel.Name),
-			Snippet: fmt.Sprintf("%s(fmt.Sprintf(...))", sel.Sel.Name),
+			Kind:        "sql-injection-risk",
+			Severity:    "critical",
+			CWE:         "CWE-89",
+			OWASP:       "A03:2021-Injection",
+			Language:    "go",
+			Confidence:  "high",
+			File:        path,
+			Line:        fset.Position(v.Pos()).Line,
+			Func:        fn,
+			Message:     fmt.Sprintf("%s receives a tainted SQL query derived from untrusted input", sel.Sel.Name),
+			Snippet:     fmt.Sprintf("%s(tainted_query)", sel.Sel.Name),
+			TaintFlow:   flow + " -> " + sinkName,
+			Remediation: "Use parameterized placeholders (?, $1) and pass untrusted values as query arguments.",
+		})
+	case isSprintfCall(queryArg):
+		*findings = append(*findings, SecurityFinding{
+			Kind:        "sql-injection-risk",
+			Severity:    "high",
+			CWE:         "CWE-89",
+			OWASP:       "A03:2021-Injection",
+			Language:    "go",
+			Confidence:  "medium",
+			File:        path,
+			Line:        fset.Position(v.Pos()).Line,
+			Func:        fn,
+			Message:     fmt.Sprintf("%s query is built with fmt.Sprintf instead of a parameterized placeholder", sel.Sel.Name),
+			Snippet:     fmt.Sprintf("%s(fmt.Sprintf(...))", sel.Sel.Name),
+			Remediation: "Replace fmt.Sprintf with parameterized placeholders (?, $1).",
+		})
+	case isStringConcatExpr(queryArg):
+		*findings = append(*findings, SecurityFinding{
+			Kind:        "sql-injection-risk",
+			Severity:    "high",
+			CWE:         "CWE-89",
+			OWASP:       "A03:2021-Injection",
+			Language:    "go",
+			Confidence:  "medium",
+			File:        path,
+			Line:        fset.Position(v.Pos()).Line,
+			Func:        fn,
+			Message:     fmt.Sprintf("%s query is built via string concatenation instead of parameterized placeholders", sel.Sel.Name),
+			Snippet:     fmt.Sprintf("%s(query + ...)", sel.Sel.Name),
+			Remediation: "Use parameterized placeholders (?, $1) instead of string concatenation.",
 		})
 	}
 }

@@ -39,10 +39,13 @@ const (
 var toolSearchDescription string
 
 type ToolSearchParams struct {
-	Query  string   `json:"query,omitempty" description:"Short capability words in English or the user's language, e.g. \"browser screenshot\", \"git diff\", \"masaüstü pencere\"."`
-	Names  []string `json:"names,omitempty" description:"Exact tool names to load, e.g. [\"browser\"]. Use names listed in the deferred tool index."`
-	Limit  int      `json:"limit,omitempty" description:"Maximum query results, 1-20; default 5."`
-	Detail string   `json:"detail,omitempty" description:"summary (default), description or schema. Details require exact names (up to 4 per reply; the rest are listed for a follow-up call) and return the live authorized tool definition without running it."`
+	Query       string   `json:"query,omitempty" description:"Short capability words in English or the user's language, e.g. \"browser screenshot\", \"git diff\", \"masaüstü pencere\"."`
+	Names       []string `json:"names,omitempty" description:"Exact tool names to load, e.g. [\"browser\"]. Use names listed in the deferred tool index."`
+	SkillsQuery string   `json:"skills_query,omitempty" description:"Search installed skills by keyword to inspect descriptions and SKILL.md paths for view."`
+	Action      string   `json:"action,omitempty" description:"Optional sub-action name for mega-tools (e.g. 'click', 'status') to return only that action's scoped schema."`
+	Compact     bool     `json:"compact,omitempty" description:"If true, return a compact parameter/action directory instead of the full schema."`
+	Limit       int      `json:"limit,omitempty" description:"Maximum query results, 1-20; default 5."`
+	Detail      string   `json:"detail,omitempty" description:"summary (default), description or schema. Details require exact names (up to 4 per reply; the rest are listed for a follow-up call) and return the live authorized tool definition without running it."`
 }
 
 // ToolSearchOptions wires tool_search to the live authorized palette of the
@@ -66,6 +69,14 @@ type ToolSearchOptions struct {
 	// stable tool list it is returned with the tool's instructions, since
 	// the system prompt does not change to carry it.
 	Protocol func(name string) string
+	// Skills returns active skills for lazy skill discovery via skills_query.
+	Skills func() []*skills.Skill
+}
+
+type skillSearchResult struct {
+	Name        string `json:"name"`
+	Location    string `json:"location"`
+	Description string `json:"description"`
 }
 
 type toolSearchResult struct {

@@ -2322,6 +2322,7 @@ func allToolNames() []string {
 		"blender",
 		"install_security_audit",
 		"verify_3d",
+		"assets_3d",
 		"design_sync",
 		"skill_recorder",
 		"incident_autopsy",

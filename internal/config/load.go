@@ -320,6 +320,12 @@ func (c *Config) configureProviders(ctx context.Context, store *ConfigStore, env
 						model.Name = model.ID
 					}
 					if cw, ok := catwalkByID[model.ID]; ok {
+						// The catalog owns the display name (it may carry a
+						// "(FREE)" marker and changes between releases); a
+						// stale name saved by an earlier build must not win.
+						if cw.Name != "" {
+							model.Name = cw.Name
+						}
 						// Backfill catwalk metadata that the user did not
 						// set (zero-value false / empty string / nil
 						// slice). The user's own values, when set, still

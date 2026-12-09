@@ -242,10 +242,15 @@ func sortSecurityFindings(findings []SecurityFinding) {
 		if findings[i].Line != findings[j].Line {
 			return findings[i].Line < findings[j].Line
 		}
-		return result.Findings[i].Line < result.Findings[j].Line
+		return findings[i].Kind < findings[j].Kind
 	})
-	for _, f := range result.Findings {
-		result.ByKind[f.Kind]++
+}
+
+func scanGoSource(path string, src []byte) ([]SecurityFinding, bool) {
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, path, src, parser.SkipObjectResolution)
+	if err != nil {
+		return nil, false
 	}
 	return result, nil
 }

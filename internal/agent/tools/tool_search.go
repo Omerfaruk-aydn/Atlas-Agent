@@ -109,6 +109,13 @@ func NewToolSearchTool(opts ToolSearchOptions) fantasy.AgentTool {
 		if p.Limit == 0 {
 			p.Limit = toolSearchDefaultLimit
 		}
+		if len(query) == 0 && len(p.Names) == 0 && skillsQuery != "" {
+			out, err := buildSkillSearchResponse(opts.Skills, skillsQuery, p.Limit)
+			if err != nil {
+				return fantasy.ToolResponse{}, err
+			}
+			return fantasy.NewTextResponse(out), nil
+		}
 		deferred := opts.Deferred != nil && opts.Deferred(ctx)
 		palette := ScopeToolsForDesktop(ctx, opts.Palette(ctx))
 		// A query made only of exact tool names asks for those tools. Treat it
@@ -189,7 +196,7 @@ func NewToolSearchTool(opts ToolSearchOptions) fantasy.AgentTool {
 		}
 		response := map[string]any{"results": results, "total_matches": total + len(named), "next": next}
 		if deferred && stable && p.Detail != "description" && p.Detail != "schema" {
-			details, later, err := inlineInstructions(palette, load, full, opts.Protocol)
+			details, later, err := inlineInstructions(palette, load, full, opts.Protocol, p.Action, p.Compact)
 			if err != nil {
 				return fantasy.ToolResponse{}, err
 			}

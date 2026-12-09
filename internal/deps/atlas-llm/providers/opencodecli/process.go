@@ -71,8 +71,19 @@ func runCLI(ctx context.Context, options Options, modelID, prompt string) (cliRe
 	if err != nil {
 		return cliResult{}, fmt.Errorf("opencode-cli: check CLI version: %w", err)
 	}
-	version := "v" + strings.TrimPrefix(strings.TrimSpace(string(versionOutput)), "v")
-	if !semver.IsValid(version) || semver.Compare(version, "v1.18.34") < 0 {
+	// The CLI prints e.g. "opencode v2.0.32\nsome banner". Extract the
+	// first semver-looking token instead of expecting the whole output
+	// to be a bare version, and accept any of the 1.18.34+ line as well
+	// as the 2.x line (semver.Compare handles the major bump).
+	version := ""
+	for _, field := range strings.Fields(string(versionOutput)) {
+		candidate := "v" + strings.TrimPrefix(strings.Trim(field, "vV"), "v")
+		if semver.IsValid(candidate) {
+			version = candidate
+			break
+		}
+	}
+	if version == "" || semver.Compare(version, "v1.18.34") < 0 {
 		return cliResult{}, fmt.Errorf("opencode-cli: OpenCode 1.18.34 or newer is required for the tested non-interactive permission behavior")
 	}
 	directory, err := os.MkdirTemp("", "atlas-opencode-")
@@ -80,6 +91,19 @@ func runCLI(ctx context.Context, options Options, modelID, prompt string) (cliRe
 		return cliResult{}, fmt.Errorf("opencode-cli: create isolated directory: %w", err)
 	}
 	defer os.RemoveAll(directory)
+	// Seed the empty-home skeleton the 2.x CLI needs before it will
+	// start (log/state/cache/config dirs); without it the isolated
+	// home fails with a makeDirectory error.
+	for _, sub := range []string{
+		filepath.Join(".local", "share", "opencode", "log"),
+		filepath.Join(".local", "state", "opencode"),
+		filepath.Join(".cache", "opencode"),
+		filepath.Join(".config", "opencode"),
+	} {
+		if err := os.MkdirAll(filepath.Join(directory, sub), 0o700); err != nil {
+			return cliResult{}, fmt.Errorf("opencode-cli: create isolated home: %w", err)
+		}
+	}
 	config := bridgeConfig()
 	configPath := filepath.Join(directory, "opencode.json")
 	if err := os.WriteFile(configPath, []byte(config), 0o600); err != nil {

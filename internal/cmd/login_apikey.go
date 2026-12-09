@@ -44,6 +44,7 @@ var loginAliases = map[string]string{
 	"augmentcode":          "augment",
 	"factory-ai":           "factory",
 	"muse-code":            "muse",
+	"cmdc":                 "commandcode",
 	"kimi":                 "kimi-code",
 	"kimi-plan":            "kimi-code",
 	"kimi-membership":      "kimi-code",

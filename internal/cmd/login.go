@@ -352,6 +352,66 @@ func loginChatGPT(ws workspace.Workspace, force bool) error {
 	return nil
 }
 
+// loginCommandCode signs in to Command Code with the same browser
+// loopback flow the official cmdc CLI uses. The studio redirects back to
+// a local 127.0.0.1 callback with a freshly minted API key, which Atlas
+// stores as the provider's API key for the /v1/generate transport.
+func loginCommandCode(ws workspace.Workspace, force bool) error {
+	loginCtx := getLoginContext()
+
+	if !force {
+		cfg := ws.Config()
+		if cfg != nil {
+			if pc, ok := cfg.Providers.Get("commandcode"); ok && pc.APIKey != "" {
+				fmt.Println("You are already logged in to Command Code.")
+				fmt.Println("Use --force to re-authenticate.")
+				return nil
+			}
+		}
+	}
+
+	session, err := commandcodeoauth.Start(loginCtx)
+	if err != nil {
+		return fmt.Errorf("failed to start Command Code sign-in: %w", err)
+	}
+
+	fmt.Println("Press enter to open your browser and sign in to Command Code:")
+	fmt.Println()
+	lipgloss.Println(lipgloss.NewStyle().Hyperlink(session.AuthURL(), "id=commandcode").Render(session.AuthURL()))
+	fmt.Println()
+	waitEnter()
+	if err := browser.OpenURL(session.AuthURL()); err != nil {
+		fmt.Println("Could not open the URL. You'll need to manually open the URL in your browser.")
+	}
+
+	fmt.Println("Waiting for authorization...")
+	creds, err := session.Wait(loginCtx)
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			return fmt.Errorf("timed out waiting for Command Code sign-in: %w", err)
+		}
+		return err
+	}
+
+	if _, err := commandcodeoauth.VerifyKey(loginCtx, creds.APIKey); err != nil {
+		// The key already arrived over the authenticated browser redirect,
+		// so a verification hiccup (proxy, transient 5xx) is not fatal.
+		fmt.Fprintf(os.Stderr, "Warning: could not verify the Command Code API key: %v\n", err)
+	}
+
+	if err := ws.SetProviderAPIKey(config.ScopeGlobal, "commandcode", creds.APIKey); err != nil {
+		return err
+	}
+
+	fmt.Println()
+	if creds.UserName != "" {
+		fmt.Printf("You're now authenticated with Command Code as %s!\n", creds.UserName)
+	} else {
+		fmt.Println("You're now authenticated with Command Code!")
+	}
+	return nil
+}
+
 func loginAntigravity(ws workspace.Workspace, force bool) error {
 	loginCtx := getLoginContext()
 

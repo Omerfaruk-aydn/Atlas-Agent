@@ -439,10 +439,13 @@ func inspectGoExpr(expr ast.Expr, path string, fset *token.FileSet, fn string, t
 	ast.Inspect(expr, func(n ast.Node) bool {
 		switch v := n.(type) {
 		case *ast.KeyValueExpr:
-			checkInsecureTLS(v, path, fset, currentFunc, findings)
+			checkInsecureTLS(v, path, fset, fn, findings)
 		case *ast.CallExpr:
-			checkSQLInjectionRisk(v, path, fset, currentFunc, findings)
-			checkCommandInjectionRisk(v, path, fset, currentFunc, findings)
+			checkSQLInjectionRisk(v, path, fset, fn, tainted, findings)
+			checkCommandInjectionRisk(v, path, fset, fn, tainted, findings)
+			checkPathTraversalRisk(v, path, fset, fn, tainted, findings)
+			checkSSRFRisk(v, path, fset, fn, tainted, findings)
+			checkGoXSSRisk(v, path, fset, fn, tainted, findings)
 		}
 		return true
 	})

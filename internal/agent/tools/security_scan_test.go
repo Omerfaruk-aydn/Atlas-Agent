@@ -94,3 +94,25 @@ func TestSecurityScanToolResolvesARelativePath(t *testing.T) {
 	resp := runSecurityScanTool(t, dir, SecurityScanParams{Path: "sub"})
 	require.Contains(t, resp.Content, "1 finding(s)")
 }
+
+func TestSecurityScanToolOutputsSARIFAndSeverityFilter(t *testing.T) {
+	dir := t.TempDir()
+	writeDeadCodeFile(t, dir, "app.py", "import hashlib\ndef f(x):\n    eval(x)\n    return hashlib.md5(b'a').hexdigest()\n")
+
+	sarifResp := runSecurityScanTool(t, dir, SecurityScanParams{
+		MinSeverity: "critical",
+		Format:      "sarif",
+		SarifOutput: "reports/out.sarif",
+	})
+	require.False(t, sarifResp.IsError)
+	require.Contains(t, sarifResp.Content, `"version": "2.1.0"`)
+	require.Contains(t, sarifResp.Content, "code-injection-risk")
+	require.NotContains(t, sarifResp.Content, "weak-crypto")
+
+	var meta SecurityScanResponseMetadata
+	require.NoError(t, json.Unmarshal([]byte(sarifResp.Metadata), &meta))
+	require.Equal(t, 1, meta.Total)
+	require.Equal(t, 1, meta.BySeverity["critical"])
+	require.Equal(t, 1, meta.ByLanguage["python"])
+	require.NotEmpty(t, meta.SarifPath)
+}

@@ -17,7 +17,7 @@ import (
 // through tool_search.
 var CoreToolNames = []string{
 	ToolSearchToolName, "bash", "view", "edit", "multiedit", "write",
-	"grep", "glob", "ls", "question", RecallToolName,
+	"grep", "glob", "ls", "question", RecallToolName, ImageGenerateToolName,
 }
 
 // toolCategory groups tools for the capability index and tool_search. Terms

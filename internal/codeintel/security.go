@@ -119,11 +119,11 @@ func isPlaceholderLiteral(v string) bool {
 	return false
 }
 
-// SecurityScan walks root's Go source and flags syntactic security smells:
-// hardcoded credentials, use of broken cryptographic primitives, disabled
-// TLS verification, and string-built SQL or shell commands.
+// SecurityScan walks root's source and configuration files and flags security
+// risks across Go (AST + intra-function taint) and TypeScript/JavaScript,
+// Python, Rust, Dockerfile, and GitHub Actions YAML.
 func SecurityScan(root string, opts SecurityScanOptions) (SecurityScanResult, error) {
-	files, err := collectGoFiles(root, opts.IncludeTests)
+	files, err := collectSecurityFiles(root, opts)
 	if err != nil {
 		return SecurityScanResult{}, err
 	}

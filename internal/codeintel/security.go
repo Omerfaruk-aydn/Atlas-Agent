@@ -736,15 +736,46 @@ func checkCommandInjectionRisk(v *ast.CallExpr, path string, fset *token.FileSet
 	if !ok || pkg.Name != "exec" {
 		return
 	}
-	for _, arg := range v.Args {
+	startIdx := 0
+	if sel.Sel.Name == "CommandContext" {
+		startIdx = 1
+	}
+	if len(v.Args) <= startIdx {
+		return
+	}
+	for _, arg := range v.Args[startIdx:] {
+		if flow := exprTaintSource(arg, tainted); flow != "" {
+			*findings = append(*findings, SecurityFinding{
+				Kind:        "command-injection-risk",
+				Severity:    "critical",
+				CWE:         "CWE-78",
+				OWASP:       "A03:2021-Injection",
+				Language:    "go",
+				Confidence:  "high",
+				File:        path,
+				Line:        fset.Position(v.Pos()).Line,
+				Func:        fn,
+				Message:     fmt.Sprintf("exec.%s receives tainted input without strict allowlist validation", sel.Sel.Name),
+				Snippet:     fmt.Sprintf("exec.%s(..., tainted)", sel.Sel.Name),
+				TaintFlow:   flow + " -> exec." + sel.Sel.Name,
+				Remediation: "Validate arguments against an allowlist and never invoke a shell with user input.",
+			})
+			return
+		}
 		if isSprintfCall(arg) {
 			*findings = append(*findings, SecurityFinding{
-				Kind:    "command-injection-risk",
-				File:    path,
-				Line:    fset.Position(v.Pos()).Line,
-				Func:    fn,
-				Message: "exec.Command argument is built with fmt.Sprintf instead of passed as a separate argument",
-				Snippet: "exec.Command(..., fmt.Sprintf(...))",
+				Kind:        "command-injection-risk",
+				Severity:    "high",
+				CWE:         "CWE-78",
+				OWASP:       "A03:2021-Injection",
+				Language:    "go",
+				Confidence:  "medium",
+				File:        path,
+				Line:        fset.Position(v.Pos()).Line,
+				Func:        fn,
+				Message:     "exec.Command argument is built with fmt.Sprintf instead of passed as a separate argument",
+				Snippet:     "exec.Command(..., fmt.Sprintf(...))",
+				Remediation: "Pass discrete literal flags and validated arguments directly without fmt.Sprintf.",
 			})
 			return
 		}

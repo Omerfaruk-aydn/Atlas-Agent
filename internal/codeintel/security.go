@@ -310,13 +310,134 @@ func scanFileBody(file *ast.File, path string, fset *token.FileSet, findings *[]
 				return true
 			})
 		case *ast.FuncDecl:
-			if v.Name != nil {
-				currentFunc = v.Name.Name
+			fnName := ""
+			if d.Name != nil {
+				fnName = d.Name.Name
 			}
-		case *ast.AssignStmt:
-			checkHardcodedCredentialAssign(v, path, fset, currentFunc, findings)
-		case *ast.ValueSpec:
-			checkHardcodedCredentialSpec(v, path, fset, currentFunc, findings)
+			scanGoFuncTaint(d, path, fset, fnName, findings)
+		}
+	}
+}
+
+func scanGoFuncTaint(fn *ast.FuncDecl, path string, fset *token.FileSet, fnName string, findings *[]SecurityFinding) {
+	tainted := map[string]string{}
+	// Seed taint from HTTP handler parameters (*http.Request) or named request args.
+	if fn.Type != nil && fn.Type.Params != nil {
+		for _, field := range fn.Type.Params.List {
+			if isHTTPRequestType(field.Type) {
+				for _, n := range field.Names {
+					tainted[n.Name] = n.Name + " (*http.Request)"
+				}
+			}
+		}
+	}
+
+	var walkBlock func(stmts []ast.Stmt)
+	walkBlock = func(stmts []ast.Stmt) {
+		for _, stmt := range stmts {
+			switch s := stmt.(type) {
+			case *ast.AssignStmt:
+				checkHardcodedCredentialAssign(s, path, fset, fnName, findings)
+				// Inspect RHS for calls/literals first.
+				for _, rhs := range s.Rhs {
+					inspectGoExpr(rhs, path, fset, fnName, tainted, findings)
+				}
+				// Propagate taint from RHS to LHS identifiers.
+				if len(s.Lhs) == len(s.Rhs) {
+					for i, lhs := range s.Lhs {
+						id, ok := lhs.(*ast.Ident)
+						if !ok || id.Name == "_" {
+							continue
+						}
+						if flow := exprTaintSource(s.Rhs[i], tainted); flow != "" {
+							tainted[id.Name] = flow + " -> " + id.Name
+						} else if s.Tok == token.ASSIGN && isSafeSanitizerExpr(s.Rhs[i]) {
+							delete(tainted, id.Name)
+						}
+					}
+				} else if len(s.Rhs) == 1 {
+					if flow := exprTaintSource(s.Rhs[0], tainted); flow != "" {
+						for _, lhs := range s.Lhs {
+							if id, ok := lhs.(*ast.Ident); ok && id.Name != "_" {
+								tainted[id.Name] = flow + " -> " + id.Name
+							}
+						}
+					}
+				}
+			case *ast.DeclStmt:
+				if gd, ok := s.Decl.(*ast.GenDecl); ok {
+					for _, spec := range gd.Specs {
+						if vs, ok := spec.(*ast.ValueSpec); ok {
+							checkHardcodedCredentialSpec(vs, path, fset, fnName, findings)
+							for i, val := range vs.Values {
+								inspectGoExpr(val, path, fset, fnName, tainted, findings)
+								if i < len(vs.Names) && vs.Names[i].Name != "_" {
+									if flow := exprTaintSource(val, tainted); flow != "" {
+										tainted[vs.Names[i].Name] = flow + " -> " + vs.Names[i].Name
+									}
+								}
+							}
+						}
+					}
+				}
+			case *ast.ExprStmt:
+				inspectGoExpr(s.X, path, fset, fnName, tainted, findings)
+			case *ast.ReturnStmt:
+				for _, res := range s.Results {
+					inspectGoExpr(res, path, fset, fnName, tainted, findings)
+				}
+			case *ast.DeferStmt:
+				inspectGoExpr(s.Call, path, fset, fnName, tainted, findings)
+			case *ast.GoStmt:
+				inspectGoExpr(s.Call, path, fset, fnName, tainted, findings)
+			case *ast.IfStmt:
+				if s.Init != nil {
+					walkBlock([]ast.Stmt{s.Init})
+				}
+				inspectGoExpr(s.Cond, path, fset, fnName, tainted, findings)
+				if s.Body != nil {
+					walkBlock(s.Body.List)
+				}
+				if s.Else != nil {
+					walkBlock([]ast.Stmt{s.Else})
+				}
+			case *ast.ForStmt:
+				if s.Init != nil {
+					walkBlock([]ast.Stmt{s.Init})
+				}
+				if s.Body != nil {
+					walkBlock(s.Body.List)
+				}
+			case *ast.RangeStmt:
+				if s.Body != nil {
+					walkBlock(s.Body.List)
+				}
+			case *ast.SwitchStmt:
+				if s.Init != nil {
+					walkBlock([]ast.Stmt{s.Init})
+				}
+				if s.Body != nil {
+					walkBlock(s.Body.List)
+				}
+			case *ast.CaseClause:
+				walkBlock(s.Body)
+			case *ast.BlockStmt:
+				walkBlock(s.List)
+			}
+		}
+	}
+
+	if fn.Body != nil {
+		walkBlock(fn.Body.List)
+	}
+}
+
+func inspectGoExpr(expr ast.Expr, path string, fset *token.FileSet, fn string, tainted map[string]string, findings *[]SecurityFinding) {
+	if expr == nil {
+		return
+	}
+	ast.Inspect(expr, func(n ast.Node) bool {
+		switch v := n.(type) {
 		case *ast.KeyValueExpr:
 			checkInsecureTLS(v, path, fset, currentFunc, findings)
 		case *ast.CallExpr:

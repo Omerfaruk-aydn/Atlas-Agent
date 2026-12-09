@@ -220,10 +220,27 @@ func scanSingleContent(filePath, lang string, src []byte, opts SecurityScanOptio
 		seen[key] = true
 		filtered = append(filtered, f)
 	}
+	return filtered, true
+}
 
-	sort.SliceStable(result.Findings, func(i, j int) bool {
-		if result.Findings[i].File != result.Findings[j].File {
-			return result.Findings[i].File < result.Findings[j].File
+func sortSecurityFindings(findings []SecurityFinding) {
+	sort.SliceStable(findings, func(i, j int) bool {
+		ri, okI := severityRank[normalizeSeverity(findings[i].Severity)]
+		if !okI {
+			ri = 99
+		}
+		rj, okJ := severityRank[normalizeSeverity(findings[j].Severity)]
+		if !okJ {
+			rj = 99
+		}
+		if ri != rj {
+			return ri < rj
+		}
+		if findings[i].File != findings[j].File {
+			return findings[i].File < findings[j].File
+		}
+		if findings[i].Line != findings[j].Line {
+			return findings[i].Line < findings[j].Line
 		}
 		return result.Findings[i].Line < result.Findings[j].Line
 	})

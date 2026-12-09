@@ -56,7 +56,7 @@ var loginAliases = map[string]string{
 }
 
 var accountLoginProviders = []string{
-	"copilot", "chatgpt", "antigravity", "claude", "muse", "kimi-code", "minimax-plan", "minimax-plan-cn", "grok-web",
+	"copilot", "chatgpt", "antigravity", "claude", "muse", "kimi-code", "minimax-plan", "minimax-plan-cn", "grok-web", "commandcode",
 }
 
 var unavailableAccountProviders = []string{
@@ -189,6 +189,8 @@ func accountLoginNote(id string) string {
 		return "Account sign-in (MiniMax Token Plan subscription, no API key; alias: minimax)"
 	case "minimax-plan-cn":
 		return "Account sign-in (MiniMax Token Plan subscription, China; aliases: minimax-cn, minimax --region cn)"
+	case "commandcode":
+		return "Browser sign-in (Command Code; alias: cmdc)"
 	}
 	return "Account sign-in"
 }

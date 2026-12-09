@@ -34,6 +34,41 @@ func (s *catwalkSync) Init(client catwalkClient, path string, autoupdate bool) {
 	s.init.Store(true)
 }
 
+// mergeEmbeddedProviders returns the union of `primary` (remote/cache)
+// and the embedded catalog: providers only in embedded are appended,
+// and models only in embedded are appended to the matching provider.
+// This keeps newer embedded-only providers (e.g. commandcode, added
+// after the cache was written) visible even when a stale remote/cache
+// catalog wins: the embedded catalog never loses a provider it ships.
+func mergeEmbeddedProviders(primary []catwalk.Provider) []catwalk.Provider {
+	embeddedProviders := embedded.GetAll()
+	if len(primary) == 0 {
+		return embeddedProviders
+	}
+	byID := make(map[catwalk.InferenceProvider]int, len(primary))
+	for i := range primary {
+		byID[primary[i].ID] = i
+	}
+	for _, ep := range embeddedProviders {
+		idx, ok := byID[ep.ID]
+		if !ok {
+			byID[ep.ID] = len(primary)
+			primary = append(primary, ep)
+			continue
+		}
+		have := make(map[string]bool, len(primary[idx].Models))
+		for _, m := range primary[idx].Models {
+			have[m.ID] = true
+		}
+		for _, m := range ep.Models {
+			if !have[m.ID] {
+				primary[idx].Models = append(primary[idx].Models, m)
+			}
+		}
+	}
+	return primary
+}
+
 func (s *catwalkSync) Get(ctx context.Context) ([]catwalk.Provider, error) {
 	if !s.init.Load() {
 		panic("called Get before Init")

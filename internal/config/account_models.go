@@ -263,6 +263,13 @@ func isAntigravityFreeTier(tier string) bool {
 	return tier == "free" || tier == "free-tier"
 }
 
+// freeModelsOnly keeps just the models a provider gives away, as the
+// catalog marks them. OpenCode Zen's keyless free tier uses it so a
+// keyless Zen provider offers only its free models.
+func freeModelsOnly(models []catwalk.Model) []catwalk.Model {
+	return filterModels(models, func(m catwalk.Model) bool { return m.Free })
+}
+
 // antigravityFreeModels are the catalog models Google's published table
 // offers without a paid plan (antigravity.google/docs/models, checked
 // 2026-11-29).

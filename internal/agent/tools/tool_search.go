@@ -306,6 +306,47 @@ func NewToolSearchTool(opts ToolSearchOptions) fantasy.AgentTool {
 	})
 }
 
+func searchSkillResults(provider func() []*skills.Skill, query string, limit int) []skillSearchResult {
+	if provider == nil {
+		return nil
+	}
+	found := skills.Search(provider(), query, limit)
+	out := make([]skillSearchResult, 0, len(found))
+	for _, s := range found {
+		out = append(out, skillSearchResult{
+			Name:        s.Name,
+			Location:    s.SkillFilePath,
+			Description: s.Description,
+		})
+	}
+	return out
+}
+
+func buildSkillSearchResponse(provider func() []*skills.Skill, query string, limit int) (string, error) {
+	total := 0
+	if provider != nil {
+		for _, s := range provider() {
+			if !s.DisableModelInvocation {
+				total++
+			}
+		}
+	}
+	matches := searchSkillResults(provider, query, limit)
+	note := "Read any matching skill location with view to load its instructions."
+	if len(matches) == 0 {
+		note = "No installed skill matched. Try a broader keyword or continue directly."
+	}
+	data, err := json.Marshal(map[string]any{
+		"skills":       matches,
+		"total_skills": total,
+		"next":         note,
+	})
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
 // exactNameQuery returns the palette tools a query names when every word of
 // the query is an exact tool name, ignoring case. Any other word makes it a
 // capability search and the result is empty.
@@ -330,9 +371,9 @@ func exactNameQuery(query string, palette []fantasy.AgentTool) []string {
 	return out
 }
 
-// inlineInstructions returns the full instructions of the tools a search
-// loaded that the request advertises with a short schema, a few per reply.
-func inlineInstructions(palette []fantasy.AgentTool, load, full []string, protocol func(string) string) (map[string]any, []string, error) {
+// inlineInstructions returns the instructions of the tools a search loaded
+// that the request advertises with a short schema, a few per reply.
+func inlineInstructions(palette []fantasy.AgentTool, load, full []string, protocol func(string) string, action string, forceCompact bool) (map[string]any, []string, error) {
 	details := map[string]any{}
 	var later []string
 	for _, tool := range palette {

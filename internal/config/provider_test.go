@@ -69,8 +69,8 @@ func TestProviders_Integration_WithMockClients(t *testing.T) {
 
 	catwalkProviders, err := testCatwalkSyncer.Get(t.Context())
 	require.NoError(t, err)
-	require.Len(t, catwalkProviders, 2)
 	require.Equal(t, "Provider1", catwalkProviders[0].Name)
+	require.Greater(t, len(catwalkProviders), 2, "embedded floor merges embedded providers in")
 }
 
 func TestProviders_Integration_WithCachedData(t *testing.T) {

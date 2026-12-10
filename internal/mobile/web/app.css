@@ -178,11 +178,11 @@ svg .on-fill { stroke: var(--bg); stroke-width: 2; }
 /* Inputs: 16px avoids iOS auto-zoom. */
 .field { display: block; font-size: 14px; font-weight: 500; color: var(--text-2); margin: var(--s4) 0 6px; }
 .input {
-  width: 100%; min-height: 48px; padding: 12px 14px; font-size: 16px; color: var(--text);
-  background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--r-input);
+  width: 100%; min-height: 44px; padding: 10px 14px; font-size: 16px; color: var(--text);
+  background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--r-input);
 }
-.input:focus-visible { outline: 2px solid var(--brand); outline-offset: 0; border-color: var(--brand); }
-.input[readonly] { background: var(--bg-2); border-color: var(--line); }
+.input:focus-visible { outline: none; border-color: var(--brand); }
+.input[readonly] { opacity: .75; }
 textarea.input { resize: vertical; min-height: 72px; }
 .input[aria-invalid="true"] { border-color: var(--danger); }
 

@@ -236,6 +236,12 @@ func parseEvents(reader io.Reader) (cliResult, error) {
 		switch event.Type {
 		case "text":
 			text.WriteString(event.Part.Text)
+			// 2.x sends text with no following step_finish on a plain
+			// reply; mark it finished here so EOF accepts it, while a
+			// text-only stream with no step_start stays unfinished.
+			if started {
+				finished = true
+			}
 		case "tool_use":
 			return cliResult{}, fmt.Errorf("opencode-cli: unexpected native OpenCode tool execution; request aborted")
 		case "error":
@@ -247,6 +253,11 @@ func parseEvents(reader io.Reader) (cliResult, error) {
 			finished = true
 			t := event.Part.Tokens
 			result.usage = fantasy.Usage{InputTokens: t.Input, OutputTokens: t.Output, TotalTokens: t.Total, ReasoningTokens: t.Reasoning, CacheReadTokens: t.Cache.Read, CacheCreationTokens: t.Cache.Write}
+		case "step_start":
+			// 2.x emits step_start/text and no step_finish on a plain
+			// reply (usage stays zero there). Remember the step began
+			// so its text counts as a finished reply at EOF.
+			started = true
 		}
 	}
 	if err := scanner.Err(); err != nil {

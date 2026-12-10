@@ -129,13 +129,13 @@ svg .on-fill { stroke: var(--bg); stroke-width: 2; }
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   padding: env(safe-area-inset-top) max(var(--s2), env(safe-area-inset-right)) 0 max(var(--s2), env(safe-area-inset-left));
 }
-.topbar { padding-left: max(var(--gutter), env(safe-area-inset-left)); padding-top: calc(env(safe-area-inset-top) + var(--s2)); padding-bottom: var(--s2); }
-.brand { flex: 1; display: flex; align-items: center; gap: 4px; font: 700 24px/1 var(--font-display); letter-spacing: -.02em; }
-.mark { width: 34px; height: 34px; margin-left: -4px; color: var(--brand); }
-.mark.end { width: 28px; height: 28px; margin: 0 var(--s3) 0 var(--s2); }
+.topbar { padding-left: max(var(--gutter), env(safe-area-inset-left)); padding-top: calc(env(safe-area-inset-top) + 6px); padding-bottom: 6px; }
+.brand { flex: 1; display: flex; align-items: center; gap: 6px; font: 600 19px/1 var(--font-display); letter-spacing: -.015em; }
+.mark { width: 26px; height: 26px; color: var(--brand); }
+.mark.end { width: 22px; height: 22px; margin: 0 var(--s3) 0 var(--s2); opacity: .85; }
 .icon-btn {
-  width: 44px; height: 44px; display: inline-grid; place-items: center; flex: none; border: 0; border-radius: var(--r-pill);
-  background: transparent; color: var(--text); cursor: pointer; padding: 0;
+  width: 40px; height: 40px; min-width: 32px; min-height: 32px; display: inline-grid; place-items: center; flex: none;
+  border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-2); cursor: pointer; padding: 0;
 }
 .icon-btn:active { background: var(--overlay); }
 .icon-btn.small { width: 32px; height: 32px; }

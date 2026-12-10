@@ -1261,7 +1261,8 @@
       "context_window": 200000,
       "default_max_tokens": 32000,
       "can_reason": true,
-      "supports_attachments": false
+      "supports_attachments": false,
+      "free": true
     },
     {
       "id": "mimo-v2.6-flash-free",
@@ -1273,7 +1274,8 @@
       "context_window": 200000,
       "default_max_tokens": 32000,
       "can_reason": true,
-      "supports_attachments": true
+      "supports_attachments": true,
+      "free": true
     },
     {
       "id": "nemotron-3.5-lightning-free",

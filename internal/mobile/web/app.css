@@ -66,21 +66,35 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #141519; --bg-2: #1d1e24; --bg-3: #26272f;
-  --text: #eceef3; --text-2: #a5abb8;
-  --brand: #6a52e0; --brand-text: #a99bff; --on-brand: #ffffff;
-  --select: #29243f; --line: #2e3039; --line-strong: #3e414c; --control: #6e7483;
-  --ok: #5cc28d; --warn: #f2bb55; --warn-dot: #f2bb55; --warn-bg: #2d2615;
-  --danger: #ff8078; --danger-bg: #351c1c;
-  --user-bubble: #262833; --code-bg: #1d1e24; --overlay: rgba(255, 255, 255, .08);
-  --shadow: 0 6px 24px rgba(0, 0, 0, .5);
+  --bg: #262624;
+  --bg-2: #30302e;
+  --bg-3: #3a3a37;
+  --text: #ecebe6;
+  --text-2: #9e9c93;
+  --brand: #d97757;
+  --brand-text: #e68d70;
+  --on-brand: #ffffff;
+  --select: #3b2d28;
+  --line: #383835;
+  --line-strong: #4a4945;
+  --control: #75736b;
+  --ok: #5bc287;
+  --warn: #eab354;
+  --warn-dot: #eab354;
+  --warn-bg: #332d21;
+  --danger: #f07b72;
+  --danger-bg: #382423;
+  --user-bubble: #30302e;
+  --code-bg: #1e1e1c;
+  --overlay: rgba(255, 255, 255, .06);
+  --shadow: 0 10px 32px rgba(0, 0, 0, .42), 0 1px 3px rgba(0, 0, 0, .24);
 }
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); }
 body {
   margin: 0; min-height: 100vh; min-height: 100dvh; background: var(--bg); color: var(--text);
-  font: 400 16px/1.45 var(--font); -webkit-font-smoothing: antialiased; overflow-x: hidden;
+  font: 400 15.5px/1.48 var(--font); -webkit-font-smoothing: antialiased; overflow-x: hidden;
 }
 body.chat-open { overflow: hidden; }
 button, input, textarea { font: inherit; color: inherit; }

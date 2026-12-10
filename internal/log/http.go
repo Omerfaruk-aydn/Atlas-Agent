@@ -86,6 +86,15 @@ func (h *HTTPRoundTripLogger) RoundTrip(req *http.Request) (*http.Response, erro
 		slog.Error("Failed to drain response body", "error", err)
 		return resp, err
 	}
+	slog.Debug(
+		"HTTP Response",
+		"status_code", resp.StatusCode,
+		"status", resp.Status,
+		"headers", formatHeaders(resp.Header),
+		"body", bodyToString(save),
+		"content_length", resp.ContentLength,
+		"duration_ms", duration.Milliseconds(),
+	)
 	return resp, nil
 }
 

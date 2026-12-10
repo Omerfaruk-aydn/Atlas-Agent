@@ -1,6 +1,9 @@
 package log
 
 import (
+	"bufio"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"

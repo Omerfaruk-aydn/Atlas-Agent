@@ -16,13 +16,14 @@ import (
 )
 
 type ProjectFile struct {
-	Path        string   `json:"path"`
-	Fingerprint string   `json:"fingerprint"`
-	Size        int64    `json:"size"`
-	Package     string   `json:"package,omitempty"`
-	Imports     []string `json:"imports,omitempty"`
-	Test        bool     `json:"test,omitempty"`
-	Entry       bool     `json:"entry,omitempty"`
+	Path            string   `json:"path"`
+	Fingerprint     string   `json:"fingerprint"`
+	Size            int64    `json:"size"`
+	ModTimeUnixNano int64    `json:"mtime_ns,omitempty"`
+	Package         string   `json:"package,omitempty"`
+	Imports         []string `json:"imports,omitempty"`
+	Test            bool     `json:"test,omitempty"`
+	Entry           bool     `json:"entry,omitempty"`
 }
 
 type ProjectMap struct {
@@ -56,6 +57,7 @@ func (s *Store) RefreshProject(ctx context.Context, root string) (ProjectMap, er
 	}
 	previous, _ := s.Project(ctx, root)
 	old := map[string]string{}
+	prevByPath := make(map[string]ProjectFile, len(previous.Files))
 	for _, f := range previous.Files {
 		old[f.Path] = f.Fingerprint
 	}

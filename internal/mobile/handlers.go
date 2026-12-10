@@ -69,6 +69,7 @@ func (g *Gateway) handlerForHost(relayHost string) http.Handler {
 	mux.HandleFunc("GET /api/sessions/{id}/messages/{message}/images/{index}", g.authed(g.handleMessageImage))
 	mux.HandleFunc("POST /api/sessions/{id}/prompt", g.authed(g.mutating(g.handlePrompt)))
 	mux.HandleFunc("POST /api/sessions/{id}/control", g.authed(g.mutating(g.handleControl)))
+	mux.HandleFunc("POST /api/sessions/{id}/compact", g.authed(g.mutating(g.handleCompact)))
 	mux.HandleFunc("POST /api/sessions/{id}/attachments", g.authed(g.mutating(g.handleUpload)))
 	mux.HandleFunc("POST /api/permissions/{id}", g.authed(g.mutating(g.handlePermission)))
 	mux.HandleFunc("POST /api/questions/{id}", g.authed(g.mutating(g.handleQuestion)))
@@ -350,6 +351,23 @@ func (g *Gateway) handlePrompt(w http.ResponseWriter, r *http.Request) {
 				return http.StatusBadRequest, map[string]any{"error": map[string]string{"code": "invalid_prompt", "message": resumeCommand + " takes no attachments"}}
 			}
 			return g.resumeInteraction(r.Context(), id, "", d.Name)
+		}
+		if strings.EqualFold(text, "/compact") {
+			if len(req.AttachmentIDs) > 0 {
+				return http.StatusBadRequest, map[string]any{"error": map[string]string{"code": "invalid_prompt", "message": "/compact takes no attachments"}}
+			}
+			summarizer, ok := g.opts.Backend.(SessionSummarizer)
+			if !ok {
+				return http.StatusNotImplemented, map[string]any{"error": map[string]string{"code": "unsupported", "message": "session compaction is not supported in this mode"}}
+			}
+			if g.opts.Backend.AgentIsSessionBusy(id) {
+				return http.StatusConflict, map[string]any{"error": map[string]string{"code": "busy", "message": "wait for the current run to finish before compacting"}}
+			}
+			if err := summarizer.AgentSummarize(r.Context(), id); err != nil {
+				return http.StatusBadRequest, map[string]any{"error": map[string]string{"code": "compact_failed", "message": err.Error()}}
+			}
+			g.ring.add("session_compacted", id, map[string]any{"device": d.Name})
+			return http.StatusOK, map[string]any{"ok": true, "action": "compact"}
 		}
 		var atts []message.Attachment
 		g.mu.Lock()

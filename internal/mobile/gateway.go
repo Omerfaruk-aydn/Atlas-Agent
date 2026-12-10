@@ -121,6 +121,8 @@ type Gateway struct {
 	relay       *mobilerelay.Connector
 	// funnel is the loopback target of an Atlas-owned Tailscale Funnel.
 	funnel atomic.Pointer[funnelTarget]
+	// tunnel is the loopback target of an Atlas-owned Cloudflare Quick Tunnel.
+	tunnel atomic.Pointer[tunnelTarget]
 	// unsubscribeCredentials ends this gateway's role as a secure input
 	// channel for credential cards.
 	unsubscribeCredentials func()
@@ -270,6 +272,10 @@ func (g *Gateway) Close() error {
 	if ft := g.funnel.Load(); ft != nil {
 		// Remove the public entry before the listener it points to.
 		funnelErr = ft.close()
+	}
+	var tunnelErr error
+	if tt := g.tunnel.Load(); tt != nil {
+		tunnelErr = tt.close()
 	}
 	g.cancel()
 	if g.unsubscribeCredentials != nil {

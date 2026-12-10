@@ -151,10 +151,10 @@ svg .on-fill { stroke: var(--bg); stroke-width: 2; }
 .foot-note { color: var(--text-2); font-size: 12.5px; text-align: center; margin: var(--s6) 0 0; }
 .form-error { color: var(--danger); font-size: 14px; margin: var(--s3) 0 0; }
 
-/* Buttons. */
+/* Buttons: flat, matte, restrained. */
 .btn {
-  min-height: 48px; padding: 12px var(--s4); border-radius: var(--r-btn); border: 1px solid var(--line-strong);
-  background: var(--bg); color: var(--text); font-size: 17px; font-weight: 500; cursor: pointer;
+  min-height: 46px; min-width: 32px; padding: 11px var(--s4); border-radius: var(--r-btn); border: 1px solid var(--line-strong);
+  background: var(--bg-2); color: var(--text); font-size: 15.5px; font-weight: 500; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); text-align: center;
 }
 .btn:disabled { opacity: .5; cursor: default; }

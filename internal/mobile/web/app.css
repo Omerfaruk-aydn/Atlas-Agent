@@ -144,13 +144,12 @@ svg .on-fill { stroke: var(--bg); stroke-width: 2; }
 .icon-btn.round { border: 1px solid var(--line); background: var(--bg-2); color: var(--text-2); }
 .icon-btn.round.disabled { opacity: .45; }
 .target-text { flex: 1; min-width: 0; }
-.icon-btn.round:focus-within { outline: 3px solid var(--brand); outline-offset: 2px; }
 
-.display { font: 700 30px/1.15 var(--font-display); letter-spacing: -.025em; margin: var(--s4) 0 var(--s2); overflow-wrap: anywhere; }
-.lead { color: var(--text-2); font-size: 17px; line-height: 1.4; margin: 0 0 var(--s5); }
-.hint { color: var(--text-2); font-size: 15px; margin: var(--s4) 0 0; }
-.foot-note { color: var(--text-2); font-size: 13px; text-align: center; margin: var(--s6) 0 0; }
-.form-error { color: var(--danger); font-size: 15px; margin: var(--s3) 0 0; }
+.display { font: 600 24px/1.2 var(--font-display); letter-spacing: -.02em; margin: var(--s4) 0 var(--s2); overflow-wrap: anywhere; }
+.lead { color: var(--text-2); font-size: 15.5px; line-height: 1.45; margin: 0 0 var(--s4); }
+.hint { color: var(--text-2); font-size: 14px; margin: var(--s3) 0 0; }
+.foot-note { color: var(--text-2); font-size: 12.5px; text-align: center; margin: var(--s6) 0 0; }
+.form-error { color: var(--danger); font-size: 14px; margin: var(--s3) 0 0; }
 
 /* Buttons. */
 .btn {

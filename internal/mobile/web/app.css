@@ -11,29 +11,28 @@
   --brand: #c96442;
   --brand-text: #b3502f;
   --on-brand: #ffffff;
-  --select: #f1edfc;
-  --line: #e3e6ed;
-  --line-strong: #cfd3dc;
-  --control: #858b98;     /* 3.4:1 on #fff, for unchecked controls */
-  --ok: #26734e;          /* 5.9:1 on #fff */
-  --warn: #8a5300;        /* 6.1:1 on --warn-bg */
-  --warn-dot: #e5a00d;
-  --warn-bg: #fff6e1;
-  --danger: #c0262d;      /* 5.6:1 on #fff */
-  --danger-bg: #fdecec;
-  --user-bubble: #eef0f6;
-  --code-bg: #f5f6fa;
-  --overlay: rgba(20, 22, 30, .08);
-  --shadow: 0 6px 24px rgba(20, 22, 40, .12), 0 1px 3px rgba(20, 22, 40, .08);
+  --select: #f4e6df;
+  --line: #e4e2da;
+  --line-strong: #cfccc2;
+  --control: #8b887e;
+  --ok: #297a50;
+  --warn: #8a5600;
+  --warn-dot: #d48806;
+  --warn-bg: #f6efe0;
+  --danger: #b8322a;
+  --danger-bg: #f9e9e8;
+  --user-bubble: #edeae2;
+  --code-bg: #f2f0ea;
+  --overlay: rgba(20, 20, 19, .06);
+  --shadow: 0 8px 28px rgba(20, 20, 19, .10), 0 1px 3px rgba(20, 20, 19, .06);
 
-  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Roboto Mono", monospace;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif;
+  --font-serif: "Iowan Old Style", "Charter", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
 
-  /* 4/8 spacing scale. */
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px;
-  /* Radii by function. */
-  --r-input: 12px; --r-btn: 12px; --r-card: 14px; --r-bubble: 18px; --r-pill: 999px;
+  --r-input: 12px; --r-btn: 12px; --r-card: 16px; --r-bubble: 20px; --r-pill: 999px;
   --gutter: 16px;
   --dur: 200ms;
   --app-h: 100dvh;

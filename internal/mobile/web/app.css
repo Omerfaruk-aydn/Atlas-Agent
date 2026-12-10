@@ -226,9 +226,9 @@ textarea.input { resize: vertical; min-height: 72px; }
   font: 600 42px/1.1 var(--mono); letter-spacing: .08em; text-align: center; margin: var(--s4) 0 var(--s3);
   font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-.row-icon { width: 26px; height: 26px; color: var(--text); }
+.row-icon { width: 20px; height: 20px; color: var(--text-2); }
 
-/* Conversation list. */
+/* Sessions list (#view-list). */
 .host-row {
   width: 100%; display: flex; align-items: center; gap: var(--s3); min-height: 52px; padding: var(--s2) var(--s3) var(--s2) 14px;
   border: 1px solid var(--line); border-radius: var(--r-card); background: var(--bg-2); text-align: left; cursor: pointer; margin-top: var(--s2);

@@ -60,6 +60,7 @@ func (s *Store) RefreshProject(ctx context.Context, root string) (ProjectMap, er
 	prevByPath := make(map[string]ProjectFile, len(previous.Files))
 	for _, f := range previous.Files {
 		old[f.Path] = f.Fingerprint
+		prevByPath[f.Path] = f
 	}
 	m := ProjectMap{Root: root, Files: []ProjectFile{}}
 	entries := 0
@@ -99,7 +100,7 @@ func (s *Store) RefreshProject(ctx context.Context, root string) (ProjectMap, er
 		}
 		ext := strings.ToLower(filepath.Ext(name))
 		switch ext {
-		case ".go", ".mod", ".work", ".ts", ".tsx", ".js", ".jsx", ".py", ".rs", ".java", ".cs", ".json", ".toml", ".yaml", ".yml", ".md", ".sql", ".tpl", ".tmpl", ".proto", ".swift", ".kt", ".css", ".scss", ".html", ".vue", ".svelte", ".tf":
+		case ".go", ".mod", ".work", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".rs", ".java", ".cs", ".json", ".toml", ".yaml", ".yml", ".md", ".sql", ".tpl", ".tmpl", ".proto", ".swift", ".kt", ".css", ".scss", ".html", ".vue", ".svelte", ".tf":
 		default:
 			if name != "Makefile" && name != "Dockerfile" && name != "atlasrc" {
 				return nil

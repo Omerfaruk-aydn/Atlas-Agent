@@ -89,6 +89,9 @@ var zedConfig []byte
 //go:embed configs/muse.json
 var museConfig []byte
 
+//go:embed configs/commandcode.json
+var commandCodeConfig []byte
+
 //go:embed configs/meta-api.json
 var metaAPIConfig []byte
 
@@ -301,6 +304,7 @@ var providerRegistry = []ProviderFunc{
 	coderabbitProvider,
 	zedProvider,
 	museProvider,
+	commandCodeProvider,
 	metaAPIProvider,
 	mistralProvider,
 	cohereProvider,

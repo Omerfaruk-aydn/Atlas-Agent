@@ -621,6 +621,10 @@ func museProvider() catwalk.Provider {
 	return loadProviderFromConfig(museConfig)
 }
 
+func commandCodeProvider() catwalk.Provider {
+	return loadProviderFromConfig(commandCodeConfig)
+}
+
 func mistralProvider() catwalk.Provider {
 	return loadProviderFromConfig(mistralConfig)
 }

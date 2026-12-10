@@ -44,6 +44,7 @@ const (
 	TypeCodeRabbit   Type = "coderabbit"
 	TypeZed          Type = "zed"
 	TypeMuse         Type = "muse"
+	TypeCommandCode  Type = "commandcode"
 )
 
 // Coding-plan provider types: these are the custom protocol adapters

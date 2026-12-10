@@ -195,13 +195,13 @@ textarea.input { resize: vertical; min-height: 72px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
 .dot.warn { background: var(--warn-dot); }
 
-.notice { display: flex; gap: var(--s3); align-items: flex-start; padding: 14px var(--s4); border-radius: var(--r-card); background: var(--bg-2); }
-.notice.warn { background: var(--warn-bg); }
-.notice.bad { background: var(--danger-bg); }
+.notice { display: flex; gap: var(--s3); align-items: flex-start; padding: 12px 14px; border-radius: var(--r-card); background: var(--bg-2); border: 1px solid var(--line); }
+.notice.warn { background: var(--warn-bg); border-color: color-mix(in srgb, var(--warn-dot) 30%, var(--line)); }
+.notice.bad { background: var(--danger-bg); border-color: color-mix(in srgb, var(--danger) 30%, var(--line)); }
 .notice.bad svg { color: var(--danger); }
 .notice.warn svg { color: var(--warn); }
-.notice p { margin: 2px 0 0; color: var(--text-2); font-size: 15px; }
-.notice strong { font-weight: 600; }
+.notice p { margin: 2px 0 0; color: var(--text-2); font-size: 14px; }
+.notice strong { font-weight: 600; font-size: 14.5px; }
 
 .toast {
   position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom));

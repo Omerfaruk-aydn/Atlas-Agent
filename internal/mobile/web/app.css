@@ -107,14 +107,14 @@ svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; s
 svg .fill { fill: currentColor; stroke: none; }
 svg .on-fill { stroke: var(--bg); stroke-width: 2; }
 :focus { outline: none; }
-:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; border-radius: 6px; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 6px; }
 .muted { color: var(--text-2); }
 .small { font-size: 13px; line-height: 1.4; }
 .strong { font-weight: 600; }
 .center { text-align: center; }
 .mono { font-family: var(--mono); overflow-wrap: anywhere; }
 
-/* Views share one column, centered on tablets and desktops. */
+/* Single centered column on larger screens. */
 .view { width: 100%; max-width: 640px; margin: 0 auto; }
 .page { min-height: 100dvh; display: flex; flex-direction: column; }
 .page-body { flex: 1; padding: 0 max(var(--gutter), env(safe-area-inset-right)) calc(var(--s8) + env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left)); }

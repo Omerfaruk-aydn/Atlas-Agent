@@ -368,9 +368,10 @@ textarea.input { resize: vertical; min-height: 72px; }
 }
 .code-copy svg, .msg-copy svg { width: 14px; height: 14px; }
 .code-copy:active, .msg-copy:active { background: var(--overlay); }
-.code-copy[data-copied="true"], .msg-copy[data-copied="true"] { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 35%, transparent); background: color-mix(in srgb, var(--ok) 10%, transparent); }
+.code-copy[data-copied="true"], .msg-copy[data-copied="true"] { color: var(--ok); }
 .code-block pre { margin: 0; border: 0; border-radius: 0; }
-.msg-foot { display: flex; align-items: center; gap: var(--s2); margin-top: 6px; color: var(--text-2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+
+.msg-foot { display: flex; align-items: center; gap: var(--s2); margin-top: 4px; color: var(--text-2); font-family: var(--font); font-size: 12px; font-variant-numeric: tabular-nums; }
 .msg-foot .msg-copy { margin-left: auto; }
 .md a { overflow-wrap: anywhere; }
 .msg-note { color: var(--text-2); font-size: 13px; margin-top: var(--s1); display: flex; align-items: center; gap: 6px; }

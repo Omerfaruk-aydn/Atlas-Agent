@@ -212,13 +212,13 @@ textarea.input { resize: vertical; min-height: 72px; }
 .toast.bad { background: var(--danger); border-color: var(--danger); color: #fff; }
 
 /* Pairing. */
-.pair-art { width: 100%; max-width: 300px; height: auto; display: block; margin: var(--s4) auto var(--s2); color: var(--text); }
-.pair-art .art-line { fill: none; stroke: var(--text); stroke-width: 2.5; }
-.pair-art .art-dash { stroke: var(--brand); stroke-width: 2; stroke-dasharray: 1 0; opacity: .55; }
+.pair-art { width: 100%; max-width: 260px; height: auto; display: block; margin: var(--s4) auto var(--s2); color: var(--text); }
+.pair-art .art-line { fill: none; stroke: var(--text); stroke-width: 2; }
+.pair-art .art-dash { stroke: var(--brand); stroke-width: 1.75; opacity: .55; }
 .pair-art .art-dot { fill: var(--brand); stroke: none; }
 .pair-art .art-brand { color: var(--brand); }
-.help-note { margin: 0 0 var(--s3); padding: var(--s3) 14px; border-radius: var(--r-card); background: var(--bg-2); color: var(--text-2); font-size: 15px; }
-.steps { margin: 0; padding-left: 22px; color: var(--text); }
+.help-note { margin: 0 0 var(--s3); padding: var(--s3) 14px; border-radius: var(--r-card); background: var(--bg-2); border: 1px solid var(--line); color: var(--text-2); font-size: 14px; }
+.steps { margin: 0; padding-left: 20px; color: var(--text); font-size: 14.5px; }
 .steps li { margin: 0 0 var(--s2); padding-left: 4px; }
 .code-card { border: 1px solid var(--line); background: var(--bg-2); border-radius: var(--r-card); padding: var(--s4); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05); }
 .code-host { display: flex; gap: var(--s3); align-items: center; }

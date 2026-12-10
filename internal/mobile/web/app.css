@@ -374,9 +374,9 @@ textarea.input { resize: vertical; min-height: 72px; }
 .msg-foot { display: flex; align-items: center; gap: var(--s2); margin-top: 4px; color: var(--text-2); font-family: var(--font); font-size: 12px; font-variant-numeric: tabular-nums; }
 .msg-foot .msg-copy { margin-left: auto; }
 .md a { overflow-wrap: anywhere; }
-.msg-note { color: var(--text-2); font-size: 13px; margin-top: var(--s1); display: flex; align-items: center; gap: 6px; }
+.msg-note { color: var(--text-2); font-family: var(--font); font-size: 13px; margin-top: 6px; display: flex; align-items: center; gap: 6px; }
 .msg-note.bad { color: var(--danger); }
-.msg-note svg { width: 16px; height: 16px; }
+.msg-note svg { width: 15px; height: 15px; }
 
 .activity { border: 1px solid var(--line); border-radius: var(--r-card); margin: 0 0 var(--s4); background: var(--bg-2); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05); }
 .activity-head { width: 100%; display: flex; align-items: center; gap: var(--s3); min-height: 52px; padding: var(--s2) var(--s3) var(--s2) 14px; border: 0; background: none; text-align: left; cursor: pointer; }

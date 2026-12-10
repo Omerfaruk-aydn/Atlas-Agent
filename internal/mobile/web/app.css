@@ -167,9 +167,9 @@ svg .on-fill { stroke: var(--bg); stroke-width: 2; }
 .btn.secondary { background: var(--bg-2); border-color: var(--line-strong); }
 .btn.quiet { background: transparent; border-color: transparent; color: var(--text-2); }
 .btn.danger-fill { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 600; }
-.btn.block { display: flex; width: 100%; margin-top: var(--s3); }
+.btn.block { display: flex; width: 100%; margin-top: 10px; }
 .btn.busy::before {
-  content: ""; width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent;
+  content: ""; width: 15px; height: 15px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent;
 }
 .detail-card .link-btn { padding-left: 0; }
 .link-btn { border: 0; background: none; color: var(--brand-text); font-size: 16px; padding: 12px var(--s2); min-height: 44px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }

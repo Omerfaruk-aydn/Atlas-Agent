@@ -259,12 +259,20 @@ func parseEvents(reader io.Reader) (cliResult, error) {
 			// so its text counts as a finished reply at EOF.
 			started = true
 		}
+		// Keep the last events for the error path below: a startup
+		// failure (port collision, missing skeleton dir) goes to
+		// stderr and leaves stdout empty, and the generic message
+		// says nothing about which of the three guards tripped.
+		if len(lastLines) == 8 {
+			lastLines = lastLines[1:]
+		}
+		lastLines = append(lastLines, fmt.Sprintf("%s: %s", event.Type, truncateLine(string(scanner.Bytes()), 160)))
 	}
 	if err := scanner.Err(); err != nil {
 		return cliResult{}, fmt.Errorf("opencode-cli: read events: %w", err)
 	}
 	if limited.N == 0 || !finished || text.Len() == 0 {
-		return cliResult{}, fmt.Errorf("opencode-cli: oversized, empty or interrupted event stream; no tools executed")
+		return cliResult{}, fmt.Errorf("opencode-cli: oversized, empty or interrupted event stream; no tools executed; last events: %s", strings.Join(lastLines, " | "))
 	}
 	result.text = text.String()
 	return result, nil

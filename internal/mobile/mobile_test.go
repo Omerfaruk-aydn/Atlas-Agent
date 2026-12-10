@@ -457,4 +457,96 @@ func TestNonLoopbackRequiresOptIn(t *testing.T) {
 	require.Error(t, err)
 }
 
+type compactBackend struct {
+	*fakeBackend
+	compacted []string
+}
+
+func (c *compactBackend) AgentSummarize(_ context.Context, sessionID string) error {
+	c.mu.Lock()
+	c.compacted = append(c.compacted, sessionID)
+	c.mu.Unlock()
+	return nil
+}
+
+func TestPromptCompactInterception(t *testing.T) {
+	t.Parallel()
+	b := &compactBackend{fakeBackend: &fakeBackend{pending: map[string]bool{}, questions: map[string]bool{}, revision: "r1"}}
+	g, err := Start(t.Context(), Options{StateDir: t.TempDir(), Listen: "127.0.0.1:0", Backend: b, Language: "tr"})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = g.Close() })
+
+	p := newPhone(t, g)
+	require.Equal(t, "accepted", p.pair(true))
+
+	resp, body := p.do(http.MethodPost, "/api/sessions/s1/prompt", map[string]any{"text": " /compact "}, map[string]string{"Idempotency-Key": "k-compact-1"})
+	require.Equal(t, http.StatusOK, resp.StatusCode, body)
+	require.Equal(t, true, body["ok"])
+	require.Equal(t, "compact", body["action"])
+	require.Equal(t, int32(0), b.runs.Load())
+	require.Equal(t, []string{"s1"}, b.compacted)
+}
+
+type modelBackend struct {
+	*fakeBackend
+	state ModelState
+}
+
+func (m *modelBackend) ModelState(context.Context) (ModelState, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.state, nil
+}
+
+func (m *modelBackend) SetModel(_ context.Context, provider, model, effort string) (ModelState, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if effort == "extreme" {
+		return ModelState{}, fmt.Errorf("model does not support that reasoning effort")
+	}
+	m.state.Provider = provider
+	m.state.Model = model
+	if effort != "" {
+		m.state.Effort = effort
+	}
+	return m.state, nil
+}
+
+func TestSetModelAutoEffort(t *testing.T) {
+	t.Parallel()
+	b := &modelBackend{
+		fakeBackend: &fakeBackend{pending: map[string]bool{}, questions: map[string]bool{}, revision: "r1"},
+		state: ModelState{
+			Provider:      "antigravity",
+			Model:         "gemini-4-hydrogen",
+			Name:          "Gemini 4 Hydrogen",
+			Effort:        "medium",
+			DefaultEffort: "medium",
+			EffortLevels:  []string{"low", "medium", "high"},
+			Models: []ModelOption{{
+				Provider:      "antigravity",
+				ProviderName:  "Antigravity",
+				Model:         "gemini-4-hydrogen",
+				Name:          "Gemini 4 Hydrogen",
+				Active:        true,
+				EffortLevels:  []string{"low", "medium", "high"},
+				DefaultEffort: "medium",
+			}},
+		},
+	}
+	g, err := Start(t.Context(), Options{StateDir: t.TempDir(), Listen: "127.0.0.1:0", Backend: b, Language: "tr"})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = g.Close() })
+
+	p := newPhone(t, g)
+	require.Equal(t, "accepted", p.pair(true))
+
+	resp, body := p.do(http.MethodPost, "/api/model", map[string]any{"provider": "antigravity", "model": "gemini-4-hydrogen", "effort": "auto"}, nil)
+	require.Equal(t, http.StatusOK, resp.StatusCode, body)
+	require.Equal(t, "auto", body["effort"])
+
+	respBad, _ := p.do(http.MethodPost, "/api/model", map[string]any{"provider": "antigravity", "model": "gemini-4-hydrogen", "effort": "extreme"}, nil)
+	require.Equal(t, http.StatusBadRequest, respBad.StatusCode)
+}
+
 var _ = url.Values{}

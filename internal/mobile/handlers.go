@@ -643,4 +643,71 @@ func (g *Gateway) handlePreview(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(img)
 }
 
+func (g *Gateway) handleModels(w http.ResponseWriter, r *http.Request) {
+	mc, ok := g.opts.Backend.(ModelController)
+	if !ok {
+		writeJSON(w, http.StatusOK, ModelState{Models: []ModelOption{}})
+		return
+	}
+	state, err := mc.ModelState(r.Context())
+	if err != nil {
+		apiError(w, http.StatusInternalServerError, "models_unavailable", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, state)
+}
+
+func (g *Gateway) handleSetModel(w http.ResponseWriter, r *http.Request) {
+	mc, ok := g.opts.Backend.(ModelController)
+	if !ok {
+		apiError(w, http.StatusNotImplemented, "unsupported", "model switching is not supported in this mode")
+		return
+	}
+	var body struct {
+		Provider string `json:"provider"`
+		Model    string `json:"model"`
+		Effort   string `json:"effort"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&body); err != nil {
+		apiError(w, http.StatusBadRequest, "bad_json", "invalid request body")
+		return
+	}
+	body.Provider = strings.TrimSpace(body.Provider)
+	body.Model = strings.TrimSpace(body.Model)
+	body.Effort = strings.TrimSpace(body.Effort)
+	if body.Provider == "" || body.Model == "" {
+		apiError(w, http.StatusBadRequest, "bad_model", "provider and model are required")
+		return
+	}
+	state, err := mc.SetModel(r.Context(), body.Provider, body.Model, body.Effort)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, "model_switch_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, state)
+}
+
+func (g *Gateway) handleCompact(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, err := g.opts.Backend.GetSession(r.Context(), id); err != nil {
+		apiError(w, http.StatusNotFound, "not_found", "session not found")
+		return
+	}
+	summarizer, ok := g.opts.Backend.(SessionSummarizer)
+	if !ok {
+		apiError(w, http.StatusNotImplemented, "unsupported", "session compaction is not supported in this mode")
+		return
+	}
+	if g.opts.Backend.AgentIsSessionBusy(id) {
+		apiError(w, http.StatusConflict, "busy", "wait for the current run to finish before compacting")
+		return
+	}
+	if err := summarizer.AgentSummarize(r.Context(), id); err != nil {
+		apiError(w, http.StatusBadRequest, "compact_failed", err.Error())
+		return
+	}
+	g.ring.add("session_compacted", id, map[string]any{"device": device(r).Name})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
 var _ = permission.PermissionRequest{}

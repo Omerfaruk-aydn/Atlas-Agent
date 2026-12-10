@@ -289,7 +289,7 @@ func (g *Gateway) Close() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	return errors.Join(funnelErr, g.redirect.Close(), g.srv.Shutdown(ctx))
+	return errors.Join(funnelErr, tunnelErr, g.redirect.Close(), g.srv.Shutdown(ctx))
 }
 
 // Fingerprint is the TLS certificate fingerprint shown to the user.
@@ -303,6 +303,12 @@ func (g *Gateway) RenewedFrom() string { return g.renewedFrom }
 
 // URLs lists the addresses a phone can open.
 func (g *Gateway) URLs() []string {
+	if u := g.TunnelURL(); u != "" {
+		return []string{u}
+	}
+	if u := g.FunnelURL(); u != "" {
+		return []string{u}
+	}
 	var out []string
 	for _, h := range g.hosts {
 		out = append(out, "https://"+h)

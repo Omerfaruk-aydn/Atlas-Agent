@@ -114,6 +114,13 @@ func (s *Store) RefreshProject(ctx context.Context, root string) (ProjectMap, er
 			m.Truncated = true
 			return nil
 		}
+		rel, _ := filepath.Rel(root, p)
+		rel = filepath.ToSlash(rel)
+		if prev, ok := prevByPath[rel]; ok && prev.ModTimeUnixNano != 0 && prev.ModTimeUnixNano == info.ModTime().UnixNano() && prev.Size == info.Size() {
+			delete(old, rel)
+			m.Files = append(m.Files, prev)
+			return nil
+		}
 		f, err := os.Open(p)
 		if err != nil {
 			return err
@@ -127,9 +134,14 @@ func (s *Store) RefreshProject(ctx context.Context, root string) (ProjectMap, er
 			m.Truncated = true
 			return nil
 		}
-		rel, _ := filepath.Rel(root, p)
-		rel = filepath.ToSlash(rel)
-		node := ProjectFile{Path: rel, Fingerprint: Hash(string(data)), Size: info.Size(), Test: strings.Contains(name, "test") || strings.Contains(rel, "/tests/"), Entry: name == "main.go" || name == "package.json" || name == "go.mod" || name == "pyproject.toml" || name == "Cargo.toml"}
+		node := ProjectFile{
+			Path:            rel,
+			Fingerprint:     Hash(string(data)),
+			Size:            info.Size(),
+			ModTimeUnixNano: info.ModTime().UnixNano(),
+			Test:            strings.Contains(name, "test") || strings.Contains(rel, "/tests/"),
+			Entry:           name == "main.go" || name == "package.json" || name == "go.mod" || name == "pyproject.toml" || name == "Cargo.toml",
+		}
 		if ext == ".go" {
 			parsed, err := parser.ParseFile(token.NewFileSet(), p, data, parser.ImportsOnly)
 			if err == nil {

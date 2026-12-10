@@ -21,7 +21,29 @@ type bridgeReply struct {
 }
 
 func decodeReply(text string, call fantasy.Call) (*fantasy.Response, error) {
-	text = strings.TrimSpace(text)
+	// A model that answers in plain prose when no tool is required
+	// (common for the free CLI models on a no-op turn) is a finished
+	// answer, not a protocol failure. Only a reply that opens like the
+	// bridge envelope but does not parse is rejected, so a malformed
+	// tool request can never slip through as prose. The probe in the
+	// live path is a plain instruction with tools offered but none
+	// required, so prose is the expected shape there.
+	trimmed := strings.TrimSpace(text)
+	toolChoice := fantasy.ToolChoiceAuto
+	if call.ToolChoice != nil {
+		toolChoice = *call.ToolChoice
+	}
+	opensEnvelope := strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "```")
+	// Prose is a valid finished answer when tools are merely offered
+	// (auto) or forbidden (none): the model chose not to call any. A
+	// required or specific choice must still produce the envelope.
+	if !opensEnvelope && (toolChoice == fantasy.ToolChoiceAuto || toolChoice == fantasy.ToolChoiceNone) {
+		return &fantasy.Response{
+			FinishReason: fantasy.FinishReasonStop,
+			Content:      fantasy.ResponseContent{fantasy.TextContent{Text: trimmed}},
+		}, nil
+	}
+	text = trimmed
 	if strings.HasPrefix(text, "```json\n") && strings.HasSuffix(text, "\n```") {
 		text = strings.TrimSuffix(strings.TrimPrefix(text, "```json\n"), "\n```")
 	}

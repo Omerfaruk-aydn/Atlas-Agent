@@ -318,10 +318,11 @@ textarea.input { resize: vertical; min-height: 72px; }
 .menu svg { width: 18px; height: 18px; color: var(--text-2); }
 
 .offline-banner, .waiting-banner {
-  display: flex; align-items: flex-start; gap: var(--s3); margin: var(--s3) var(--gutter) var(--s2); padding: var(--s3) 14px;
-  border-radius: var(--r-card); background: var(--warn-bg); color: var(--text); border: 0; text-align: left; flex: none;
+  display: flex; align-items: center; gap: 10px; margin: 10px var(--gutter) 4px; padding: 10px 14px;
+  border-radius: 12px; background: var(--bg-2); border: 1px solid var(--line); color: var(--text); text-align: left; flex: none; font-size: 14px;
 }
-.offline-banner svg { color: var(--warn); margin-top: 2px; }
+.offline-banner { align-items: flex-start; }
+.offline-banner svg { color: var(--warn-dot); margin-top: 2px; }
 .offline-banner strong { font-weight: 600; }
 .offline-banner p { margin: 2px 0 0; color: var(--text-2); font-size: 14px; }
 .waiting-banner { align-items: center; min-height: 44px; cursor: pointer; font-size: 16px; }

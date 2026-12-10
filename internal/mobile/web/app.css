@@ -137,11 +137,12 @@ svg .on-fill { stroke: var(--bg); stroke-width: 2; }
   width: 40px; height: 40px; min-width: 32px; min-height: 32px; display: inline-grid; place-items: center; flex: none;
   border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-2); cursor: pointer; padding: 0;
 }
+.icon-btn:hover { color: var(--text); }
 .icon-btn:active { background: var(--overlay); }
 .icon-btn.small { width: 32px; height: 32px; }
-.icon-btn.small svg { width: 18px; height: 18px; }
-.icon-btn.round { border: 1px solid var(--line); background: var(--bg); color: var(--text-2); }
-.icon-btn.round.disabled { opacity: .5; }
+.icon-btn.small svg { width: 16px; height: 16px; }
+.icon-btn.round { border: 1px solid var(--line); background: var(--bg-2); color: var(--text-2); }
+.icon-btn.round.disabled { opacity: .45; }
 .target-text { flex: 1; min-width: 0; }
 .icon-btn.round:focus-within { outline: 3px solid var(--brand); outline-offset: 2px; }
 

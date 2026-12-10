@@ -288,14 +288,12 @@ textarea.input { resize: vertical; min-height: 72px; }
   display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: var(--r-pill);
   font-size: 12px; font-weight: 500; background: var(--bg-2); color: var(--text-2); white-space: nowrap;
 }
-.task-time { color: var(--text-2); font-size: 15px; font-variant-numeric: tabular-nums; }
-.pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 6px; border-radius: var(--r-pill); font-size: 13px; font-weight: 500; background: var(--bg-2); color: var(--text-2); white-space: nowrap; }
-.pill svg { width: 16px; height: 16px; stroke-width: 2.25; }
+.pill svg { width: 13px; height: 13px; stroke-width: 2.2; }
 .pill.running { background: var(--select); color: var(--brand-text); }
 .pill.waiting { background: var(--warn-bg); color: var(--warn); }
 .pill.waiting svg { color: var(--warn-dot); }
 .pill.error { background: var(--danger-bg); color: var(--danger); }
-.list-state { text-align: center; color: var(--text-2); padding: var(--s8) var(--s4); }
+.list-state { text-align: center; color: var(--text-2); padding: var(--s8) var(--s4); font-size: 14.5px; }
 .list-state .btn { margin-top: var(--s3); }
 .skeleton { height: 64px; border-bottom: 1px solid var(--line); position: relative; }
 .skeleton::before, .skeleton::after { content: ""; position: absolute; left: 2px; height: 12px; border-radius: 6px; background: var(--bg-3); }

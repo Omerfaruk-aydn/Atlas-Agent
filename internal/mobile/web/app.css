@@ -324,13 +324,13 @@ textarea.input { resize: vertical; min-height: 72px; }
 .offline-banner { align-items: flex-start; }
 .offline-banner svg { color: var(--warn-dot); margin-top: 2px; }
 .offline-banner strong { font-weight: 600; }
-.offline-banner p { margin: 2px 0 0; color: var(--text-2); font-size: 14px; }
-.waiting-banner { align-items: center; min-height: 44px; cursor: pointer; font-size: 16px; }
-.waiting-banner #waiting-text { flex: 1; }
-.waiting-banner .link { color: var(--brand-text); font-weight: 500; }
+.offline-banner p { margin: 2px 0 0; color: var(--text-2); font-size: 13px; }
+.waiting-banner { min-height: 42px; cursor: pointer; border-color: color-mix(in srgb, var(--warn-dot) 35%, var(--line)); }
+.waiting-banner #waiting-text { flex: 1; font-weight: 500; }
+.waiting-banner .link { color: var(--brand-text); font-weight: 600; font-size: 13.5px; }
 
 .scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
-.thread { padding: var(--s2) var(--gutter) var(--s4); }
+.thread { padding: var(--s3) var(--gutter) var(--s4); }
 .messages { list-style: none; margin: 0; padding: 0; }
 .day { text-align: center; color: var(--text-2); font-size: 14px; margin: var(--s4) 0 var(--s3); }
 .msg { margin: 0 0 var(--s4); min-width: 0; }

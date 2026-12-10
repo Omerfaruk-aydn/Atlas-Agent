@@ -295,12 +295,12 @@ textarea.input { resize: vertical; min-height: 72px; }
 .pill.error { background: var(--danger-bg); color: var(--danger); }
 .list-state { text-align: center; color: var(--text-2); padding: var(--s8) var(--s4); font-size: 14.5px; }
 .list-state .btn { margin-top: var(--s3); }
-.skeleton { height: 64px; border-bottom: 1px solid var(--line); position: relative; }
-.skeleton::before, .skeleton::after { content: ""; position: absolute; left: 2px; height: 12px; border-radius: 6px; background: var(--bg-3); }
-.skeleton::before { top: 16px; width: 55%; }
-.skeleton::after { top: 38px; width: 35%; }
+.skeleton { height: 60px; border-bottom: 1px solid var(--line); position: relative; }
+.skeleton::before, .skeleton::after { content: ""; position: absolute; left: 2px; height: 11px; border-radius: 5px; background: var(--bg-3); }
+.skeleton::before { top: 15px; width: 52%; }
+.skeleton::after { top: 36px; width: 32%; }
 
-/* Conversation. */
+/* Active conversation (#view-task). */
 .chat { height: var(--app-h); display: flex; flex-direction: column; position: relative; overflow: hidden; }
 .chat-bar { border-bottom: 1px solid var(--line); min-height: 60px; padding-bottom: var(--s1); }
 .chat-title { flex: 1; min-width: 0; text-align: center; }

@@ -172,11 +172,11 @@ svg .on-fill { stroke: var(--bg); stroke-width: 2; }
   content: ""; width: 15px; height: 15px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent;
 }
 .detail-card .link-btn { padding-left: 0; }
-.link-btn { border: 0; background: none; color: var(--brand-text); font-size: 16px; padding: 12px var(--s2); min-height: 44px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
-.link-btn svg { width: 18px; height: 18px; }
+.link-btn { border: 0; background: none; color: var(--brand-text); font-size: 14.5px; font-weight: 500; padding: 8px var(--s2); min-height: 36px; min-width: 32px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.link-btn svg { width: 16px; height: 16px; }
 
-/* Inputs: 16px avoids iOS zoom on focus. */
-.field { display: block; font-size: 15px; color: var(--text-2); margin: var(--s5) 0 var(--s2); }
+/* Inputs: 16px avoids iOS auto-zoom. */
+.field { display: block; font-size: 14px; font-weight: 500; color: var(--text-2); margin: var(--s4) 0 6px; }
 .input {
   width: 100%; min-height: 48px; padding: 12px 14px; font-size: 16px; color: var(--text);
   background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--r-input);

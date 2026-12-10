@@ -1,16 +1,15 @@
-/* Atlas Remote phone panel.
-   Tokens: calm white surfaces, strong dark type and Atlas purple. Contrast
-   was measured against the surfaces each token is used on (WCAG AA for
-   text, 3:1 for icons and outlines). */
+/* Atlas Remote — Mobile Companion UI
+   Warm editorial minimalism: parchment light & matte charcoal dark,
+   crisp 1px hairlines, disciplined spacing, zero decorative clutter. */
 :root {
   color-scheme: light;
-  --bg: #ffffff;
-  --bg-2: #f5f6fa;
-  --bg-3: #eceef4;
-  --text: #202127;
-  --text-2: #626975;      /* 5.6:1 on #fff, 5.2:1 on --bg-2 */
-  --brand: #6046d8;       /* 6.0:1 on #fff; white text on it 6.0:1 */
-  --brand-text: #5a40d2;
+  --bg: #faf9f5;
+  --bg-2: #f0eee8;
+  --bg-3: #e5e2da;
+  --text: #141413;
+  --text-2: #6b6960;
+  --brand: #c96442;
+  --brand-text: #b3502f;
   --on-brand: #ffffff;
   --select: #f1edfc;
   --line: #e3e6ed;

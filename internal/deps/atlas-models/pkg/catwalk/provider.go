@@ -134,6 +134,7 @@ const (
 	InferenceProviderMoonshot         InferenceProvider = "moonshot"
 	InferenceProviderAtlasCloud       InferenceProvider = "atlascloud"
 	InferenceProviderNvidiaNIM        InferenceProvider = "nvidia-nim"
+	InferenceProviderCommandCode      InferenceProvider = "commandcode"
 )
 
 // Provider represents an AI provider configuration.
@@ -161,20 +162,24 @@ type ModelOptions struct {
 
 // Model represents an AI model configuration.
 type Model struct {
-	ID                     string          `json:"id"`
-	Name                   string          `json:"name"`
-	CostPer1MIn            float64         `json:"cost_per_1m_in"`
-	CostPer1MOut           float64         `json:"cost_per_1m_out"`
-	CostPer1MInCached      float64         `json:"cost_per_1m_in_cached"`
-	CostPer1MOutCached     float64         `json:"cost_per_1m_out_cached"`
-	ContextWindow          int64           `json:"context_window"`
-	DefaultMaxTokens       int64           `json:"default_max_tokens"`
-	CanReason              bool            `json:"can_reason"`
-	ReasoningLevels        []string        `json:"reasoning_levels,omitempty"`
-	DefaultReasoningEffort string          `json:"default_reasoning_effort,omitempty"`
-	SupportsImages         bool            `json:"supports_attachments"`
-	Options                ModelOptions    `json:"options,omitzero"`
-	Lifecycle              *ModelLifecycle `json:"lifecycle,omitempty"`
+	ID                     string   `json:"id"`
+	Name                   string   `json:"name"`
+	CostPer1MIn            float64  `json:"cost_per_1m_in"`
+	CostPer1MOut           float64  `json:"cost_per_1m_out"`
+	CostPer1MInCached      float64  `json:"cost_per_1m_in_cached"`
+	CostPer1MOutCached     float64  `json:"cost_per_1m_out_cached"`
+	ContextWindow          int64    `json:"context_window"`
+	DefaultMaxTokens       int64    `json:"default_max_tokens"`
+	CanReason              bool     `json:"can_reason"`
+	ReasoningLevels        []string `json:"reasoning_levels,omitempty"`
+	DefaultReasoningEffort string   `json:"default_reasoning_effort,omitempty"`
+	SupportsImages         bool     `json:"supports_attachments"`
+	// Free marks a model the provider gives away (no per-token charge and
+	// no plan required). It is display-only: the terminal appends "(FREE)"
+	// to the model's name for it.
+	Free      bool            `json:"free,omitempty"`
+	Options   ModelOptions    `json:"options,omitzero"`
+	Lifecycle *ModelLifecycle `json:"lifecycle,omitempty"`
 }
 
 // KnownProviders returns all the known inference providers.

@@ -61,6 +61,8 @@ func (g *Gateway) handlerForHost(relayHost string) http.Handler {
 	mux.HandleFunc("POST /api/pair/poll", g.handlePoll)
 	mux.HandleFunc("POST /api/pair/cancel", g.handlePairCancel)
 	mux.HandleFunc("GET /api/me", g.authed(g.handleMe))
+	mux.HandleFunc("GET /api/models", g.authed(g.handleModels))
+	mux.HandleFunc("POST /api/model", g.authed(g.mutating(g.handleSetModel)))
 	mux.HandleFunc("POST /api/logout", g.authed(g.mutating(g.handleLogout)))
 	mux.HandleFunc("GET /api/sessions", g.authed(g.handleSessions))
 	mux.HandleFunc("GET /api/sessions/{id}", g.authed(g.handleSession))

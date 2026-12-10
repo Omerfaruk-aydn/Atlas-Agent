@@ -320,6 +320,9 @@ func (g *Gateway) URLs() []string {
 // the URL fragment, which browsers never send to the server or proxies.
 func (g *Gateway) PairingURL() (string, time.Time) {
 	nonce, expires := g.Auth.NewNonce()
+	if u := g.TunnelURL(); u != "" {
+		return u + "/#pair=" + nonce, expires
+	}
 	if u := g.FunnelURL(); u != "" {
 		return u + "/#pair=" + nonce, expires
 	}

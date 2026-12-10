@@ -71,5 +71,10 @@ func TestRefreshProject_PolyglotImportsAndReverseDependents(t *testing.T) {
 	store := NewStore(dataDir)
 	m, err := store.RefreshProject(t.Context(), root)
 	require.NoError(t, err)
-	require.Equal(t, 1, m.Removed)
+
+	require.Equal(t, []string{"cmd/server/main.go"}, m.ReverseDependents([]string{"pkg/auth/token.go"}, 10))
+	require.Equal(t, []string{"web/src/pages/home.tsx"}, m.ReverseDependents([]string{"web/src/api.ts"}, 10))
+	require.Equal(t, []string{"py/app/handler.py", "py/tests/test_handler.py"}, m.ReverseDependents([]string{"py/app/core.py"}, 10))
+	require.Equal(t, []string{"src/lib.rs"}, m.ReverseDependents([]string{"src/helper.rs"}, 10))
+	require.Equal(t, []string{"src/lib.rs"}, m.ReverseDependents([]string{"src/engine/mod.rs"}, 10))
 }

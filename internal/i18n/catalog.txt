@@ -157,6 +157,18 @@ Small model, lowest reasoning|Küçük model, en az düşünme|Kleines Modell, g
 Large model, highest reasoning|Büyük model, en çok düşünme|Großes Modell, höchster Denkaufwand|Grand modèle, raisonnement maximal|Modello grande, ragionamento massimo|نموذج كبير، أعلى استدلال
 Search this conversation|Bu sohbette ara|Diese Unterhaltung durchsuchen|Rechercher dans cette conversation|Cerca in questa conversazione|البحث في هذه المحادثة
 Show files changed in this session|Bu sohbette değişen dosyaları göster|In dieser Sitzung geänderte Dateien anzeigen|Afficher les fichiers modifiés dans cette session|Mostra i file modificati in questa sessione|عرض الملفات المعدلة في هذه الجلسة
+Review the session's file diffs|Bu oturumun dosya farklarını incele|Dateiunterschiede dieser Sitzung prüfen|Examiner les différences de fichiers de cette session|Esamina le differenze dei file di questa sessione|راجع فروق ملفات هذه الجلسة
+Switch the interface theme|Arayüz temasını değiştir|Oberflächen-Design wechseln|Changer le thème de l’interface|Cambia il tema dell’interfaccia|تغيير سمة الواجهة
+Theme: %s|Tema: %s|Design: %s|Thème : %s|Tema: %s|السمة: %s
+Unknown theme: %s|Bilinmeyen tema: %s|Unbekanntes Design: %s|Thème inconnu : %s|Tema sconosciuto: %s|سمة غير معروفة: %s
+While you were away: |Sen yokken: |Während du weg warst: |Pendant votre absence : |Mentre eri via: |بينما كنت بعيدًا: 
+Queued for the next turn.|Sonraki tur için kuyruğa alındı.|Für den nächsten Turn eingereiht.|Mis en file pour le prochain tour.|Messo in coda per il prossimo turno.|تم وضعه في قائمة الانتظار للدور التالي.
+Steering the running turn.|Çalışan tur yönlendiriliyor.|Der laufende Turn wird gesteuert.|Le tour en cours est orienté.|Il turno in corso viene guidato.|يتم توجيه الدور الجاري.
+  ·  enter steers · alt+enter queues|  ·  enter yönlendirir · alt+enter kuyruklar|  ·  enter steuert · alt+enter reiht ein|  ·  entrée oriente · alt+entrée met en file|  ·  invio guida · alt+invio accoda|  ·  enter يوجّه · alt+enter يضع في القائمة
+copy answer|yanıtı kopyala|Antwort kopieren|copier la réponse|copia risposta|نسخ الإجابة
+use in chat|sohbette kullan|im Chat verwenden|utiliser dans le chat|usa nella chat|استخدم في الدردشة
+Auto (by task)|Otomatik (göreve göre)|Automatisch (je Aufgabe)|Auto (selon la tâche)|Automatico (per attività)|تلقائي (حسب المهمة)
+e.g. auto, low, medium, high -- leave empty for the model's own default|örn. auto, low, medium, high -- modelin kendi varsayılanı için boş bırakın|z. B. auto, low, medium, high -- leer lassen für den Standard des Modells|p. ex. auto, low, medium, high -- laisser vide pour la valeur par défaut du modèle|ad es. auto, low, medium, high -- lascia vuoto per il valore predefinito del modello|مثل auto، low، medium، high -- اتركه فارغًا للافتراضي الخاص بالنموذج
 Show token usage and cost|Token kullanımını ve maliyeti göster|Token-Nutzung und Kosten anzeigen|Afficher les tokens utilisés et le coût|Mostra utilizzo dei token e costo|عرض استخدام الرموز والتكلفة
 Insert a saved prompt snippet|Kaydedilmiş hazır istemi ekle|Gespeicherten Promptbaustein einfügen|Insérer un extrait de prompt enregistré|Inserisci un frammento di prompt salvato|إدراج مقتطف طلب محفوظ
 Search prompts you have sent before|Daha önce gönderdiğin istemlerde ara|Frühere Prompts durchsuchen|Rechercher dans les prompts précédents|Cerca nei prompt precedenti|البحث في الطلبات السابقة

@@ -183,6 +183,9 @@ func bridgeEnvironment(env []string, directory, configPath, config string) []str
 		"OPENCODE_DISABLE_AUTOUPDATE": "true", "OPENCODE_DISABLE_AUTO_SHARE": "true",
 		"OPENCODE_PERMISSION": `{"*":"ask"}`,
 	}
+	// On Windows the CLI also resolves its home from USERPROFILE; keep
+	// it pointed at the isolated dir for consistency (harmless elsewhere).
+	overrides["USERPROFILE"] = directory
 	result := make([]string, 0, len(env))
 	for _, entry := range env {
 		key, _, _ := strings.Cut(entry, "=")
@@ -203,6 +206,8 @@ func parseEvents(reader io.Reader) (cliResult, error) {
 	var result cliResult
 	var text strings.Builder
 	finished := false
+	started := false
+	var lastLines []string
 	for scanner.Scan() {
 		if len(bytes.TrimSpace(scanner.Bytes())) == 0 {
 			continue

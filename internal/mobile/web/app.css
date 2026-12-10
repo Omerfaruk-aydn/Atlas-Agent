@@ -592,10 +592,10 @@ textarea.input { resize: vertical; min-height: 72px; }
 .diff .add { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
 .diff .del { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
 .diff .hunk { color: var(--text-2); }
-.actions { margin-top: var(--s5); }
-.actions .btn { margin-top: var(--s3); }
+.actions { margin-top: var(--s4); }
+.actions .btn { margin-top: 8px; }
 .actions .btn:first-child { margin-top: 0; }
-.pending-foot { text-align: center; color: var(--text-2); font-size: 14px; margin: var(--s4) 0 0; }
+.pending-foot { text-align: center; color: var(--text-2); font-size: 13px; margin: var(--s4) 0 0; }
 .back-to-chat { display: flex; justify-content: center; margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line); }
 .result { margin-top: var(--s4); }
 

@@ -456,12 +456,11 @@ textarea.input { resize: vertical; min-height: 72px; }
   background: var(--bg-2); border: 1px solid var(--line-strong); border-radius: 22px;
   padding: 8px 8px 6px 14px; transition: border-color 140ms ease;
 }
-.composer-row { display: flex; align-items: flex-end; gap: var(--s2); }
-.prompt-box { flex: 1; min-width: 0; display: flex; align-items: flex-end; background: var(--bg-2); border-radius: 22px; border: 1px solid transparent; }
-.prompt-box:focus-within { border-color: var(--brand); }
+.composer-card:focus-within { border-color: color-mix(in srgb, var(--brand) 65%, var(--line-strong)); }
+.prompt-box { display: flex; min-width: 0; }
 .prompt-box textarea {
-  flex: 1; min-width: 0; border: 0; background: transparent; resize: none; font-size: 16px; line-height: 22px;
-  padding: 11px 4px 11px 16px; min-height: 44px; max-height: 160px; color: var(--text);
+  flex: 1; width: 100%; min-width: 0; border: 0; background: transparent; resize: none;
+  font-size: 16px; line-height: 22px; padding: 2px 6px 6px 0; min-height: 30px; max-height: 132px; color: var(--text);
 }
 .prompt-box textarea::placeholder { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .prompt-box textarea:focus-visible { outline: none; }

@@ -45,6 +45,40 @@ type Backend interface {
 	WorkflowControl(ctx context.Context, sessionID string, c engineering.WorkflowControl) error
 }
 
+// ModelOption describes an available provider/model pair for remote switching.
+type ModelOption struct {
+	Provider      string   `json:"provider"`
+	ProviderName  string   `json:"provider_name"`
+	Model         string   `json:"model"`
+	Name          string   `json:"name"`
+	Active        bool     `json:"active,omitempty"`
+	EffortLevels  []string `json:"effort_levels,omitempty"`
+	DefaultEffort string   `json:"default_effort,omitempty"`
+}
+
+// ModelState returns the active model and all enabled model options.
+type ModelState struct {
+	Provider      string        `json:"provider"`
+	Model         string        `json:"model"`
+	Name          string        `json:"name"`
+	Effort        string        `json:"effort,omitempty"`
+	DefaultEffort string        `json:"default_effort,omitempty"`
+	EffortLevels  []string      `json:"effort_levels,omitempty"`
+	Models        []ModelOption `json:"models"`
+}
+
+// ModelController is optionally implemented by Backend to inspect and switch
+// the active large model from a paired phone.
+type ModelController interface {
+	ModelState(ctx context.Context) (ModelState, error)
+	SetModel(ctx context.Context, provider, model, effort string) (ModelState, error)
+}
+
+// SessionSummarizer is optionally implemented by Backend to compact/summarize a session.
+type SessionSummarizer interface {
+	AgentSummarize(ctx context.Context, sessionID string) error
+}
+
 // Options configures the gateway.
 type Options struct {
 	StateDir string

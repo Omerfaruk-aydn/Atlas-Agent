@@ -74,3 +74,50 @@ func TestFormatHeaders(t *testing.T) {
 		t.Error("User-Agent header should be preserved")
 	}
 }
+
+func TestHTTPRoundTripLoggerDoesNotDrainSSE(t *testing.T) {
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	defer slog.SetDefault(prev)
+
+	firstSent := make(chan struct{})
+	releaseEnd := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		flusher, _ := w.(http.Flusher)
+		_, _ = io.WriteString(w, "data: {\"chunk\":1}\n\n")
+		if flusher != nil {
+			flusher.Flush()
+		}
+		close(firstSent)
+		<-releaseEnd
+		_, _ = io.WriteString(w, "data: {\"chunk\":2}\n\n")
+		if flusher != nil {
+			flusher.Flush()
+		}
+	}))
+	defer server.Close()
+
+	client := NewHTTPClient()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	<-firstSent
+	reader := bufio.NewReader(resp.Body)
+	line, err := reader.ReadString('\n')
+	if err != nil {
+		t.Fatalf("expected first SSE line before stream ends, got err: %v", err)
+	}
+	if !strings.Contains(line, `"chunk":1`) {
+		t.Fatalf("unexpected SSE line: %q", line)
+	}
+	close(releaseEnd)
+}

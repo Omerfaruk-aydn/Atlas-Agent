@@ -241,6 +241,7 @@ func KnownProviders() []InferenceProvider {
 		InferenceProviderMoonshot,
 		InferenceProviderAtlasCloud,
 		InferenceProviderNvidiaNIM,
+		InferenceProviderCommandCode,
 	}
 }
 
@@ -265,5 +266,6 @@ func KnownProviderTypes() []Type {
 		TypeCodeRabbit,
 		TypeZed,
 		TypeMuse,
+		TypeCommandCode,
 	}
 }

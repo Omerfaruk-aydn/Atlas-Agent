@@ -204,11 +204,12 @@ textarea.input { resize: vertical; min-height: 72px; }
 .notice strong { font-weight: 600; font-size: 14.5px; }
 
 .toast {
-  position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom));
-  max-width: min(92vw, 420px); padding: 10px var(--s4); border-radius: var(--r-pill); background: var(--text); color: var(--bg);
-  font-size: 15px; box-shadow: var(--shadow);
+  position: fixed; z-index: 90; left: 50%; transform: translateX(-50%); bottom: calc(88px + env(safe-area-inset-bottom));
+  max-width: min(92vw, 400px); padding: 9px 16px; border-radius: var(--r-pill);
+  background: var(--bg-3); color: var(--text); border: 1px solid var(--line-strong);
+  font-size: 14px; font-weight: 500; box-shadow: var(--shadow);
 }
-.toast.bad { background: var(--danger); color: #fff; }
+.toast.bad { background: var(--danger); border-color: var(--danger); color: #fff; }
 
 /* Pairing. */
 .pair-art { width: 100%; max-width: 300px; height: auto; display: block; margin: var(--s4) auto var(--s2); color: var(--text); }

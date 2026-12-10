@@ -26,20 +26,20 @@ type HTTPRoundTripLogger struct {
 
 // RoundTrip implements http.RoundTripper interface with logging.
 func (h *HTTPRoundTripLogger) RoundTrip(req *http.Request) (*http.Response, error) {
-	var err error
-	var save io.ReadCloser
-	save, req.Body, err = drainBody(req.Body)
-	if err != nil {
-		slog.Error(
-			"HTTP request failed",
-			"method", req.Method,
-			"url", req.URL,
-			"error", err,
-		)
-		return nil, err
-	}
-
-	if slog.Default().Enabled(req.Context(), slog.LevelDebug) {
+	debugEnabled := slog.Default().Enabled(req.Context(), slog.LevelDebug)
+	if debugEnabled {
+		var err error
+		var save io.ReadCloser
+		save, req.Body, err = drainBody(req.Body)
+		if err != nil {
+			slog.Error(
+				"HTTP request failed",
+				"method", req.Method,
+				"url", req.URL,
+				"error", err,
+			)
+			return nil, err
+		}
 		slog.Debug(
 			"HTTP Request",
 			"method", req.Method,

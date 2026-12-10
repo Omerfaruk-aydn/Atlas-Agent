@@ -590,6 +590,19 @@ Thinking...|Düşünüyor...|Denkt...|Réflexion...|Ragionamento...|جارٍ ا�
 %s is not available on this account, using %s|%s bu hesapta kullanılamıyor, %s kullanılıyor|%s ist für dieses Konto nicht verfügbar, %s wird verwendet|%s n’est pas disponible pour ce compte, %s est utilisé|%s non è disponibile per questo account, viene usato %s|%s غير متاح لهذا الحساب، يتم استخدام %s
 ... and %d more|... ve %d tane daha|... und %d weitere|... et %d autres|... e altri %d|... و%d أخرى
 …and %d more|…ve %d tane daha|…und %d weitere|…et %d autres|…e altri %d|…و%d أخرى
+… and %d more|… ve %d tane daha|… und %d weitere|… et %d autres|… e altri %d|… و%d أخرى
+… %d earlier lines hidden|… %d önceki satır gizlendi|… %d frühere Zeilen ausgeblendet|… %d lignes précédentes masquées|… %d righe precedenti nascoste|… تم إخفاء %d سطرًا سابقًا
+… (%d lines hidden) [click or space to expand]|… (%d satır gizlendi) [genişletmek için tıkla veya boşluk]|… (%d Zeilen ausgeblendet) [zum Erweitern klicken oder Leertaste]|… (%d lignes masquées) [cliquer ou espace pour développer]|… (%d righe nascoste) [clicca o spazio per espandere]|… (%d سطرًا مخفيًا) [انقر أو اضغط مسافة للتوسيع]
+Optional reason the agent should act on...|Ajanın dikkate alması için isteğe bağlı neden...|Optionaler Grund, den der Agent berücksichtigen soll...|Raison facultative que l’agent doit prendre en compte...|Motivo facoltativo che l’agente deve considerare...|سبب اختياري يجب أن يراعيه الوكيل...
+Reason for denying (optional) — enter to deny, esc to cancel|Reddetme nedeni (isteğe bağlı) — reddetmek için enter, iptal için esc|Grund für die Ablehnung (optional) — Enter zum Ablehnen, Esc zum Abbrechen|Raison du refus (facultatif) — entrée pour refuser, échap pour annuler|Motivo del rifiuto (facoltativo) — invio per rifiutare, esc per annullare|سبب الرفض (اختياري) — enter للرفض، esc للإلغاء
+No queued prompts.|Kuyrukta istem yok.|Keine wartenden Prompts.|Aucun prompt en file d’attente.|Nessun prompt in coda.|لا توجد طلبات في قائمة الانتظار.
+usage: /queue remove <n>|kullanım: /queue remove <n>|Verwendung: /queue remove <n>|utilisation : /queue remove <n>|uso: /queue remove <n>|الاستخدام: /queue remove <n>
+usage: /queue move <from> <to>|kullanım: /queue move <from> <to>|Verwendung: /queue move <from> <to>|utilisation : /queue move <from> <to>|uso: /queue move <from> <to>|الاستخدام: /queue move <from> <to>
+Side question moved to the editor.|Yan soru düzenleyiciye taşındı.|Nebenfrage in den Editor verschoben.|Question annexe déplacée vers l’éditeur.|Domanda laterale spostata nell’editor.|تم نقل السؤال الجانبي إلى المحرر.
+Copied the answer.|Yanıt kopyalandı.|Antwort kopiert.|Réponse copiée.|Risposta copiata.|تم نسخ الإجابة.
+alt+up take back · /queue remove N · /queue move A B|alt+up geri al · /queue remove N · /queue move A B|alt+up zurückholen · /queue remove N · /queue move A B|alt+up récupérer · /queue remove N · /queue move A B|alt+up recupera · /queue remove N · /queue move A B|alt+up استرجاع · /queue remove N · /queue move A B
+ATLAS-AGENT error|ATLAS-AGENT hatası|ATLAS-AGENT-Fehler|Erreur ATLAS-AGENT|Errore ATLAS-AGENT|خطأ ATLAS-AGENT
+Agent's turn failed in "%s"|Ajanın turu "%s" içinde başarısız oldu|Agent-Turn in "%s" fehlgeschlagen|Le tour de l’agent a échoué dans "%s"|Il turno dell’agente è fallito in "%s"|فشل دور الوكيل في "%s"
 (no text)|(metin yok)|(kein Text)|(aucun texte)|(nessun testo)|(لا يوجد نص)
 (not answered)|(yanıtlanmadı)|(unbeantwortet)|(sans réponse)|(senza risposta)|(لم تتم الإجابة)
 Multi-Edit|Çoklu düzenleme|Mehrfachbearbeitung|Modifications multiples|Modifica multipla|تعديل متعدد

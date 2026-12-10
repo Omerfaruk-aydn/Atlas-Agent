@@ -378,15 +378,16 @@ textarea.input { resize: vertical; min-height: 72px; }
 .msg-note.bad { color: var(--danger); }
 .msg-note svg { width: 15px; height: 15px; }
 
-.activity { border: 1px solid var(--line); border-radius: var(--r-card); margin: 0 0 var(--s4); background: var(--bg-2); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05); }
-.activity-head { width: 100%; display: flex; align-items: center; gap: var(--s3); min-height: 52px; padding: var(--s2) var(--s3) var(--s2) 14px; border: 0; background: none; text-align: left; cursor: pointer; }
-.activity-title { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.activity-time { color: var(--text-2); font-variant-numeric: tabular-nums; font-size: 15px; }
-.activity-head .chev-up { width: 20px; height: 20px; color: var(--text-2); transition: transform var(--dur); }
+/* Collapsible tool / activity pill. */
+.activity { border: 1px solid var(--line); border-radius: 14px; margin: 0 0 14px; background: var(--bg-2); overflow: hidden; }
+.activity-head { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; border: 0; background: none; text-align: left; cursor: pointer; }
+.activity-title { flex: 1; min-width: 0; font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.activity-time { color: var(--text-2); font-variant-numeric: tabular-nums; font-size: 13px; }
+.activity-head .chev-up { width: 18px; height: 18px; color: var(--text-2); transition: transform var(--dur); }
 .activity-head[aria-expanded="true"] .chev-up { transform: rotate(180deg); }
-.activity-progress { height: 3px; background: var(--line); overflow: hidden; }
-.activity-progress-fill { height: 100%; background: linear-gradient(90deg, var(--brand), var(--brand-text)); transition: width 320ms cubic-bezier(.22, 1, .36, 1); }
-.activity-body { display: grid; grid-template-rows: 1fr; border-top: 1px solid var(--line); padding: var(--s2) 14px; transition: grid-template-rows 220ms cubic-bezier(.22, 1, .36, 1), opacity 180ms ease, padding 220ms ease; }
+.activity-progress { height: 2px; background: var(--line); overflow: hidden; }
+.activity-progress-fill { height: 100%; background: var(--brand); transition: width 280ms ease; }
+.activity-body { display: grid; grid-template-rows: 1fr; border-top: 1px solid var(--line); padding: 8px 12px; transition: grid-template-rows 200ms ease, opacity 160ms ease, padding 200ms ease; }
 .activity-body-inner { overflow: hidden; min-height: 0; }
 .activity-body.collapsed { grid-template-rows: 0fr; opacity: 0; border-top-color: transparent; padding-top: 0; padding-bottom: 0; }
 .typing-row { display: grid; grid-template-columns: 36px 1fr; column-gap: var(--s3); align-items: center; margin: 0 0 var(--s4); }

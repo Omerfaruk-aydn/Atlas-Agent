@@ -153,6 +153,8 @@ func (s *Store) RefreshProject(ctx context.Context, root string) (ProjectMap, er
 					}
 				}
 			}
+		} else {
+			node.Imports = extractFileImports(ext, data)
 		}
 		if old[rel] != node.Fingerprint {
 			m.Changed++

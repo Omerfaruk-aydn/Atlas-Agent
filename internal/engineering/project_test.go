@@ -9,12 +9,23 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestProjectRefreshInvalidatesChangedAndRemovedFiles(t *testing.T) {
+func TestRefreshProject_IncrementalCache(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
-	s := NewStore(t.TempDir())
-	require.NoError(t, os.WriteFile(filepath.Join(root, "main.go"), []byte("package main\nimport \"fmt\"\n"), 0o644))
-	require.NoError(t, os.WriteFile(filepath.Join(root, ".env"), []byte("secret"), 0o600))
-	m, err := s.RefreshProject(t.Context(), root)
+	dataDir := t.TempDir()
+	goFile := filepath.Join(root, "main.go")
+	require.NoError(t, os.WriteFile(goFile, []byte("package main\n\nfunc main() {}\n"), 0o644))
+
+	store := NewStore(dataDir)
+	first, err := store.RefreshProject(t.Context(), root)
+	require.NoError(t, err)
+	require.Len(t, first.Files, 1)
+	require.NotZero(t, first.Files[0].ModTimeUnixNano)
+	require.Equal(t, 1, first.Changed)
+
+	// Second refresh with unchanged mtime and size reuses cached entry.
+	second, err := store.RefreshProject(t.Context(), root)
 	require.NoError(t, err)
 	require.Len(t, m.Files, 1)
 	require.Equal(t, 1, m.Changed)

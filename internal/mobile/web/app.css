@@ -247,12 +247,22 @@ textarea.input { resize: vertical; min-height: 72px; }
   background: var(--bg-2); border: 1px solid var(--line); border-radius: 11px;
 }
 .filter-pill {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border-radius: var(--r-pill);
-  border: 1px solid var(--line); background: var(--bg-2); color: var(--text-2); font-size: 13.5px; font-weight: 500; cursor: pointer; white-space: nowrap; flex: none;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 32px; min-width: 32px; padding: 0 8px;
+  border-radius: 8px; border: 0; background: transparent; color: var(--text-2); font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap;
 }
-.filter-pill[aria-selected="true"] { background: var(--select); border-color: color-mix(in srgb, var(--brand) 45%, var(--line)); color: var(--brand-text); font-weight: 600; }
-.filter-count { font-size: 12px; opacity: .8; font-variant-numeric: tabular-nums; }
-.groups h2 { font-size: 15px; font-weight: 400; color: var(--text-2); margin: var(--s5) 0 0; padding-bottom: var(--s2); border-bottom: 1px solid var(--line); }
+.filter-pill[aria-selected="true"] {
+  background: var(--bg); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .08);
+}
+:root[data-theme="dark"] .filter-pill[aria-selected="true"] { background: var(--bg-3); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .filter-pill[aria-selected="true"] { background: var(--bg-3); }
+}
+.filter-count { font-size: 11.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+.groups h2 {
+  font-size: 13px; font-weight: 500;
+  color: var(--text-2); margin: var(--s4) 0 0; padding-bottom: 6px; border-bottom: 1px solid var(--line);
+}
 .groups ul { list-style: none; margin: 0; padding: 0; }
 .task-row {
   width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto auto 20px; align-items: center; gap: var(--s1) var(--s3); padding: 14px 4px; min-height: 64px; border: 0;

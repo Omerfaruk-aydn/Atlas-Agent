@@ -62,12 +62,12 @@ func (h *HTTPRoundTripLogger) RoundTrip(req *http.Request) (*http.Response, erro
 		return resp, err
 	}
 
-	save, resp.Body, err = drainBody(resp.Body)
-	if err != nil {
-		slog.Error("Failed to drain response body", "error", err)
-		return resp, err
+	if !debugEnabled {
+		return resp, nil
 	}
-	if slog.Default().Enabled(req.Context(), slog.LevelDebug) {
+
+	isSSE := strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream")
+	if isSSE {
 		slog.Debug(
 			"HTTP Response",
 			"status_code", resp.StatusCode,

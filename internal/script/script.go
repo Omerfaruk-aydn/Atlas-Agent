@@ -143,14 +143,18 @@ func Run(ctx context.Context, code string, host Host, limits Limits) (Result, er
 	r := &run{host: host, limits: limits, ctx: ctx}
 
 	predeclared := starlark.StringDict{
-		"agent":       starlark.NewBuiltin("agent", r.agentBuiltin),
-		"parallel":    starlark.NewBuiltin("parallel", r.parallelBuiltin),
-		"log":         starlark.NewBuiltin("log", r.logBuiltin),
-		"phase":       starlark.NewBuiltin("phase", r.phaseBuiltin),
-		"agents_used": starlark.NewBuiltin("agents_used", r.agentsUsed),
-		"sum":         starlark.NewBuiltin("sum", sumBuiltin),
-		"json":        json.Module,
-		"struct":      starlark.NewBuiltin("struct", starlarkstruct.Make),
+		"agent":          starlark.NewBuiltin("agent", r.agentBuiltin),
+		"parallel":       starlark.NewBuiltin("parallel", r.parallelBuiltin),
+		"call_tool":      starlark.NewBuiltin("call_tool", r.callToolBuiltin),
+		"parallel_tools": starlark.NewBuiltin("parallel_tools", r.parallelToolsBuiltin),
+		"list_tools":     starlark.NewBuiltin("list_tools", r.listToolsBuiltin),
+		"tools_used":     starlark.NewBuiltin("tools_used", r.toolsUsedBuiltin),
+		"log":            starlark.NewBuiltin("log", r.logBuiltin),
+		"phase":          starlark.NewBuiltin("phase", r.phaseBuiltin),
+		"agents_used":    starlark.NewBuiltin("agents_used", r.agentsUsed),
+		"sum":            starlark.NewBuiltin("sum", sumBuiltin),
+		"json":           json.Module,
+		"struct":         starlark.NewBuiltin("struct", starlarkstruct.Make),
 	}
 
 	thread := r.newThread("main")
@@ -177,6 +181,8 @@ func (r *run) newThread(name string) *starlark.Thread {
 	t.SetMaxExecutionSteps(r.limits.MaxSteps)
 	return t
 }
+
+const maxScriptResultBytes = 32 * 1024
 
 func (r *run) result(value starlark.Value) Result {
 	out := Result{Log: r.logText(), Agents: int(r.agents.Load())}

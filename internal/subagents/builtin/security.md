@@ -2,7 +2,7 @@
 name: security
 description: Audits code for exploitable vulnerabilities -- injection, authz gaps, secret exposure, unsafe deserialization, crypto misuse -- and reports each with an attack path. Use for security review of a change, a subsystem, or dependencies.
 model: security
-preferred_skills: [security-evidence, patch-review]
+preferred_skills: [security-audit, security-evidence, patch-review]
 contract:
   task_types: [security]
   responsibilities: ['Analyze and repair concrete security failures within assigned scope.']

@@ -144,6 +144,11 @@ type Settings struct {
 	// FPS overrides the default animation frame rate (see the package
 	// fps const) for this instance. Zero means use the default.
 	FPS int
+
+	// Frozen renders a single static frame and never ticks. Used for
+	// reduced-motion mode: the label and ellipsis stay, the scramble
+	// and color churn stop.
+	Frozen bool
 }
 
 // Default settings.

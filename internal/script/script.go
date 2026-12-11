@@ -185,9 +185,22 @@ func (r *run) newThread(name string) *starlark.Thread {
 const maxScriptResultBytes = 32 * 1024
 
 func (r *run) result(value starlark.Value) Result {
-	out := Result{Log: r.logText(), Agents: int(r.agents.Load())}
+	out := Result{
+		Log:               r.logText(),
+		Agents:            int(r.agents.Load()),
+		ToolCalls:         int(r.toolCalls.Load()),
+		IntermediateBytes: int(r.intermediateBytes.Load()),
+	}
 	if value != nil {
-		out.Value = render(value)
+		rendered := render(value)
+		if len(rendered) > maxScriptResultBytes {
+			cut := maxScriptResultBytes
+			for cut > 0 && (rendered[cut]&0xC0) == 0x80 {
+				cut--
+			}
+			rendered = fmt.Sprintf("%s\n\n[script return truncated at %d bytes (original %d bytes); filter or aggregate inside main()]", rendered[:cut], cut, len(rendered))
+		}
+		out.Value = rendered
 	}
 	return out
 }

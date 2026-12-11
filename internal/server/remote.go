@@ -59,6 +59,8 @@ type RemoteStatus struct {
 	Fingerprint    string                      `json:"fingerprint,omitempty"`
 	RelayHost      string                      `json:"relay_host,omitempty"`
 	RelayConnected bool                        `json:"relay_connected"`
+	WANProvider    string                      `json:"wan_provider,omitempty"`
+	WANProviders   RemoteWANProviders          `json:"wan_providers"`
 	LANAddresses   []mobile.HomeNetworkAddress `json:"lan_addresses"`
 	SelectedLAN    string                      `json:"selected_lan,omitempty"`
 	Pending        []RemotePendingDevice       `json:"pending"`
@@ -67,8 +69,11 @@ type RemoteStatus struct {
 }
 
 type remoteStartRequest struct {
-	LAN        bool   `json:"lan"`
-	LANAddress string `json:"lan_address,omitempty"`
+	Mode        string `json:"mode,omitempty"`
+	LAN         bool   `json:"lan"`
+	LANAddress  string `json:"lan_address,omitempty"`
+	WANProvider string `json:"wan_provider,omitempty"`
+	RelayURL    string `json:"relay_url,omitempty"`
 }
 
 type remotePendingDecisionRequest struct {

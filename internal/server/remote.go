@@ -350,7 +350,7 @@ func (c *controllerV1) handlePostWorkspaceRemoteStart(w http.ResponseWriter, r *
 
 	if e, ok := c.server.remoteManager().get(id); ok && e.gw != nil {
 		// Already running with matching network selection; return current status + fresh QR.
-		if e.lan == req.LAN && e.selectedLAN == req.LANAddress {
+		if e.mode == mode && e.lan == req.LAN && e.selectedLAN == req.LANAddress && (mode != "wan" || e.wanProvider == wanProvider || wanProvider == "auto") {
 			st, err := c.remoteStatus(id, true)
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -390,7 +390,26 @@ func (c *controllerV1) handlePostWorkspaceRemoteStart(w http.ResponseWriter, r *
 		}
 	}
 
-	if req.LAN {
+	if reqRelay := strings.TrimSpace(req.RelayURL); reqRelay != "" {
+		opts.RelayURL = reqRelay
+	}
+
+	if mode == "wan" && wanProvider == "auto" {
+		switch {
+		case tailscaleAvailable() && tsfunnel.Inspect(r.Context(), tsfunnel.CLI{}, tsfunnel.SystemServiceState).Ready():
+			wanProvider = "tailscale"
+		case mobile.CloudflaredAvailable():
+			wanProvider = "cloudflared"
+		case opts.RelayURL != "":
+			wanProvider = "relay"
+		default:
+			http.Error(w, "no WAN provider available: install cloudflared ('winget install Cloudflare.cloudflared' / 'brew install cloudflared'), sign into Tailscale, or configure a relay URL", http.StatusBadRequest)
+			return
+		}
+	}
+
+	switch mode {
+	case "lan":
 		opts.LAN = true
 		if req.LANAddress != "" {
 			opts.Listen = net.JoinHostPort(req.LANAddress, "0")

@@ -755,6 +755,7 @@
     renderAttachment();
     updateComposer();
     autoGrow();
+    loadModels();
     try { await loadTask(id, true); } catch (e) {
       if (e.status === 404) { toast(t("stale"), true); goBack(); return; }
       if (!e.status) setConn("offline");
@@ -967,7 +968,7 @@
     body.append(inner);
     card.append(body);
     if (todos.length || files.size) box.append(card);
-    if (live) {
+    if (live && !todos.length && !files.size) {
       const trow = el("div", "typing-row");
       const av = el("div", "avatar live-ring");
       av.append(icon("mark"));

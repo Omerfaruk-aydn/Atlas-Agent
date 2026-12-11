@@ -1382,7 +1382,15 @@
         autoGrow();
         state.upload = null;
         renderAttachment();
-        $("composer-note").textContent = data && data.action === "interaction_resume" ? (data.canceled ? t("ctl_canceled") : t("ctl_returned")) : data && data.queued ? t("queued") : t("sent");
+        if (data && data.action === "compact") {
+          $("composer-note").textContent = "";
+          toast(t("compacted"));
+          loadTask(id, false).catch(() => {});
+        } else {
+          $("composer-note").textContent = data && data.action === "interaction_resume" ? (data.canceled ? t("ctl_canceled") : t("ctl_returned")) : data && data.queued ? t("queued") : t("sent");
+          const noteText = $("composer-note").textContent;
+          if (noteText === t("sent")) setTimeout(() => { if ($("composer-note").textContent === t("sent")) $("composer-note").textContent = ""; }, 1800);
+        }
       }
       state.drafts.delete(id);
       store.set("atlas.draft." + id, null);
@@ -2618,6 +2626,10 @@
   }, { passive: true });
   $("lightbox-close").addEventListener("click", closeLightbox);
   $("lightbox").addEventListener("click", (e) => { if (e.target === $("lightbox")) closeLightbox(); });
+  $("model-name").addEventListener("click", openModelSheet);
+  $("model-sheet-close").addEventListener("click", closeModelSheet);
+  $("model-sheet").addEventListener("click", (e) => { if (e.target === $("model-sheet")) closeModelSheet(); });
+  $("model-search").addEventListener("input", renderModelList);
 
   function closeMenu() { $("task-menu").classList.add("hidden"); $("menu-btn").setAttribute("aria-expanded", "false"); }
   $("menu-btn").addEventListener("click", (e) => {

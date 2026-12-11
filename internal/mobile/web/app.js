@@ -2638,9 +2638,14 @@
     $("menu-btn").setAttribute("aria-expanded", String(open));
     if (open) { const first = $("task-menu").querySelector("button:not(.hidden):not(:disabled)"); if (first) first.focus(); }
   });
-  document.addEventListener("click", (e) => { if (!$("task-menu").contains(e.target)) closeMenu(); });
+  document.addEventListener("click", (e) => {
+    if (!$("task-menu").contains(e.target)) closeMenu();
+    if (!$("slash-menu").contains(e.target) && e.target !== $("prompt")) closeSlashMenu();
+  });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+      if (!$("model-sheet").classList.contains("hidden")) { closeModelSheet(); return; }
+      if (!$("slash-menu").classList.contains("hidden")) { closeSlashMenu(); return; }
       if (!$("lightbox").classList.contains("hidden")) { closeLightbox(); return; }
       if (!$("task-menu").classList.contains("hidden")) { closeMenu(); $("menu-btn").focus(); }
     }

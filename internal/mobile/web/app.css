@@ -747,6 +747,6 @@ button.row, summary.row, label.row { cursor: pointer; }
 .transfer-code { font-size: 26px; text-align: center; margin: 12px 0 0; }
 .update-bar {
   position: fixed; left: 50%; transform: translateX(-50%); top: max(var(--s2), env(safe-area-inset-top)); z-index: 60;
-  display: flex; align-items: center; gap: var(--s2); padding: 4px 4px 4px var(--s4); border-radius: var(--r-pill);
-  background: var(--bg); border: 1px solid var(--line); box-shadow: var(--shadow); font-size: 15px; max-width: calc(100% - 32px);
+  display: flex; align-items: center; gap: var(--s2); padding: 4px 6px 4px 14px; border-radius: var(--r-pill);
+  background: var(--bg-2); border: 1px solid var(--line-strong); box-shadow: var(--shadow); font-size: 14px; max-width: calc(100% - 32px);
 }

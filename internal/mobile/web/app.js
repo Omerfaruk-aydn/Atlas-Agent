@@ -1220,6 +1220,75 @@
       toast(t("model_failed") + ": " + e.message, true);
     }
   }
+
+  const SLASH_COMMANDS = [
+    { cmd: "/model", descKey: "slash_model", run: () => openModelSheet() },
+    { cmd: "/screen", descKey: "slash_screen", run: () => { if (screen.open && state.view === "screen") closeScreen(); else openScreen(); } },
+    { cmd: "/preview", descKey: "slash_preview", run: () => $("m-preview").click() },
+    { cmd: "/pause", descKey: "slash_pause", run: () => control("pause", $("m-pause")) },
+    { cmd: "/resume", descKey: "slash_resume", run: () => control("resume", $("m-resume")) },
+    { cmd: "/refresh", descKey: "slash_refresh", run: () => manualRetry() },
+    { cmd: "/compact", descKey: "slash_compact", run: () => compactSession() },
+    { cmd: "/review", descKey: "slash_review", promptKey: "slash_review" },
+    { cmd: "/test", descKey: "slash_test", promptKey: "slash_test" },
+    { cmd: "/fix", descKey: "slash_fix", promptKey: "slash_fix" },
+    { cmd: "/explain", descKey: "slash_explain", promptKey: "slash_explain" },
+    { cmd: "/sessions", descKey: "slash_sessions", run: () => goBack() },
+    { cmd: "/settings", descKey: "slash_settings", run: () => openSettings() },
+  ];
+
+  function filteredSlashCommands() {
+    const val = $("prompt").value;
+    if (!val.startsWith("/") || val.includes("\n") || val.includes(" ")) return [];
+    const q = val.toLowerCase();
+    return SLASH_COMMANDS.filter((c) => c.cmd.startsWith(q));
+  }
+
+  function closeSlashMenu() {
+    $("slash-menu").classList.add("hidden");
+  }
+
+  function executeSlashCommand(item) {
+    haptic();
+    const ta = $("prompt");
+    closeSlashMenu();
+    if (item.run) {
+      ta.value = "";
+      autoGrow();
+      saveDraft();
+      updateComposer();
+      item.run();
+      return;
+    }
+    ta.value = item.prompt || t(item.promptKey);
+    autoGrow();
+    saveDraft();
+    updateComposer();
+    ta.focus();
+  }
+
+  function renderSlashMenu() {
+    const items = filteredSlashCommands();
+    const menu = $("slash-menu");
+    if (!items.length || state.conn !== "connected") {
+      closeSlashMenu();
+      return;
+    }
+    if (state.slashIdx >= items.length) state.slashIdx = 0;
+    menu.replaceChildren();
+    items.forEach((item, idx) => {
+      const b = el("button", "slash-item" + (idx === state.slashIdx ? " active" : ""));
+      b.type = "button";
+      b.setAttribute("role", "option");
+      b.setAttribute("aria-selected", String(idx === state.slashIdx));
+      b.append(el("span", "slash-cmd", item.cmd), el("span", "slash-desc", t(item.descKey)));
+      b.addEventListener("click", () => executeSlashCommand(item));
+      menu.append(b);
+    });
+    menu.classList.remove("hidden");
+  }
+
+  // ---------- Composer ----------
   function updateComposer() {
     const online = state.conn === "connected";
     const ta = $("prompt");
@@ -1231,7 +1300,6 @@
     $("mic-btn").disabled = !online || !state.current;
     if (!online) $("composer-note").textContent = t("offline_note");
     else if ($("composer-note").textContent === t("offline_note")) $("composer-note").textContent = "";
-    renderQuickChips();
   }
   function autoGrow() {
     const ta = $("prompt");

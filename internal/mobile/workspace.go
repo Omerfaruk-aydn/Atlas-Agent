@@ -14,6 +14,7 @@ import (
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/app"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/computer"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/config"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/engineering"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/message"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/permission"
@@ -95,6 +96,115 @@ func (b appBackend) WorkflowControl(ctx context.Context, id string, control engi
 		Payload: engineering.WorkflowChanged{SessionID: id, Revision: snapshot.Revision},
 	})
 	return nil
+}
+
+func (b appBackend) ModelState(_ context.Context) (ModelState, error) {
+	if b.app == nil || b.app.Store() == nil || b.app.Store().Config() == nil {
+		return ModelState{Models: []ModelOption{}}, errors.New("config not initialized")
+	}
+	cfg := b.app.Store().Config()
+	active := cfg.Models[config.SelectedModelTypeLarge]
+	state := ModelState{
+		Provider: active.Provider,
+		Model:    active.Model,
+		Name:     active.Model,
+		Effort:   active.ReasoningEffort,
+		Models:   []ModelOption{},
+	}
+	for id, p := range cfg.Providers.Seq2() {
+		if p.Disable || len(p.Models) == 0 {
+			continue
+		}
+		pName := strings.TrimSpace(p.Name)
+		if pName == "" {
+			pName = id
+		}
+		for _, m := range p.Models {
+			mName := strings.TrimSpace(m.Name)
+			if mName == "" {
+				mName = m.ID
+			}
+			var levels []string
+			var defEffort string
+			if m.CanReason && len(m.ReasoningLevels) > 0 {
+				levels = append([]string(nil), m.ReasoningLevels...)
+				defEffort = m.DefaultReasoningEffort
+			}
+			isActive := id == active.Provider && m.ID == active.Model
+			if isActive {
+				state.Name = mName
+				state.EffortLevels = levels
+				state.DefaultEffort = defEffort
+			}
+			state.Models = append(state.Models, ModelOption{
+				Provider:      id,
+				ProviderName:  pName,
+				Model:         m.ID,
+				Name:          mName,
+				Active:        isActive,
+				EffortLevels:  levels,
+				DefaultEffort: defEffort,
+			})
+		}
+	}
+	slices.SortFunc(state.Models, func(a, b ModelOption) int {
+		if c := cmp.Compare(strings.ToLower(a.ProviderName), strings.ToLower(b.ProviderName)); c != 0 {
+			return c
+		}
+		return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
+	return state, nil
+}
+
+func (b appBackend) SetModel(ctx context.Context, provider, model, effort string) (ModelState, error) {
+	if b.app == nil || b.app.Store() == nil || b.app.Store().Config() == nil {
+		return ModelState{Models: []ModelOption{}}, errors.New("config not initialized")
+	}
+	cfg := b.app.Store().Config()
+	p, ok := cfg.Providers.Get(provider)
+	if !ok || p.Disable {
+		return ModelState{}, errors.New("unknown or disabled provider")
+	}
+	target := cfg.GetModel(provider, model)
+	if target == nil {
+		return ModelState{}, errors.New("unknown model for provider")
+	}
+	active := cfg.Models[config.SelectedModelTypeLarge]
+	isAuto := effort == config.ReasoningEffortAuto
+	if effort != "" {
+		if !target.CanReason || (isAuto && len(target.ReasoningLevels) == 0) || (len(target.ReasoningLevels) > 0 && !isAuto && !slices.Contains(target.ReasoningLevels, effort)) {
+			return ModelState{}, errors.New("model does not support that reasoning effort")
+		}
+	} else if active.ReasoningEffort == config.ReasoningEffortAuto && target.CanReason && len(target.ReasoningLevels) > 0 {
+		effort = config.ReasoningEffortAuto
+	} else if active.Provider == provider && active.Model == model {
+		effort = active.ReasoningEffort
+	} else {
+		effort = target.DefaultReasoningEffort
+	}
+	var selected config.SelectedModel
+	if active.Provider == provider && active.Model == model {
+		selected = active
+	}
+	selected.Provider = provider
+	selected.Model = model
+	selected.ReasoningEffort = effort
+	if err := b.app.Store().UpdatePreferredModel(config.ScopeWorkspace, config.SelectedModelTypeLarge, selected); err != nil {
+		return ModelState{}, err
+	}
+	if b.app.AgentCoordinator != nil {
+		if err := b.app.UpdateAgentModel(ctx); err != nil {
+			return ModelState{}, err
+		}
+	}
+	return b.ModelState(ctx)
+}
+
+func (b appBackend) AgentSummarize(ctx context.Context, sessionID string) error {
+	if b.app == nil || b.app.AgentCoordinator == nil {
+		return errors.New("agent coordinator not initialized")
+	}
+	return b.app.AgentCoordinator.Summarize(ctx, sessionID)
 }
 
 // FromApp adapts the running local app: the backend, the event stream (the

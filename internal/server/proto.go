@@ -1360,6 +1360,54 @@ func (c *controllerV1) handlePostWorkspaceAgentSessionPromptClear(w http.Respons
 	w.WriteHeader(http.StatusOK)
 }
 
+// handlePostWorkspaceAgentSessionPromptEdit edits the prompt queue for a
+// session (take back the last prompt, remove one, or reorder).
+//
+//	@Summary		Edit prompt queue
+//	@Tags			agent
+//	@Param			id		path	string					true	"Workspace ID"
+//	@Param			sid		path	string					true	"Session ID"
+//	@Param			request	body	proto.QueueOpRequest	true	"Queue edit"
+//	@Success		200		{object}	proto.QueueOpResponse
+//	@Failure		400		{object}	proto.Error
+//	@Failure		404		{object}	proto.Error
+//	@Router			/workspaces/{id}/agent/sessions/{sid}/prompts/edit [post]
+func (c *controllerV1) handlePostWorkspaceAgentSessionPromptEdit(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	sid := r.PathValue("sid")
+	var req proto.QueueOpRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		c.server.logError(r, "Failed to decode request", "error", err)
+		jsonError(w, http.StatusBadRequest, "failed to decode request")
+		return
+	}
+	switch req.Op {
+	case "dequeue_last":
+		prompt, ok, err := c.backend.DequeueLast(id, sid)
+		if err != nil {
+			c.handleError(w, r, err)
+			return
+		}
+		jsonEncode(w, proto.QueueOpResponse{OK: ok, Prompt: prompt})
+	case "remove":
+		ok, err := c.backend.RemoveQueued(id, sid, req.Index)
+		if err != nil {
+			c.handleError(w, r, err)
+			return
+		}
+		jsonEncode(w, proto.QueueOpResponse{OK: ok})
+	case "reorder":
+		ok, err := c.backend.ReorderQueue(id, sid, req.From, req.To)
+		if err != nil {
+			c.handleError(w, r, err)
+			return
+		}
+		jsonEncode(w, proto.QueueOpResponse{OK: ok})
+	default:
+		jsonError(w, http.StatusBadRequest, "unknown queue operation")
+	}
+}
+
 // handleGetWorkspaceAgentSessionGoal reports the autonomous run of a session.
 //
 //	@Summary		Get session goal

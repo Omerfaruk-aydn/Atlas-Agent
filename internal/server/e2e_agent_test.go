@@ -217,6 +217,9 @@ func (c *scriptedCoordinator) IsSessionBusy(string) bool                        
 func (c *scriptedCoordinator) QueuedPrompts(string) int                         { return 0 }
 func (c *scriptedCoordinator) QueuedPromptsList(string) []string                { return nil }
 func (c *scriptedCoordinator) ClearQueue(string)                                {}
+func (c *scriptedCoordinator) DequeueLast(string) (string, bool)                { return "", false }
+func (c *scriptedCoordinator) RemoveQueued(string, int) bool                    { return false }
+func (c *scriptedCoordinator) ReorderQueue(string, int, int) bool               { return false }
 func (c *scriptedCoordinator) Summarize(context.Context, string) error          { return nil }
 func (c *scriptedCoordinator) StartGoal(context.Context, string, string) error  { return nil }
 func (c *scriptedCoordinator) ClearGoal(context.Context, string) error          { return nil }

@@ -1061,43 +1061,163 @@
     $("screen-btn").classList.toggle("hidden", !screenAllowed());
     for (const id of ["m-pause", "m-resume", "m-preview", "m-screen"]) $(id).disabled = !online;
     $("stop-btn").classList.toggle("hidden", !(wf.available && s.busy && online));
-    let model = "";
-    for (const m of (d && d.messages) || []) if (m.model) model = m.model;
-    $("model-name").textContent = model;
-    $("model-name").title = model;
-    $("model-name").classList.toggle("hidden", !online);
+    let model = (state.models && (state.models.name || state.models.model)) || "";
+    if (!model) {
+      for (const m of (d && d.messages) || []) if (m.model) model = m.model;
+    }
+    const hasModelPicker = !!(state.models && state.models.list && state.models.list.length);
+    const modelLabel = model || (hasModelPicker ? t("switch_model") : "");
+    $("model-label").textContent = modelLabel;
+    $("model-name").title = modelLabel;
+    $("model-name").disabled = !online;
+    $("model-name").classList.toggle("hidden", !online || !modelLabel);
     renderPendingPane();
     updateComposer();
     if (d) renderActivity();
     if (lost && !wasLost) toBottom();
   }
 
-  // ---------- Composer ----------
-  function renderQuickChips() {
-    const box = $("quick-chips");
-    const online = state.conn === "connected";
-    const empty = !$("prompt").value.trim();
-    const show = online && !!state.current && empty && state.view === "chat" && !state.pendingOpen;
-    box.classList.toggle("hidden", !show);
-    if (!show || box.childElementCount) return;
-    const chips = [
-      { key: "chip_continue", text: t("chip_continue") },
-      { key: "chip_tests", text: t("chip_tests") },
-      { key: "chip_compact", text: "/compact" },
-      { key: "chip_diff", text: t("chip_diff") },
-    ];
-    for (const ch of chips) {
-      const b = button("quick-chip", t(ch.key));
-      b.addEventListener("click", () => {
-        haptic();
-        const ta = $("prompt");
-        ta.value = ch.text;
-        autoGrow();
-        saveDraft();
-        updateComposer();
-        ta.focus();
-      });
-      box.append(b);
+  // ---------- Models & Slash Commands ----------
+  async function loadModels() {
+    try {
+      const data = await api("/api/models");
+      state.models = {
+        provider: data.provider || "",
+        model: data.model || "",
+        name: data.name || data.model || "",
+        effort: data.effort || "",
+        defaultEffort: data.default_effort || "",
+        effortLevels: Array.isArray(data.effort_levels) ? data.effort_levels : [],
+        list: Array.isArray(data.models) ? data.models : [],
+      };
+      renderTaskChrome();
+      if (!$("model-sheet").classList.contains("hidden")) renderModelList();
+    } catch (_) {}
+  }
+
+  function renderEffortBar() {
+    const bar = $("effort-bar");
+    const levels = (state.models && state.models.effortLevels) || [];
+    if (!levels.length || !state.models.provider || !state.models.model) {
+      bar.classList.add("hidden");
+      bar.replaceChildren();
+      return;
+    }
+    bar.classList.remove("hidden");
+    bar.replaceChildren();
+    const head = el("div", "effort-head");
+    head.append(el("span", "", t("effort_label")));
+    bar.append(head);
+    const pills = el("div", "effort-pills");
+    pills.setAttribute("role", "radiogroup");
+    pills.setAttribute("aria-label", t("effort_label"));
+    const activeEffort = state.models.effort || state.models.defaultEffort || "";
+    const choices = ["auto", ...levels];
+    for (const lvl of choices) {
+      const isActive = lvl === activeEffort;
+      const b = el("button", "effort-pill" + (isActive ? " active" : ""), lvl === "auto" ? t("effort_auto") : lvl);
+      b.type = "button";
+      b.setAttribute("role", "radio");
+      b.setAttribute("aria-checked", String(isActive));
+      b.addEventListener("click", () => selectEffort(lvl));
+      pills.append(b);
+    }
+    bar.append(pills);
+  }
+
+  async function selectEffort(effort) {
+    if (!state.models.provider || !state.models.model) return;
+    haptic();
+    try {
+      const data = await act("/api/model", { provider: state.models.provider, model: state.models.model, effort });
+      state.models = {
+        provider: data.provider || state.models.provider,
+        model: data.model || state.models.model,
+        name: data.name || state.models.name,
+        effort: data.effort || "",
+        defaultEffort: data.default_effort || "",
+        effortLevels: Array.isArray(data.effort_levels) ? data.effort_levels : state.models.effortLevels,
+        list: Array.isArray(data.models) ? data.models : state.models.list,
+      };
+      renderEffortBar();
+      renderTaskChrome();
+      toast(t("effort_switched", effort === "auto" ? t("effort_auto") : effort));
+    } catch (e) {
+      toast(t("model_failed") + ": " + e.message, true);
+    }
+  }
+
+  function renderModelList() {
+    renderEffortBar();
+    const box = $("model-list");
+    const q = ($("model-search").value || "").trim().toLowerCase();
+    const items = (state.models.list || []).filter((m) => {
+      if (!q) return true;
+      return (m.name + " " + m.model + " " + m.provider_name + " " + m.provider).toLowerCase().includes(q);
+    });
+    box.replaceChildren();
+    if (!items.length) {
+      box.append(el("p", "muted small", t("model_empty")));
+      return;
+    }
+    const groups = new Map();
+    for (const m of items) {
+      const key = m.provider_name || m.provider;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(m);
+    }
+    for (const [providerName, list] of groups.entries()) {
+      const grp = el("div", "model-group");
+      grp.append(el("div", "model-group-title", providerName));
+      for (const m of list) {
+        const active = m.provider === state.models.provider && m.model === state.models.model;
+        const btn = el("button", "model-opt" + (active ? " active" : ""));
+        btn.type = "button";
+        btn.setAttribute("role", "option");
+        btn.setAttribute("aria-selected", String(active));
+        const left = el("div");
+        left.append(el("div", "", m.name || m.model));
+        if (m.name && m.name !== m.model) left.append(el("div", "model-opt-id", m.model));
+        btn.append(left);
+        if (active) btn.append(el("span", "model-opt-check", "✓"));
+        btn.addEventListener("click", () => selectModel(m.provider, m.model));
+        grp.append(btn);
+      }
+      box.append(grp);
+    }
+  }
+
+  function openModelSheet() {
+    haptic();
+    $("model-search").value = "";
+    $("model-sheet").classList.remove("hidden");
+    renderModelList();
+    loadModels();
+    setTimeout(() => $("model-search").focus(), 40);
+  }
+
+  function closeModelSheet() {
+    $("model-sheet").classList.add("hidden");
+  }
+
+  async function selectModel(provider, model) {
+    haptic();
+    try {
+      const data = await act("/api/model", { provider, model });
+      state.models = {
+        provider: data.provider || provider,
+        model: data.model || model,
+        name: data.name || model,
+        effort: data.effort || "",
+        defaultEffort: data.default_effort || "",
+        effortLevels: Array.isArray(data.effort_levels) ? data.effort_levels : [],
+        list: Array.isArray(data.models) ? data.models : state.models.list,
+      };
+      closeModelSheet();
+      renderTaskChrome();
+      toast(t("model_switched", state.models.name || model));
+    } catch (e) {
+      toast(t("model_failed") + ": " + e.message, true);
     }
   }
   function updateComposer() {

@@ -56,9 +56,12 @@ func (s *stubCoordinator) IsBusy() bool  { return false }
 func (s *stubCoordinator) IsSessionBusy(id string) bool {
 	return s.busy[id]
 }
-func (s *stubCoordinator) QueuedPrompts(string) int          { return 0 }
-func (s *stubCoordinator) QueuedPromptsList(string) []string { return nil }
-func (s *stubCoordinator) ClearQueue(string)                 {}
+func (s *stubCoordinator) QueuedPrompts(string) int           { return 0 }
+func (s *stubCoordinator) QueuedPromptsList(string) []string  { return nil }
+func (s *stubCoordinator) ClearQueue(string)                  {}
+func (s *stubCoordinator) DequeueLast(string) (string, bool)  { return "", false }
+func (s *stubCoordinator) RemoveQueued(string, int) bool      { return false }
+func (s *stubCoordinator) ReorderQueue(string, int, int) bool { return false }
 func (s *stubCoordinator) Summarize(context.Context, string) error {
 	return nil
 }

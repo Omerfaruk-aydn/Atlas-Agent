@@ -698,7 +698,7 @@ button.row, summary.row, label.row { cursor: pointer; }
 
 /* Live screen viewer. */
 .screen-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: var(--s2) var(--gutter) calc(var(--s2) + env(safe-area-inset-bottom)); gap: var(--s2); }
-.screen-bar { display: flex; align-items: center; gap: var(--s2); min-height: 28px; font-size: 14px; }
+.screen-bar { display: flex; align-items: center; gap: var(--s2); min-height: 28px; font-size: 13.5px; }
 .screen-state { font-weight: 600; }
 .screen-metrics { margin-left: auto; color: var(--text-2); font-variant-numeric: tabular-nums; text-align: right; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dot.ok { background: var(--ok); }
@@ -706,7 +706,7 @@ button.row, summary.row, label.row { cursor: pointer; }
 .dot.idle { background: var(--control); }
 .screen-viewport {
   position: relative; flex: none; align-self: center; width: 100%; aspect-ratio: 16 / 9; min-height: 0; overflow: auto; border-radius: var(--r-card); border: 1px solid var(--line);
-  background: var(--bg-2); -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-x pan-y pinch-zoom;
+  background: var(--code-bg); -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-x pan-y pinch-zoom;
 }
 .screen-viewport:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
 .screen-viewport canvas { display: block; width: 100%; height: auto; max-width: none; image-rendering: auto; }

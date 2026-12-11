@@ -251,24 +251,19 @@
   <div class="scroll pending-pane hidden" id="pending-pane" tabindex="-1"></div>
 
   <form class="composer" id="composer" novalidate>
-    <div class="quick-chips hidden" id="quick-chips" role="group"></div>
-    <div class="attach-chip hidden" id="attach-chip">
-      <img class="attach-thumb hidden" id="attach-thumb" alt="">
-      <svg id="attach-icon" aria-hidden="true"><use href="#i-file"/></svg>
-      <span class="attach-name" id="attach-name"></span>
-      <span class="attach-state" id="attach-state" role="status"></span>
-      <button class="icon-btn small" id="attach-remove" type="button" data-i18n-label="remove_attachment"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
-    </div>
-    <div class="composer-row">
-      <label class="icon-btn round" id="attach-label">
-        <input type="file" id="attach" accept="image/png,image/jpeg,image/gif,image/webp,text/plain,application/pdf" class="sr-only" data-i18n-label="attach">
-        <svg aria-hidden="true"><use href="#i-clip"/></svg>
-      </label>
-      <button class="icon-btn round hidden" id="mic-btn" type="button" aria-pressed="false" data-i18n-label="voice_input"><svg aria-hidden="true"><use href="#i-mic"/></svg></button>
+    <div class="slash-menu hidden" id="slash-menu" role="listbox"></div>
+    <span class="composer-note" id="composer-note" role="status"></span>
+    <div class="composer-card">
+      <div class="attach-chip hidden" id="attach-chip">
+        <img class="attach-thumb hidden" id="attach-thumb" alt="">
+        <svg id="attach-icon" aria-hidden="true"><use href="#i-file"/></svg>
+        <span class="attach-name" id="attach-name"></span>
+        <span class="attach-state" id="attach-state" role="status"></span>
+        <button class="icon-btn small" id="attach-remove" type="button" data-i18n-label="remove_attachment"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+      </div>
       <div class="prompt-box">
         <label class="sr-only" for="prompt" data-i18n="message"></label>
         <textarea id="prompt" rows="1" maxlength="16000" enterkeyhint="enter"></textarea>
-        <button class="send-btn" type="submit" id="send" data-i18n-label="send"><svg aria-hidden="true"><use href="#i-send"/></svg></button>
       </div>
     </div>
     <div class="composer-meta">

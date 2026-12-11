@@ -708,13 +708,12 @@ button.row, summary.row, label.row { cursor: pointer; }
   position: relative; flex: none; align-self: center; width: 100%; aspect-ratio: 16 / 9; min-height: 0; overflow: auto; border-radius: var(--r-card); border: 1px solid var(--line);
   background: var(--code-bg); -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-x pan-y pinch-zoom;
 }
-.screen-viewport:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
 .screen-viewport canvas { display: block; width: 100%; height: auto; max-width: none; image-rendering: auto; }
 .screen-viewport.zoomed canvas { width: calc(var(--zoom, 1) * 100%); }
 .screen-viewport.stale canvas { opacity: .45; filter: grayscale(1); }
 .screen-overlay {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s2);
-  padding: var(--s4); text-align: center; background: color-mix(in srgb, var(--bg) 70%, transparent); color: var(--text); font-size: 15px;
+  padding: var(--s4); text-align: center; background: color-mix(in srgb, var(--bg) 78%, transparent); color: var(--text); font-size: 14px;
 }
 .screen-overlay p { margin: 0; max-width: 34ch; }
 .screen-overlay svg { color: var(--warn); }

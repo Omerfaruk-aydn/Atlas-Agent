@@ -505,6 +505,8 @@ func (c *controllerV1) handlePostWorkspaceRemoteStart(w http.ResponseWriter, r *
 
 	if prev := c.server.remoteManager().set(id, &remoteEntry{
 		gw:          gw,
+		mode:        mode,
+		wanProvider: wanProvider,
 		lan:         req.LAN,
 		selectedLAN: req.LANAddress,
 	}); prev != nil && prev.gw != nil {

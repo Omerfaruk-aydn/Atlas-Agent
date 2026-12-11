@@ -113,3 +113,24 @@ func TestWorkspaceRemoteLifecycle(t *testing.T) {
 	require.False(t, st.Running)
 	require.Equal(t, "off", st.Mode)
 }
+
+func TestWorkspaceRemoteWANValidation(t *testing.T) {
+	t.Setenv("ATLAS_DEVICES_DIR", t.TempDir())
+
+	c, wsID := buildAgentWorkspace(t, nil)
+	t.Cleanup(func() { c.server.remote.closeAll() })
+
+	// Invalid WAN provider should return 400.
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/workspaces/"+wsID+"/remote/start", bytes.NewBufferString(`{"mode":"wan","wan_provider":"unknown"}`))
+	req.SetPathValue("id", wsID)
+	rec := httptest.NewRecorder()
+	c.handlePostWorkspaceRemoteStart(rec, req)
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+
+	// Relay mode without URL should return 400.
+	req = httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/workspaces/"+wsID+"/remote/start", bytes.NewBufferString(`{"mode":"wan","wan_provider":"relay"}`))
+	req.SetPathValue("id", wsID)
+	rec = httptest.NewRecorder()
+	c.handlePostWorkspaceRemoteStart(rec, req)
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+}

@@ -86,6 +86,8 @@ type remotePreviewsRequest struct {
 
 type remoteEntry struct {
 	gw          *mobile.Gateway
+	mode        string
+	wanProvider string
 	lan         bool
 	selectedLAN string
 }
@@ -189,6 +191,22 @@ func buildRemotePairing(gw *mobile.Gateway) (*RemotePairing, error) {
 		QRDataURL: qrData,
 		ExpiresAt: exp.Unix(),
 	}, nil
+}
+
+func tailscaleAvailable() bool {
+	_, err := exec.LookPath("tailscale")
+	return err == nil
+}
+
+func (c *controllerV1) configuredRelayURL(wsID string) string {
+	ws, err := c.backend.GetWorkspace(wsID)
+	if err != nil || ws.Cfg == nil {
+		return ""
+	}
+	if ccfg := ws.Cfg.Config(); ccfg != nil {
+		return strings.TrimSpace(ccfg.Tools.Devices.MobileRelayURL)
+	}
+	return ""
 }
 
 func (c *controllerV1) remoteStatus(wsID string, includePairing bool) (RemoteStatus, error) {

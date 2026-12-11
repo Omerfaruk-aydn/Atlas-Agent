@@ -235,13 +235,16 @@ func (a *AssistantMessageItem) isPulsing() bool {
 }
 
 // pulseProgress returns 1 right when the item was created, decaying
-// linearly to 0 over assistantPulseDuration.
+// with an ease-out cubic to 0 over assistantPulseDuration, so the fade
+// spends most of its time near rest instead of stepping evenly.
 func (a *AssistantMessageItem) pulseProgress() float64 {
 	elapsed := time.Since(a.bornAt)
 	if elapsed >= assistantPulseDuration {
 		return 0
 	}
-	return 1 - float64(elapsed)/float64(assistantPulseDuration)
+	t := float64(elapsed) / float64(assistantPulseDuration)
+	inv := 1 - t
+	return inv * inv * inv
 }
 
 // pulseTickCmd schedules the next redraw for the entrance pulse. It reuses

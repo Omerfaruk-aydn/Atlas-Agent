@@ -6,7 +6,9 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/config"

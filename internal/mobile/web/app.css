@@ -641,13 +641,14 @@ button.row, summary.row, label.row { cursor: pointer; }
 .row-details[open] .chev { transform: rotate(90deg); }
 .details-body { padding: 0 var(--s4) var(--s4) 48px; font-size: 14px; }
 .details-body p { margin: 0 0 var(--s2); }
-.segmented { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; margin: 0 var(--s4) var(--s3); background: var(--bg-2); border-radius: var(--r-input); }
-.segmented label { position: relative; display: grid; place-items: center; min-height: 40px; border-radius: 9px; cursor: pointer; font-size: 15px; color: var(--text-2); }
+.segmented { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 3px; margin: 0 var(--s4) 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+.segmented label { position: relative; display: grid; place-items: center; min-height: 36px; border-radius: 7px; cursor: pointer; font-size: 14px; color: var(--text-2); }
 .segmented input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
-.segmented label:has(input:checked) { background: var(--bg); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
-.segmented label:has(input:focus-visible) { outline: 3px solid var(--brand); outline-offset: 1px; }
-.switch { appearance: none; -webkit-appearance: none; width: 52px; height: 32px; border-radius: 16px; background: var(--control); position: relative; flex: none; margin: 0; cursor: pointer; }
-.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+.segmented label:has(input:checked) { background: var(--bg-3); color: var(--text); font-weight: 600; }
+:root[data-theme="light"] .segmented label:has(input:checked) { background: var(--bg-2); }
+.segmented label:has(input:focus-visible) { outline: 2px solid var(--brand); outline-offset: 1px; }
+.switch { appearance: none; -webkit-appearance: none; width: 48px; height: 28px; border-radius: 14px; background: var(--control); position: relative; flex: none; margin: 0; cursor: pointer; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .22); }
 .switch:checked { background: var(--brand); }
 .switch:checked::after { transform: translateX(20px); }
 .switch:disabled { opacity: .45; cursor: default; }

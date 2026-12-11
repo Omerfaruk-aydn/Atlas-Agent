@@ -24,7 +24,7 @@ func NewSubmissionItem(sty *styles.Styles, id string) *SubmissionItem {
 		anim: anim.New(anim.Settings{
 			ID: id, Label: sty.Text("Waiting for response"), NoScramble: true,
 			LabelColor: sty.WorkingLabelColor, Suffix: common.Elapsed,
-			SuffixColor: sty.WorkingTimerColor,
+			SuffixColor: sty.WorkingTimerColor, FPS: 60, Frozen: motionFrozen(sty),
 		}),
 	}
 }

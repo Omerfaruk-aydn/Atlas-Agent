@@ -159,6 +159,12 @@ type baseToolMessageItem struct {
 	sty             *styles.Styles
 	anim            *anim.Anim
 	expandedContent bool
+	// startedAt/finishedAt bound the tool's wall-clock run for the
+	// header duration label. startedAt is set on construction;
+	// finishedAt is stamped when a result lands (and nowhere else, so
+	// replayed history with no live start shows no duration).
+	startedAt  time.Time
+	finishedAt time.Time
 }
 
 var _ Expandable = (*baseToolMessageItem)(nil)

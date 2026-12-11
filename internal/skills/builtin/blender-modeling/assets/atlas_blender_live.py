@@ -72,6 +72,13 @@ def fresh_namespace():
         ns["kit"] = importlib.reload(atlas_bpy_kit)
     except Exception as exc:  # The kit is optional; say why it is missing.
         ns["kit_error"] = f"{type(exc).__name__}: {exc}"
+    try:
+        import importlib
+        import atlas_pro_kit
+
+        ns["prokit"] = importlib.reload(atlas_pro_kit)
+    except Exception as exc:
+        ns["prokit_error"] = f"{type(exc).__name__}: {exc}"
     return ns
 
 

@@ -250,8 +250,16 @@ func (c *controllerV1) remoteStatus(wsID string, includePairing bool) (RemoteSta
 	st.Devices = toRemoteDevices(gw.Auth.Devices())
 
 	switch {
+	case gw.UsesTunnel():
+		st.Mode = "tunnel"
+		if st.WANProvider == "" {
+			st.WANProvider = "cloudflared"
+		}
 	case gw.UsesFunnel():
 		st.Mode = "funnel"
+		if st.WANProvider == "" {
+			st.WANProvider = "tailscale"
+		}
 	case gw.UsesRelay():
 		st.Mode = "relay"
 	case e.lan:

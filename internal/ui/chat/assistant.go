@@ -665,7 +665,42 @@ func (a *AssistantMessageItem) cachedError(width int) string {
 // boundary problem §4.4 of the design note flags. The bordered
 // ThinkingBox style is applied on top of the (already-windowed)
 // lines so the visual box matches what the user sees today.
+// thinkingSummary returns the one-line preview shown once thinking
+// finishes and the block is collapsed: the first non-empty sentence of
+// the reasoning, truncated to the box width. Short reasoning (≤3
+// rendered lines) keeps rendering verbatim instead.
+func (a *AssistantMessageItem) thinkingSummary(source string, width int) string {
+	text := strings.TrimSpace(source)
+	if text == "" {
+		return ""
+	}
+	// First sentence-ish chunk: up to the first period/newline boundary.
+	chunk := text
+	if idx := strings.IndexAny(text, ".\n"); idx > 24 {
+		chunk = text[:idx+1]
+	}
+	chunk = strings.Join(strings.Fields(chunk), " ")
+	if lipgloss.Width(chunk) > width {
+		chunk = ansi.Truncate(chunk, width, "…")
+	}
+	return chunk
+}
+
 func (a *AssistantMessageItem) renderThinking(thinking string, width int) string {
+	// Finished + collapsed: one-line summary instead of the raw tail.
+	// Active thinking and expanded views keep the full box.
+	if a.thinkingViewMode == thinkingCollapsed && !a.message.IsThinking() {
+		if summary := a.thinkingSummary(thinking, max(10, width-24)); summary != "" {
+			head := a.sty.Messages.ThinkingFooterTitle.Render(a.sty.Text("Thought"))
+			dur := ""
+			if d := a.message.ThinkingDuration(); d.String() != "0s" {
+				dur = " " + a.sty.Messages.ThinkingFooterDuration.Render(d.String()) + " ·"
+			}
+			line := head + dur + " " + a.sty.Messages.ThinkingTruncationHint.Render(summary+"  [space]")
+			a.thinkingBoxHeight = 1
+			return a.sty.Messages.ThinkingBox.Width(width).Render(line)
+		}
+	}
 	renderer := common.QuietMarkdownRenderer(a.sty, width)
 	rendered := a.streamingThinking.Render(thinking, width, renderer)
 	rendered = strings.TrimSpace(rendered)

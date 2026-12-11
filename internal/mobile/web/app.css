@@ -652,11 +652,11 @@ button.row, summary.row, label.row { cursor: pointer; }
 .switch:checked { background: var(--brand); }
 .switch:checked::after { transform: translateX(20px); }
 .switch:disabled { opacity: .45; cursor: default; }
-.danger-group { margin-top: var(--s6); border-color: transparent; }
-.row.danger { color: var(--danger); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); border-radius: 0; }
+.danger-group { margin-top: var(--s6); }
+.row.danger { color: var(--danger); }
 .row.danger svg { color: var(--danger); }
-.confirm { padding: var(--s3) var(--s4) var(--s4); background: var(--danger-bg); border-radius: 0 0 var(--r-card) var(--r-card); }
-.confirm p { margin: 0 0 var(--s3); }
+.confirm { padding: var(--s3) var(--s4) var(--s4); background: var(--danger-bg); border-top: 1px solid var(--line); }
+.confirm p { margin: 0 0 var(--s3); font-size: 14px; }
 .confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
 
 @media (prefers-reduced-motion: no-preference) {

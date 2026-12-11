@@ -783,7 +783,7 @@ var thinkingVerbs = []string{
 
 func (a *AssistantMessageItem) renderSpinning() string {
 	if a.message.IsThinking() {
-		a.anim.SetLabel(a.sty.Text("Thinking"))
+		a.anim.SetLabel(a.sty.Text(thinkingVerbs[int(time.Now().Unix()/4)%len(thinkingVerbs)]))
 	} else if a.message.IsSummaryMessage {
 		a.anim.SetLabel(a.sty.Text("Summarizing"))
 	}
@@ -879,6 +879,11 @@ func (a *AssistantMessageItem) clearCache() {
 // When the message carries no thinking text the toggle is a no-op:
 // there is nothing to expand, and mutating the view mode would
 // thrash the thinking-section cache key for no visible benefit.
+// IsExpanded reports whether the thinking block is beyond collapsed.
+func (a *AssistantMessageItem) IsExpanded() bool {
+	return a.thinkingViewMode != thinkingCollapsed
+}
+
 func (a *AssistantMessageItem) ToggleExpanded() bool {
 	if strings.TrimSpace(a.message.ReasoningContent().Thinking) == "" {
 		return a.thinkingViewMode != thinkingCollapsed

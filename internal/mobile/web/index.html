@@ -265,11 +265,17 @@
         <label class="sr-only" for="prompt" data-i18n="message"></label>
         <textarea id="prompt" rows="1" maxlength="16000" enterkeyhint="enter"></textarea>
       </div>
-    </div>
-    <div class="composer-meta">
-      <span class="model" id="model-name"></span>
-      <span class="composer-note" id="composer-note" role="status"></span>
-      <button class="stop-btn hidden" id="stop-btn" type="button"><span class="stop-ico"><svg aria-hidden="true"><use href="#i-stop"/></svg></span><span data-i18n="stop"></span></button>
+      <div class="composer-toolbar">
+        <label class="composer-tool" id="attach-label">
+          <input type="file" id="attach" accept="image/png,image/jpeg,image/gif,image/webp,text/plain,application/pdf" class="sr-only" data-i18n-label="attach">
+          <svg aria-hidden="true"><use href="#i-plus"/></svg>
+        </label>
+        <button class="model hidden" id="model-name" type="button" data-i18n-label="switch_model"><span id="model-label"></span><svg class="model-caret" aria-hidden="true"><use href="#i-caret-down"/></svg></button>
+        <span class="composer-spacer" aria-hidden="true"></span>
+        <button class="composer-tool hidden" id="mic-btn" type="button" aria-pressed="false" data-i18n-label="voice_input"><svg aria-hidden="true"><use href="#i-mic"/></svg></button>
+        <button class="stop-btn hidden" id="stop-btn" type="button" data-i18n-label="stop"><span class="stop-ico"><svg aria-hidden="true"><use href="#i-stop"/></svg></span><span class="sr-only" data-i18n="stop"></span></button>
+        <button class="send-btn" type="submit" id="send" data-i18n-label="send"><svg aria-hidden="true"><use href="#i-arrow-up"/></svg></button>
+      </div>
     </div>
   </form>
 </section>
@@ -372,6 +378,19 @@
     <p class="foot-note" id="set-version"></p>
   </div>
 </section>
+<div class="sheet-backdrop hidden" id="model-sheet" role="dialog" aria-modal="true" aria-labelledby="model-sheet-title">
+  <div class="sheet-panel">
+    <div class="sheet-head">
+      <h2 id="model-sheet-title" data-i18n="switch_model"></h2>
+      <button class="icon-btn" id="model-sheet-close" type="button" data-i18n-label="close"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="effort-bar hidden" id="effort-bar"></div>
+    <div class="sheet-search">
+      <input id="model-search" type="search" autocomplete="off" data-i18n-placeholder="model_search">
+    </div>
+    <div class="model-list" id="model-list" role="listbox"></div>
+  </div>
+</div>
 <div class="lightbox hidden" id="lightbox" role="dialog" aria-modal="true" aria-labelledby="lightbox-close">
   <button class="icon-btn lightbox-close" id="lightbox-close" type="button" data-i18n-label="close"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
   <img id="lightbox-img" alt="">

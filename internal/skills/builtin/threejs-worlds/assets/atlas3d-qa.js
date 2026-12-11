@@ -27,7 +27,7 @@ function installAtlas3D(opts) {
     const buf = new Uint8Array(w * h * 4);
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, buf);
     const gx = 96, gy = 54, counts = new Map();
-    let n = 0, sum = 0, sum2 = 0, edges = 0, pairs = 0;
+    let n = 0, sum = 0, sum2 = 0, edges = 0, pairs = 0, dark = 0, bright = 0;
     const lum = new Float32Array(gx * gy);
     for (let j = 0; j < gy; j++) {
       for (let i = 0; i < gx; i++) {
@@ -35,6 +35,8 @@ function installAtlas3D(opts) {
         const k = (y * w + x) * 4, r = buf[k], g = buf[k + 1], b = buf[k + 2];
         const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
         lum[j * gx + i] = l; n++; sum += l; sum2 += l * l;
+        if (l < 12) dark++;
+        if (l > 245) bright++;
         const key = (r >> 4) << 8 | (g >> 4) << 4 | (b >> 4);
         counts.set(key, (counts.get(key) || 0) + 1);
         if (i > 0) { pairs++; if (Math.abs(l - lum[j * gx + i - 1]) > 12) edges++; }

@@ -21,11 +21,24 @@ type kindInfo struct {
 // are what the pattern alone justifies; a proof test is what raises
 // confidence, never the severity.
 var kindTable = map[string]kindInfo{
-	"hardcoded-credential":   {"CWE-798", SeverityHigh, "Hard-coded credential"},
-	"weak-crypto":            {"CWE-327", SeverityMedium, "Use of a broken or risky cryptographic algorithm"},
-	"insecure-tls":           {"CWE-295", SeverityHigh, "Certificate verification disabled"},
-	"sql-injection-risk":     {"CWE-89", SeverityHigh, "Possible SQL injection"},
-	"command-injection-risk": {"CWE-78", SeverityHigh, "Possible OS command injection"},
+	"hardcoded-credential":     {"CWE-798", SeverityHigh, "Hard-coded credential"},
+	"secret-in-build-arg":      {"CWE-798", SeverityHigh, "Credential baked into Dockerfile layer"},
+	"weak-crypto":              {"CWE-327", SeverityMedium, "Use of a broken or risky cryptographic algorithm"},
+	"insecure-tls":             {"CWE-295", SeverityHigh, "Certificate verification disabled"},
+	"sql-injection-risk":       {"CWE-89", SeverityHigh, "Possible SQL injection"},
+	"command-injection-risk":   {"CWE-78", SeverityHigh, "Possible OS command injection"},
+	"code-injection-risk":      {"CWE-94", SeverityCritical, "Possible arbitrary code injection"},
+	"ci-script-injection":      {"CWE-94", SeverityCritical, "Untrusted expression in CI workflow script"},
+	"xss-risk":                 {"CWE-79", SeverityHigh, "Possible cross-site scripting (XSS)"},
+	"path-traversal-risk":      {"CWE-22", SeverityHigh, "Possible path traversal"},
+	"ssrf-risk":                {"CWE-918", SeverityHigh, "Possible server-side request forgery (SSRF)"},
+	"insecure-deserialization": {"CWE-502", SeverityHigh, "Insecure deserialization"},
+	"pipe-to-shell":            {"CWE-829", SeverityHigh, "Remote script piped directly to shell"},
+	"prototype-pollution-risk": {"CWE-1321", SeverityMedium, "Prototype pollution risk"},
+	"container-root-user":      {"CWE-250", SeverityMedium, "Container runs as root"},
+	"overprivileged-workflow":  {"CWE-250", SeverityMedium, "Overprivileged workflow permissions"},
+	"unpinned-base-image":      {"CWE-1104", SeverityLow, "Unpinned :latest container base image"},
+	"unpinned-action":          {"CWE-829", SeverityLow, "Unpinned third-party CI action"},
 }
 
 const dependencyCWE = "CWE-1395"

@@ -419,6 +419,22 @@ func (c *controllerV1) handlePostWorkspaceRemoteStart(w http.ResponseWriter, r *
 		}
 	case "wan":
 		opts.LAN = false
+		opts.Listen = "127.0.0.1:0"
+		switch wanProvider {
+		case "cloudflared", "tailscale":
+			opts.RelayURL = ""
+		case "relay":
+			if strings.TrimSpace(opts.RelayURL) == "" {
+				http.Error(w, "relay URL is required for relay mode", http.StatusBadRequest)
+				return
+			}
+		default:
+			http.Error(w, "invalid WAN provider", http.StatusBadRequest)
+			return
+		}
+	default:
+		opts.LAN = false
+		opts.RelayURL = ""
 		if opts.Listen == "" {
 			opts.Listen = "127.0.0.1:0"
 		}
@@ -428,6 +444,63 @@ func (c *controllerV1) handlePostWorkspaceRemoteStart(w http.ResponseWriter, r *
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
+	}
+
+	if mode == "wan" {
+		switch wanProvider {
+		case "cloudflared":
+			if _, err := gw.StartCloudflareTunnel(r.Context()); err != nil {
+				_ = gw.Close()
+				http.Error(w, err.Error(), http.StatusBadGateway)
+				return
+			}
+		case "tailscale":
+			ready := tsfunnel.Inspect(r.Context(), tsfunnel.CLI{}, tsfunnel.SystemServiceState)
+			if !ready.Ready() {
+				_ = gw.Close()
+				msg := string(ready.Problem)
+				if msg == "" {
+					msg = "Tailscale is not ready; install and sign into Tailscale first"
+				}
+				http.Error(w, msg, http.StatusBadRequest)
+				return
+			}
+			mgr := &tsfunnel.Manager{
+				CLI:       tsfunnel.CLI{},
+				StateFile: filepath.Join(config.GlobalDevicesDir(), "tailscale-funnel.json"),
+			}
+			plan, err := mgr.Prepare(r.Context(), ready)
+			if err != nil {
+				_ = gw.Close()
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			var linkMu sync.Mutex
+			var link *tsfunnel.Link
+			port, err := gw.ServeFunnel(r.Context(), plan.HostHeader(), func() error {
+				linkMu.Lock()
+				l := link
+				linkMu.Unlock()
+				if l == nil {
+					return nil
+				}
+				return l.Close()
+			})
+			if err != nil {
+				_ = gw.Close()
+				http.Error(w, err.Error(), http.StatusBadGateway)
+				return
+			}
+			l, err := mgr.Start(r.Context(), plan, port, tsfunnel.NewProgress())
+			if err != nil {
+				_ = gw.Close()
+				http.Error(w, err.Error(), http.StatusBadGateway)
+				return
+			}
+			linkMu.Lock()
+			link = l
+			linkMu.Unlock()
+		}
 	}
 
 	if prev := c.server.remoteManager().set(id, &remoteEntry{

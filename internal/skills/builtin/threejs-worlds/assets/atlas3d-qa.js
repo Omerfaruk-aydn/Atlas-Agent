@@ -77,6 +77,7 @@ function installAtlas3D(opts) {
     try { px = pixels(); } catch (e) { add('pixels', false, String(e)); }
     if (px) {
       add('nonblank', px.lumStd > 3 && px.dominant < 0.97, `lumStd ${px.lumStd}, dominant colour ${px.dominant}`);
+      add('clipping', px.blackRatio <= 0.90 && px.whiteRatio <= 0.35, `blackRatio ${px.blackRatio}, whiteRatio ${px.whiteRatio}`, true);
       add('detail', px.entropy >= 3 && px.dominant <= 0.6 && px.edgeDensity >= 0.03, `entropy ${px.entropy} bits, dominant ${px.dominant}, edges ${px.edgeDensity}`, true);
       add('exposure', px.lumMean > 18 && px.lumMean < 235 && px.contrast > 40, `mean ${px.lumMean}, p95-p5 ${px.contrast}`, true);
     }
@@ -120,6 +121,8 @@ function installAtlas3D(opts) {
       add('viewport_fit', issues.length === 0, issues.join('; ') || `${cw}x${ch}`);
     }
     add('budget', counts.calls <= budget.calls && counts.triangles <= budget.triangles, `${counts.calls} draw calls (max ${budget.calls}), ${counts.triangles} triangles (max ${budget.triangles})`);
+    const span = bounds.isEmpty() ? 0 : bounds.getSize(new THREE.Vector3()).length();
+    add('framing', meshes === 0 || span > 0.01, bounds.isEmpty() ? 'empty bounds' : `span ${span.toFixed(2)}, minY ${bounds.min.y.toFixed(2)}`, true);
     for (const [name, fn] of Object.entries(opts.checks || {})) {
       try {
         const r = fn();

@@ -45,6 +45,34 @@ type Host interface {
 	RunAgent(ctx context.Context, req AgentRequest) (AgentResult, error)
 }
 
+// ToolRequest is one programmatic call_tool() invocation from inside a script.
+type ToolRequest struct {
+	Name string
+	Args map[string]any
+}
+
+// ToolResult is what the host returns for a programmatic tool call.
+type ToolResult struct {
+	Text  string
+	Value any
+	IsErr bool
+}
+
+// ToolInfo is a compact summary of one tool available to list_tools().
+type ToolInfo struct {
+	Name     string
+	Summary  string
+	Required []string
+}
+
+// ToolHost is an optional interface that a Host may implement to enable
+// programmatic tool calling (Code Mode) via call_tool, parallel_tools, and
+// list_tools inside the sandbox.
+type ToolHost interface {
+	RunTool(ctx context.Context, req ToolRequest) (ToolResult, error)
+	ListTools(ctx context.Context, query string) ([]ToolInfo, error)
+}
+
 // Limits bound one run. Zero fields take the defaults.
 type Limits struct {
 	MaxAgents int           // Agent calls in total. Default 16.

@@ -150,6 +150,24 @@ type AgentMessage struct {
 	Attachments []Attachment `json:"attachments,omitempty"`
 }
 
+// QueueOpRequest edits a session's prompt queue from a frontend.
+// Op is "dequeue_last", "remove", or "reorder".
+type QueueOpRequest struct {
+	SessionID string `json:"session_id"`
+	Op        string `json:"op"`
+	Index     int    `json:"index,omitempty"`
+	From      int    `json:"from,omitempty"`
+	To        int    `json:"to,omitempty"`
+}
+
+// QueueOpResponse reports the result of a queue edit. Prompt carries the
+// removed prompt text for dequeue_last so the frontend can restore it to the
+// editor.
+type QueueOpResponse struct {
+	OK     bool   `json:"ok"`
+	Prompt string `json:"prompt,omitempty"`
+}
+
 // ShellCommandRequest represents a request to run a shell command directly.
 type ShellCommandRequest struct {
 	SessionID string `json:"session_id"`

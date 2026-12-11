@@ -1336,9 +1336,39 @@
     st.className = "attach-state" + (u.state === "failed" ? " bad" : "");
     st.textContent = u.state === "uploading" ? t("uploading") : u.state === "failed" ? t("upload_failed") + (u.error ? ": " + u.error : "") : fmtSize(u.size);
   }
+  async function compactSession() {
+    if (!state.current || state.conn !== "connected" || state.sending) return;
+    haptic();
+    const id = state.current;
+    state.sending = true;
+    $("composer-note").textContent = t("compacting");
+    updateComposer();
+    try {
+      await act("/api/sessions/" + encodeURIComponent(id) + "/compact", {});
+      if (state.current === id) {
+        $("composer-note").textContent = "";
+        toast(t("compacted"));
+        await loadTask(id, false);
+      }
+    } catch (e) {
+      if (state.current === id) $("composer-note").textContent = "";
+      toast(t("compact_failed") + ": " + e.message, true);
+    } finally {
+      state.sending = false;
+      updateComposer();
+    }
+  }
   async function sendPrompt() {
     const text = $("prompt").value.trim();
     if (!text || !state.current || state.sending || state.conn !== "connected") return;
+    if (text.toLowerCase() === "/compact") {
+      $("prompt").value = "";
+      autoGrow();
+      saveDraft();
+      updateComposer();
+      compactSession();
+      return;
+    }
     haptic();
     const id = state.current;
     state.sending = true;

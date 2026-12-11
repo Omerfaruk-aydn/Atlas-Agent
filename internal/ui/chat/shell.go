@@ -301,7 +301,7 @@ func (s *ShellItem) RawRender(width int) string {
 	// When finished, hidden lines are below, so show the notice after.
 	if truncatedCount > 0 && !s.pending && !s.expandedContent {
 		body.WriteString(s.sty.Messages.ShellTruncation.Render(
-			fmt.Sprintf(s.sty.Text("… %d more lines"), truncatedCount),
+			fmt.Sprintf(s.sty.Text("… (%d lines hidden) [click or space to expand]"), truncatedCount),
 		))
 		return header + "\n" + body.String()
 	}

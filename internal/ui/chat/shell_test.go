@@ -115,7 +115,7 @@ func TestCompletedShellItemShowsHeadAndAccurateCount(t *testing.T) {
 	require.Len(t, lines, 12)
 	require.Equal(t, "$ seq 12", lines[0])
 	require.Equal(t, []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"}, lines[1:11])
-	require.Equal(t, "… 2 more lines", lines[11])
+	require.Equal(t, "… (2 lines hidden) [click or space to expand]", lines[11])
 }
 
 func TestShellOutputWindows(t *testing.T) {

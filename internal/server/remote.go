@@ -215,8 +215,13 @@ func (c *controllerV1) remoteStatus(wsID string, includePairing bool) (RemoteSta
 		lanAddrs = []mobile.HomeNetworkAddress{}
 	}
 	st := RemoteStatus{
-		Mode:         "off",
-		URLs:         []string{},
+		Mode: "off",
+		URLs: []string{},
+		WANProviders: RemoteWANProviders{
+			Cloudflared: mobile.CloudflaredAvailable(),
+			Tailscale:   tailscaleAvailable(),
+			RelayURL:    c.configuredRelayURL(wsID),
+		},
 		LANAddresses: lanAddrs,
 		Pending:      []RemotePendingDevice{},
 		Devices:      []RemoteDevice{},
@@ -233,6 +238,7 @@ func (c *controllerV1) remoteStatus(wsID string, includePairing bool) (RemoteSta
 	gw := e.gw
 	st.Running = true
 	st.SelectedLAN = e.selectedLAN
+	st.WANProvider = e.wanProvider
 	st.URLs = gw.URLs()
 	if st.URLs == nil {
 		st.URLs = []string{}

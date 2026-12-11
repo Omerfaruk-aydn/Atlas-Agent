@@ -681,11 +681,11 @@ button.row, summary.row, label.row { cursor: pointer; }
 @keyframes typing-bounce { 0%, 80%, 100% { transform: translateY(0); opacity: .45; } 40% { transform: translateY(-3px); opacity: 1; } }
 
 @media (orientation: landscape) and (max-height: 500px) {
-  .pair-art { max-width: 200px; margin: 0 auto; }
-  .display { font-size: 26px; margin-top: var(--s2); }
+  .pair-art { max-width: 180px; margin: 0 auto; }
+  .display { font-size: 22px; margin-top: var(--s2); }
 }
 
-.chat-image { display: block; margin-top: 12px; border-radius: 12px; overflow: hidden; }
+.chat-image { display: block; margin-top: 10px; border-radius: 12px; overflow: hidden; }
 .chat-image img { display: block; width: 100%; height: auto; max-height: 480px; object-fit: contain; }
 
 /* Chat / live screen switch. */

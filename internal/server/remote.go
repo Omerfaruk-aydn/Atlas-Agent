@@ -13,6 +13,7 @@ import (
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/config"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/mobile"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/tsfunnel"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/version"
 )
 
@@ -41,6 +42,13 @@ type RemoteDevice struct {
 	LastSeen  int64  `json:"last_seen"`
 	Previews  bool   `json:"previews"`
 	UserAgent string `json:"user_agent,omitempty"`
+}
+
+// RemoteWANProviders describes which internet-facing transports are available on this host.
+type RemoteWANProviders struct {
+	Cloudflared bool   `json:"cloudflared"`
+	Tailscale   bool   `json:"tailscale"`
+	RelayURL    string `json:"relay_url,omitempty"`
 }
 
 // RemoteStatus describes the phone control gateway state for a workspace.

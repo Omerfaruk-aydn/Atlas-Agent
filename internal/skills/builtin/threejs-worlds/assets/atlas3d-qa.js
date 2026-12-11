@@ -51,6 +51,7 @@ function installAtlas3D(opts) {
       lumMean: +mean.toFixed(1), lumStd: +Math.sqrt(Math.max(0, sum2 / n - mean * mean)).toFixed(1),
       contrast: +(sorted[Math.floor(n * 0.95)] - sorted[Math.floor(n * 0.05)]).toFixed(1),
       entropy: +entropy.toFixed(2), dominant: +dominant.toFixed(2), edgeDensity: +(edges / pairs).toFixed(3),
+      blackRatio: +(dark / n).toFixed(2), whiteRatio: +(bright / n).toFixed(2),
     };
   }
 
@@ -64,6 +65,7 @@ function installAtlas3D(opts) {
     let renderError = '';
     info.autoReset = false; info.reset();
     try { render(); } catch (e) { renderError = String((e && e.message) || e); }
+    const glErr = gl && typeof gl.getError === 'function' ? gl.getError() : 0;
     const counts = { calls: info.render.calls, triangles: info.render.triangles, geometries: info.memory.geometries, textures: info.memory.textures, programs: (info.programs || []).length };
     info.autoReset = autoReset;
     add('render', !renderError, renderError);

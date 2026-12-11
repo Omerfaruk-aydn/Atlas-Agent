@@ -2690,8 +2690,18 @@
     } catch (e) { toast(t("failed") + ": " + e.message, true); }
   });
 
-  $("prompt").addEventListener("input", () => { autoGrow(); saveDraft(); updateComposer(); });
-  $("prompt").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sendPrompt(); } });
+  $("prompt").addEventListener("input", () => { autoGrow(); saveDraft(); updateComposer(); state.slashIdx = 0; renderSlashMenu(); });
+  $("prompt").addEventListener("keydown", (e) => {
+    if (!$("slash-menu").classList.contains("hidden")) {
+      const items = filteredSlashCommands();
+      if (items.length) {
+        if (e.key === "ArrowDown") { e.preventDefault(); state.slashIdx = (state.slashIdx + 1) % items.length; renderSlashMenu(); return; }
+        if (e.key === "ArrowUp") { e.preventDefault(); state.slashIdx = (state.slashIdx - 1 + items.length) % items.length; renderSlashMenu(); return; }
+        if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") { e.preventDefault(); executeSlashCommand(items[state.slashIdx]); return; }
+      }
+    }
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sendPrompt(); }
+  });
   $("prompt").addEventListener("focus", () => { if (nearBottom()) setTimeout(toBottom, 250); });
   $("composer").addEventListener("submit", (e) => { e.preventDefault(); sendPrompt(); });
   $("attach").addEventListener("change", async (e) => {

@@ -262,6 +262,9 @@ func (c *controllerV1) remoteStatus(wsID string, includePairing bool) (RemoteSta
 		}
 	case gw.UsesRelay():
 		st.Mode = "relay"
+		if st.WANProvider == "" {
+			st.WANProvider = "relay"
+		}
 	case e.lan:
 		st.Mode = "lan"
 	default:
@@ -308,7 +311,39 @@ func (c *controllerV1) handlePostWorkspaceRemoteStart(w http.ResponseWriter, r *
 		}
 	}
 
-	if req.LANAddress != "" && !mobile.IsHomeNetworkAddress(req.LANAddress) {
+	mode := strings.ToLower(strings.TrimSpace(req.Mode))
+	if mode == "" {
+		if req.LAN {
+			mode = "lan"
+		} else {
+			mode = "local"
+		}
+	}
+	wanProvider := strings.ToLower(strings.TrimSpace(req.WANProvider))
+	switch mode {
+	case "local":
+		req.LAN = false
+	case "lan":
+		req.LAN = true
+	case "tunnel":
+		mode = "wan"
+		wanProvider = "cloudflared"
+	case "funnel":
+		mode = "wan"
+		wanProvider = "tailscale"
+	case "relay":
+		mode = "wan"
+		wanProvider = "relay"
+	case "wan":
+		if wanProvider == "" {
+			wanProvider = "auto"
+		}
+	default:
+		http.Error(w, "invalid mode", http.StatusBadRequest)
+		return
+	}
+
+	if mode == "lan" && req.LANAddress != "" && !mobile.IsHomeNetworkAddress(req.LANAddress) {
 		http.Error(w, "invalid LAN address", http.StatusBadRequest)
 		return
 	}

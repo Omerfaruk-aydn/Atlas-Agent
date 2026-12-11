@@ -411,12 +411,13 @@ func (c *controllerV1) handlePostWorkspaceRemoteStart(w http.ResponseWriter, r *
 	switch mode {
 	case "lan":
 		opts.LAN = true
+		opts.RelayURL = ""
 		if req.LANAddress != "" {
 			opts.Listen = net.JoinHostPort(req.LANAddress, "0")
 		} else if opts.Listen == "" {
 			opts.Listen = "0.0.0.0:0"
 		}
-	} else {
+	case "wan":
 		opts.LAN = false
 		if opts.Listen == "" {
 			opts.Listen = "127.0.0.1:0"

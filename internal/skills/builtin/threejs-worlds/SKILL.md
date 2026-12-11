@@ -43,18 +43,14 @@ disagree, the request wins. If this is not 3D work, unload this guide.
    in generation. Height and density follow a distribution (falloff from a
    centre, lognormal sizes), never uniform noise on a perfect grid. Per-instance
    colour from the palette, brightness x0.94-1.06.
-3. **Materials.** `MeshStandardMaterial`; roughness 0.75-0.9 for masonry,
-   0.2-0.35 for glass. Named material roles shared across objects (body, trim,
-   glass, emissive, ground). Canvas-drawn textures for windows and signs, UVs
-   scaled to world size so they never stretch.
-4. **Light.** Environment map first (`PMREMGenerator` + `RoomEnvironment` or
-   a baked sky), then a warm directional key and a cool `HemisphereLight` fill
-   at about 3:1. Never a lone `AmbientLight`. Tight shadow camera fitted to the
-   scene, `normalBias` 0.02-0.05.
-5. **Atmosphere and finish.** Fog colour equal to the horizon colour; one
-   time-of-day keyframe table drives sky, fog, lights, exposure and bloom.
-   Post only as finish: bloom on emissive above threshold, optional AO, SMAA,
-   vignette. Check the frame with post on and off.
+3. **Materials.** `MeshStandardMaterial` / `MeshPhysicalMaterial` with real PBR depth — never flat 2D `ctx.fillRect()` brick cartoons. Copy `assets/atlas3d-pbr.js` (`createPBRTextureSet(THREE, preset)`) so every hero surface has matched `map` (`SRGBColorSpace`), Sobel `normalMap`, `roughnessMap`, and `aoMap`. Named material roles shared across objects (body, trim, glass, emissive, ground), UVs scaled to world size.
+4. **Light & Reflections.** Never use `RoomEnvironment` on outdoor scenes (it reflects a grey indoor studio box). Copy `assets/atlas3d-sky-pmrem.js` (`createSkyPMREM(THREE, renderer)`) to bake the true sky gradient and sun into `scene.environment`, then pair a warm `DirectionalLight` key and cool `HemisphereLight` fill (~3:1) with a tight shadow camera (`normalBias` 0.02-0.05). Never a lone `AmbientLight`.
+5. **Atmosphere, AO & Finish.** Fog colour equal to the horizon colour; one time-of-day keyframe table drives sky, fog, lights, exposure, bloom, and `createSkyPMREM.update(...)`. Include `GTAOPass` (Ground Truth Ambient Occlusion) + 4x MSAA `EffectComposer` + `OutputPass` so contacts and crevices are grounded.
+6. **Concept-First & Blender-First Hybrid Pipeline.**
+   - For flagship scenes, generate 1 concept moodboard via `image_generate` first and critique captures side-by-side against its palette, silhouette, and lighting.
+   - Use `assets_3d` (Poly Haven CC0) to download real `.hdr` studio/outdoor HDRIs, 4K PBR texture sets, and CC0 `.glb` props/foliage instead of hand-coding low-detail primitives.
+   - Copy `assets/atlas3d-render-kit.js` (`loadHDRIEnvironment`, `createShowcaseComposer` with 4x MSAA + `GTAOPass`, `createContactShadowPlane`, `createAutomotiveMaterials`, `createReflectiveWater`), `assets/atlas3d-director.js` (`createCinematicDirector` 40 deg lens + bounding-box Rule-of-Thirds presets), and `assets/atlas3d-showroom.js` (`createShowroomFloor`, `createHotspotManager`, `createAnimationController`, `createShowroomHUD`).
+   - For complex hero models (cars like a Golf GTI, architecture, ships, vehicles, creatures, sculptures), when the `blender` tool is available, model with `prokit` (`atlas_pro_kit.py`) in Blender, export `.glb` via `prokit.auto_uv_and_export_glb()`, and load via `GLTFLoader` instead of stacking primitive boxes/cylinders in JS.
 
 Glow, fog and darkness never stand in for missing geometry. If a shape only
 reads because it glows, build the shape.

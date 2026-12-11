@@ -183,7 +183,8 @@ def journal(code, label):
                      "# Rebuild: blender --background --factory-startup --python .atlas/blender/live/journal.py\n"
                      "import sys, os, math\nimport bpy, bmesh\nimport numpy as np\nfrom mathutils import Vector, Matrix\n"
                      "ROOT = os.getcwd()\nsys.path.insert(0, os.path.join(ROOT, '.atlas', 'blender'))\n"
-                     "try:\n    import atlas_bpy_kit as kit\nexcept ImportError:\n    pass\n")
+                     "try:\n    import atlas_bpy_kit as kit\nexcept ImportError:\n    pass\n"
+                     "try:\n    import atlas_pro_kit as prokit\nexcept ImportError:\n    pass\n")
         fh.write(f"\n# --- exec {STATE['execs']}: {label} ({time.strftime('%H:%M:%S')}) ---\n")
         fh.write("exec(compile(" + repr(code) + ", " + repr(label) + ", 'exec'))\n")
 

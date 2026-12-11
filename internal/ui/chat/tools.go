@@ -197,6 +197,7 @@ func newBaseToolMessageItem(
 		result:                   result,
 		status:                   status,
 		hasCappedWidth:           hasCappedWidth,
+		startedAt:                time.Now(),
 	}
 	t.anim = anim.New(anim.Settings{
 		ID:          toolCall.ID,
@@ -205,6 +206,8 @@ func newBaseToolMessageItem(
 		GradColorB:  sty.WorkingGradToColor,
 		LabelColor:  sty.WorkingLabelColor,
 		CycleColors: true,
+		FPS:         60,
+		Frozen:      motionFrozen(sty),
 	})
 
 	return t

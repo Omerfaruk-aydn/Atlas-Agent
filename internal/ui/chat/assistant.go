@@ -222,6 +222,9 @@ const assistantPulseDuration = 500 * time.Millisecond
 // Only a message appended live in response to a just-received event should
 // call this. Implements chat.Freshenable.
 func (a *AssistantMessageItem) MarkJustArrived() {
+	if motionFrozen(a.sty) {
+		return
+	}
 	a.bornAt = time.Now()
 }
 

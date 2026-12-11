@@ -467,6 +467,9 @@ func (a *Anim) Stop() {
 
 // Animate advances the animation to the next step.
 func (a *Anim) Animate(msg StepMsg) tea.Cmd {
+	if a.frozen {
+		return nil
+	}
 	if msg.ID != a.id {
 		return nil
 	}

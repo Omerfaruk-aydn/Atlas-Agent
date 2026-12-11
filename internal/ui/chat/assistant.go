@@ -744,8 +744,9 @@ func (a *AssistantMessageItem) renderThinking(thinking string, width int) string
 	a.thinkingBoxHeight = lipgloss.Height(result)
 
 	var footer string
-	// if thinking is done add the thought for footer
-	if !a.message.IsThinking() || len(a.message.ToolCalls()) > 0 {
+	// if thinking is done add the thought for footer (expanded views
+	// only; the collapsed summary already carries the duration)
+	if a.thinkingViewMode != thinkingCollapsed && (!a.message.IsThinking() || len(a.message.ToolCalls()) > 0) {
 		duration := a.message.ThinkingDuration()
 		if duration.String() != "0s" {
 			footer = a.sty.Messages.ThinkingFooterTitle.Render(a.sty.Text("Thought for ")) +
@@ -772,6 +773,12 @@ func (a *AssistantMessageItem) renderThinking(thinking string, width int) string
 func (a *AssistantMessageItem) renderMarkdown(content string, width int) string {
 	renderer := common.MarkdownRenderer(a.sty, width)
 	return a.streamingContent.Render(content, width, renderer)
+}
+
+// thinkingVerbs cycle while the model is reasoning so a long wait reads as
+// alive rather than stuck. The label changes roughly every four seconds.
+var thinkingVerbs = []string{
+	"Thinking", "Cooking", "Working", "Noodling", "Pondering", "Crunching",
 }
 
 func (a *AssistantMessageItem) renderSpinning() string {

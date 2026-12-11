@@ -448,9 +448,15 @@ func (a *Anim) Width() (w int) {
 // live chain (e.g. reloading a session whose message never got a Finish
 // part) would run two chains concurrently and render a doubled animation.
 func (a *Anim) Start() tea.Cmd {
+	if a.frozen {
+		return nil
+	}
 	a.gen.Add(1)
 	return a.Step()
 }
+
+// Frozen reports whether this animation is pinned to a static frame.
+func (a *Anim) Frozen() bool { return a.frozen }
 
 // Stop kills any in-flight tick chain without starting a new one. It bumps
 // the generation so outstanding StepMsgs no longer match; the next one to

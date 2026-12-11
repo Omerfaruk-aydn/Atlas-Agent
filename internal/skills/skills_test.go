@@ -1,6 +1,7 @@
 package skills
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -529,4 +530,35 @@ func TestBriefDescription(t *testing.T) {
 	require.True(t, strings.HasPrefix(got, "Use this skill to build dashboards from raw data."))
 	require.True(t, strings.HasSuffix(got, "."))
 	require.True(t, strings.HasSuffix(briefDescription(strings.Repeat("word ", 60)), "…"))
+}
+
+func TestToCompactPromptXMLAndSearch(t *testing.T) {
+	t.Parallel()
+
+	small := []*Skill{
+		{Name: "alpha", Description: "Alpha workflow helper", SkillFilePath: "/skills/alpha/SKILL.md"},
+		{Name: "beta", Description: "Beta helper", SkillFilePath: "/skills/beta/SKILL.md"},
+	}
+	require.Contains(t, ToCompactPromptXML(small, 0), "Alpha workflow helper")
+
+	many := make([]*Skill, 0, 60)
+	for i := range 60 {
+		many = append(many, &Skill{
+			Name:          fmt.Sprintf("skill-%02d", i),
+			Description:   fmt.Sprintf("Long detailed skill description number %d that should not bloat startup prompts.", i),
+			SkillFilePath: fmt.Sprintf("/tmp/skills/skill-%02d/SKILL.md", i),
+		})
+	}
+	many = append(many, &Skill{Name: "hidden-skill", Description: "Hidden", DisableModelInvocation: true})
+
+	compact := ToCompactPromptXML(many, 0)
+	require.Contains(t, compact, `mode="lazy"`)
+	require.Contains(t, compact, `count="60"`)
+	require.NotContains(t, compact, "should not bloat startup prompts")
+	require.NotContains(t, compact, "hidden-skill")
+	require.Less(t, len(compact), 1500)
+
+	hits := Search(many, "skill-15", 5)
+	require.NotEmpty(t, hits)
+	require.Equal(t, "skill-15", hits[0].Name)
 }

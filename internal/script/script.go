@@ -109,6 +109,11 @@ type Result struct {
 	Log string
 	// Agents is how many agent() calls ran.
 	Agents int
+	// ToolCalls is how many programmatic tool calls ran inside the sandbox.
+	ToolCalls int
+	// IntermediateBytes is the total raw bytes of tool outputs processed inside
+	// the sandbox without entering the parent LLM context.
+	IntermediateBytes int
 }
 
 // ErrBudget is returned (wrapped) when a script exceeds a limit.
@@ -116,10 +121,12 @@ var ErrBudget = errors.New("script budget exceeded")
 
 // run holds the state of one execution.
 type run struct {
-	host   Host
-	limits Limits
-	ctx    context.Context
-	agents atomic.Int64
+	host              Host
+	limits            Limits
+	ctx               context.Context
+	agents            atomic.Int64
+	toolCalls         atomic.Int64
+	intermediateBytes atomic.Int64
 
 	mu  sync.Mutex
 	log strings.Builder

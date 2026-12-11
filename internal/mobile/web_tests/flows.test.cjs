@@ -341,7 +341,7 @@ test("theme persists and follows the system; preview permission matches the devi
   await page.goto(url);
   await page.locator("#settings-btn").click();
   assert.ok(await page.locator('input[name="theme"][value="system"]').isChecked());
-  assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(20, 21, 25)", "system dark applies");
+  assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(38, 38, 36)", "system dark applies");
   await page.locator('label:has(input[value="light"])').click();
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "light");
   assert.equal(await page.evaluate(() => localStorage.getItem("atlas.theme")), "light");

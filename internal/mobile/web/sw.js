@@ -6,7 +6,7 @@
 // live. The shell is fetched from the network first and cached as one
 // versioned set, so an offline start never mixes new HTML with older CSS
 // or JavaScript.
-const SHELL = "atlas-shell-v6";
+const SHELL = "atlas-shell-v8";
 const FILES = ["/", "/app.js", "/app.css", "/icon.svg", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png", "/manifest.webmanifest"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== SHELL).map((k) => caches.delete(k)))).then(() => self.clients.claim())));

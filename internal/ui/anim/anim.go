@@ -173,6 +173,7 @@ type Anim struct {
 	suffix           func() string
 	suffixColor      color.Color
 	fps              int
+	frozen           bool
 
 	// gen identifies the currently armed tick chain. Start() bumps it and
 	// stamps every emitted StepMsg with the new value; Animate() drops ticks
@@ -208,6 +209,11 @@ func New(opts Settings) *Anim {
 		a.fps = opts.FPS
 	} else {
 		a.fps = fps
+	}
+	a.frozen = opts.Frozen
+	if a.frozen {
+		// Skip the birth stagger too: the static frame must be settled.
+		a.initialized.Store(true)
 	}
 	if opts.NoScramble {
 		a.cyclingCharWidth = 0

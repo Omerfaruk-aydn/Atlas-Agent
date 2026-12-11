@@ -731,12 +731,12 @@ button.row, summary.row, label.row { cursor: pointer; }
 /* Secure credential card. */
 .secret-row { display: flex; align-items: center; gap: var(--s2); }
 .secret-row .input { flex: 1; min-width: 0; font-family: var(--mono); letter-spacing: .02em; }
-.secret-row .icon-btn { flex: none; border: 1px solid var(--line); border-radius: var(--r-input); width: 48px; height: 48px; }
+.secret-row .icon-btn { flex: none; border: 1px solid var(--line); border-radius: var(--r-input); width: 44px; height: 44px; }
 .secret-row .icon-btn[aria-pressed="true"] { color: var(--brand-text); }
-.check-row { display: flex; gap: var(--s3); align-items: flex-start; margin-top: var(--s4); font-size: 15px; cursor: pointer; }
-.check-row input { width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--brand); flex: none; }
-.cred-note { margin: var(--s3) 0 0; color: var(--text-2); font-size: 14px; }
-.cred-expiry { color: var(--text-2); font-size: 14px; font-variant-numeric: tabular-nums; }
+.check-row { display: flex; gap: 10px; align-items: flex-start; margin-top: var(--s4); font-size: 14px; cursor: pointer; }
+.check-row input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--brand); flex: none; }
+.cred-note { margin: 12px 0 0; color: var(--text-2); font-size: 13px; line-height: 1.45; }
+.cred-expiry { color: var(--text-2); font-size: 13px; font-variant-numeric: tabular-nums; }
 
 /* Returned-control card. */
 .status-card .reason { margin: var(--s3) 0 0; padding: var(--s3); border-radius: 10px; background: var(--bg-2); font-size: 15px; overflow-wrap: anywhere; }

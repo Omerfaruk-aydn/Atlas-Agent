@@ -67,8 +67,12 @@ function installAtlas3D(opts) {
     try { render(); } catch (e) { renderError = String((e && e.message) || e); }
     const glErr = gl && typeof gl.getError === 'function' ? gl.getError() : 0;
     const counts = { calls: info.render.calls, triangles: info.render.triangles, geometries: info.memory.geometries, textures: info.memory.textures, programs: (info.programs || []).length };
+    try { render(); } catch (_) {}
+    const memLeak = info.memory.geometries > counts.geometries || info.memory.textures > counts.textures;
     info.autoReset = autoReset;
     add('render', !renderError, renderError);
+    add('webgl_errors', !gl || glErr === gl.NO_ERROR, glErr ? `gl.getError()=0x${glErr.toString(16)}` : '');
+    add('memory_stability', !memLeak, memLeak ? `GPU memory grew per frame (geom ${counts.geometries}->${info.memory.geometries}, tex ${counts.textures}->${info.memory.textures})` : `${counts.geometries} geom, ${counts.textures} tex`, true);
     let px = null;
     try { px = pixels(); } catch (e) { add('pixels', false, String(e)); }
     if (px) {

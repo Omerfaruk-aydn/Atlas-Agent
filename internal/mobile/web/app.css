@@ -716,12 +716,12 @@ button.row, summary.row, label.row { cursor: pointer; }
   padding: var(--s4); text-align: center; background: color-mix(in srgb, var(--bg) 78%, transparent); color: var(--text); font-size: 14px;
 }
 .screen-overlay p { margin: 0; max-width: 34ch; }
-.screen-overlay svg { color: var(--warn); }
-.screen-note { margin: 0; color: var(--text-2); font-size: 13px; min-height: 18px; }
+.screen-overlay svg { color: var(--warn-dot); }
+.screen-note { margin: 0; color: var(--text-2); font-size: 12.5px; min-height: 18px; }
 .screen-tools { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
-.screen-zoom { min-width: 48px; text-align: center; color: var(--text-2); font-variant-numeric: tabular-nums; font-size: 14px; }
-.screen-stop { margin-left: auto; min-height: 44px; display: inline-flex; gap: 6px; align-items: center; padding: 0 var(--s3); }
-.screen-stop svg { width: 18px; height: 18px; }
+.screen-zoom { min-width: 48px; text-align: center; color: var(--text-2); font-variant-numeric: tabular-nums; font-size: 13.5px; }
+.screen-stop { margin-left: auto; min-height: 40px; display: inline-flex; gap: 6px; align-items: center; padding: 0 12px; }
+.screen-stop svg { width: 16px; height: 16px; }
 .screen-pane.expanded {
   position: fixed; inset: 0; z-index: 40; background: var(--bg);
   padding: max(var(--s2), env(safe-area-inset-top)) max(var(--s2), env(safe-area-inset-right)) max(var(--s2), env(safe-area-inset-bottom)) max(var(--s2), env(safe-area-inset-left));

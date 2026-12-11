@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/pubsub"
 	"github.com/charlievieth/fastwalk"
@@ -335,6 +336,112 @@ func ToPromptXML(skills []*Skill) string {
 // builtinSkillPath is where a built-in skill named name lives.
 func builtinSkillPath(name string) string {
 	return BuiltinPrefix + name + "/SKILL.md"
+}
+
+const (
+	defaultInlineSkillLimit = 8
+	maxCompactSkillNames    = 48
+)
+
+// ToCompactPromptXML returns full inline skill descriptions when maxInline or
+// fewer invocable skills exist, and otherwise returns a bounded index whose
+// descriptions and paths can be searched lazily through tool_search.
+func ToCompactPromptXML(all []*Skill, maxInline int) string {
+	if maxInline <= 0 {
+		maxInline = defaultInlineSkillLimit
+	}
+	invocable := make([]*Skill, 0, len(all))
+	for _, s := range all {
+		if !s.DisableModelInvocation {
+			invocable = append(invocable, s)
+		}
+	}
+	if len(invocable) == 0 {
+		return ""
+	}
+	if len(invocable) <= maxInline {
+		return ToPromptXML(invocable)
+	}
+	names := make([]string, 0, len(invocable))
+	for _, s := range invocable {
+		names = append(names, s.Name)
+	}
+	slices.SortFunc(names, func(a, b string) int {
+		return strings.Compare(strings.ToLower(a), strings.ToLower(b))
+	})
+	shown := names[:min(len(names), maxCompactSkillNames)]
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "<available_skills count=\"%d\" mode=\"lazy\">\n", len(invocable))
+	sb.WriteString("Descriptions are omitted to save context (built-in paths: " + BuiltinPrefix + "<name>/SKILL.md).\n")
+	sb.WriteString("Call tool_search with {\"skills_query\":\"<keywords>\"} for matching descriptions and exact SKILL.md paths, then read one with view.\n")
+	sb.WriteString("Skills: " + escape(strings.Join(shown, ", ")))
+	if extra := len(names) - len(shown); extra > 0 {
+		fmt.Fprintf(&sb, " (+%d more; search via tool_search)", extra)
+	}
+	sb.WriteString("\n</available_skills>")
+	return sb.String()
+}
+
+// Search ranks invocable skills matching query for lazy discovery.
+func Search(all []*Skill, query string, limit int) []*Skill {
+	if limit <= 0 {
+		limit = defaultInlineSkillLimit
+	}
+	if limit > 20 {
+		limit = 20
+	}
+	q := strings.ToLower(strings.TrimSpace(query))
+	tokens := strings.FieldsFunc(q, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-' && r != '_'
+	})
+
+	type match struct {
+		skill *Skill
+		score int
+	}
+	var hits []match
+	for _, s := range all {
+		if s.DisableModelInvocation {
+			continue
+		}
+		if len(tokens) == 0 {
+			hits = append(hits, match{skill: s, score: 1})
+			continue
+		}
+		nameLow := strings.ToLower(s.Name)
+		descLow := strings.ToLower(s.Description)
+		score := 0
+		if nameLow == q {
+			score += 100
+		} else if q != "" && strings.Contains(nameLow, q) {
+			score += 60
+		}
+		for _, tok := range tokens {
+			if strings.Contains(nameLow, tok) {
+				score += 35
+			}
+			if strings.Contains(descLow, tok) {
+				score += 10
+			}
+		}
+		if score > 0 {
+			hits = append(hits, match{skill: s, score: score})
+		}
+	}
+	slices.SortFunc(hits, func(a, b match) int {
+		if a.score != b.score {
+			return b.score - a.score
+		}
+		return strings.Compare(strings.ToLower(a.skill.Name), strings.ToLower(b.skill.Name))
+	})
+	if len(hits) > limit {
+		hits = hits[:limit]
+	}
+	out := make([]*Skill, len(hits))
+	for i, h := range hits {
+		out[i] = h.skill
+	}
+	return out
 }
 
 // maxPromptDescription bounds a skill description in the system prompt.

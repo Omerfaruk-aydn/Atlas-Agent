@@ -2,11 +2,14 @@ package mobile
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"image"
 	"image/jpeg"
 	"image/png"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/app"

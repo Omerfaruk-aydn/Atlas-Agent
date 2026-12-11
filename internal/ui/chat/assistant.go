@@ -258,8 +258,8 @@ func (a *AssistantMessageItem) pulseTickCmd() tea.Cmd {
 	})
 }
 
-// pulseTickInterval paces the entrance-pulse redraws.
-const pulseTickInterval = 50 * time.Millisecond
+// pulseTickInterval paces the entrance-pulse redraws at 60fps.
+const pulseTickInterval = time.Second / 60
 
 var _ Expandable = (*AssistantMessageItem)(nil)
 
@@ -279,12 +279,13 @@ func NewAssistantMessageItem(sty *styles.Styles, message *message.Message) Messa
 		ID:         a.ID(),
 		Size:       15,
 		LabelColor: sty.WorkingLabelColor,
-		// Rainbow + a faster frame rate make "Thinking" visually
-		// distinct from tool-call spinners (which use the plain
-		// two-color gradient), so the two are recognizable at a
-		// glance without reading the label.
-		Rainbow: true,
-		FPS:     30,
+		// A faster two-color churn keeps "Thinking" distinct from the
+		// tool-call spinners without the full rainbow, which is now
+		// reserved for yolo mode's composer frame so that the rainbow
+		// consistently means "dangerous".
+		CycleColors: true,
+		FPS:         60,
+		Frozen:      motionFrozen(sty),
 		Suffix: func() string {
 			return common.Elapsed()
 		},

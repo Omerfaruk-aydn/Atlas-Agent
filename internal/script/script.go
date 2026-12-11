@@ -75,15 +75,19 @@ type ToolHost interface {
 
 // Limits bound one run. Zero fields take the defaults.
 type Limits struct {
-	MaxAgents int           // Agent calls in total. Default 16.
-	MaxSteps  uint64        // Starlark interpreter steps. Default 5,000,000.
-	Timeout   time.Duration // Wall clock for the whole script. Default 30 minutes.
-	MaxLog    int           // Bytes kept of log() output. Default 16 KiB.
+	MaxAgents    int           // Agent calls in total. Default 16.
+	MaxToolCalls int           // Programmatic tool calls in total. Default 64.
+	MaxSteps     uint64        // Starlark interpreter steps. Default 5,000,000.
+	Timeout      time.Duration // Wall clock for the whole script. Default 30 minutes.
+	MaxLog       int           // Bytes kept of log() output. Default 16 KiB.
 }
 
 func (l Limits) withDefaults() Limits {
 	if l.MaxAgents <= 0 {
 		l.MaxAgents = 16
+	}
+	if l.MaxToolCalls <= 0 {
+		l.MaxToolCalls = 64
 	}
 	if l.MaxSteps == 0 {
 		l.MaxSteps = 5_000_000

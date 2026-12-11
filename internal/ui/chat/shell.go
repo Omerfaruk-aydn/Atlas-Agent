@@ -90,6 +90,8 @@ func NewPendingShellItem(sty *styles.Styles, command string) *ShellItem {
 		GradColorA: sty.WorkingGradFromColor,
 		GradColorB: sty.WorkingGradToColor,
 		NoScramble: true,
+		FPS:        60,
+		Frozen:     motionFrozen(sty),
 	})
 	return s
 }
@@ -281,7 +283,7 @@ func (s *ShellItem) RawRender(width int) string {
 	// the "more lines" notice before the output.
 	if truncatedCount > 0 && s.pending {
 		body.WriteString(s.sty.Messages.ShellTruncation.Render(
-			fmt.Sprintf(s.sty.Text("… %d earlier lines"), truncatedCount),
+			fmt.Sprintf(s.sty.Text("… %d earlier lines hidden"), truncatedCount),
 		))
 		body.WriteString("\n")
 	}

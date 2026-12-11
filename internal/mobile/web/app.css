@@ -659,12 +659,11 @@ button.row, summary.row, label.row { cursor: pointer; }
 .confirm p { margin: 0 0 var(--s3); font-size: 14px; }
 .confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
 
+/* Subtle, restrained motion. */
 @media (prefers-reduced-motion: no-preference) {
-  #view-list:not(.hidden), #view-settings:not(.hidden), #view-pair:not(.hidden) { animation: enter var(--dur) cubic-bezier(.22, 1, .36, 1); }
-  #view-task:not(.hidden) { animation: slide-in-right 220ms cubic-bezier(.22, 1, .36, 1); }
-  .pending-pane:not(.hidden) { animation: enter var(--dur) cubic-bezier(.22, 1, .36, 1); }
-  .msg { animation: msg-in 200ms cubic-bezier(.22, 1, .36, 1); }
-  .new-msgs:not(.hidden) { animation: pop-in 220ms cubic-bezier(.22, 1, .36, 1); }
+  #view-list:not(.hidden), #view-settings:not(.hidden), #view-pair:not(.hidden) { animation: enter var(--dur) ease; }
+  #view-task:not(.hidden) { animation: slide-in-right 180ms cubic-bezier(.22, 1, .36, 1); }
+  .pending-pane:not(.hidden) { animation: enter var(--dur) ease; }
   .switch::after, .activity-head .chev-up, .row-details .chev { transition: transform var(--dur) ease; }
   .btn, .option, .task-row, .host-row, .icon-btn, .filter-pill, .quick-chip, .scroll-fab, .code-copy, .msg-copy {
     transition: transform 120ms cubic-bezier(.2, .8, .2, 1), background-color 160ms, border-color 160ms, box-shadow 160ms;

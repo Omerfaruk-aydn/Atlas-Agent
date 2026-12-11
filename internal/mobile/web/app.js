@@ -149,7 +149,7 @@
       compacting: "Sıkıştırılıyor…", compacted: "Sohbet sıkıştırıldı", compact_failed: "Sıkıştırılamadı",
       pause: "Duraklat", resume: "Devam et", stop: "Durdur", preview: "Tek ekran görüntüsü", refresh: "Yenile", view: "Görüntüle",
       message: "Mesaj", attach: "Dosya ekle", send: "Gönder", remove_attachment: "Eki kaldır",
-      prompt_placeholder: "Atlas'a bir şey söyle…", prompt_offline: "Bağlantı kurulunca yazabilirsin…",
+      prompt_placeholder: "Atlas'a yanıt yaz…", prompt_offline: "Bağlantı kurulunca yazabilirsin…",
       offline_note: "Çevrimdışıyken mesaj gönderilmez.", sent: "Gönderildi", queued: "Mevcut çalışmadan sonra sıraya alındı", sending: "Gönderiliyor…",
       uploading: "Yükleniyor…", upload_failed: "Yüklenemedi", new_messages: "Yeni mesajlar",
       you: "Sen", atlas: "Atlas", activity: "Etkinlik", working: "Çalışıyor", elapsed: "Son mesajından beri geçen süre",
@@ -237,6 +237,7 @@
     qDrafts: new Map(), seenPending: new Set(), pendingOpen: false, paneKey: "", answering: false,
     activityOpen: new Map(), drafts: new Map(), unseen: false, pair: null,
     credBusy: new Set(), view: "chat", installPrompt: null,
+    models: { provider: "", model: "", name: "", effort: "", defaultEffort: "", effortLevels: [], list: [] }, slashIdx: 0,
   };
   const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const android = /Android/i.test(navigator.userAgent);

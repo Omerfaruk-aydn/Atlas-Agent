@@ -691,12 +691,12 @@ button.row, summary.row, label.row { cursor: pointer; }
 /* Chat / live screen switch. */
 .view-switch { flex: none; margin: var(--s2) var(--gutter) 0; }
 .segmented.two { grid-template-columns: 1fr 1fr; }
-.view-switch button { min-height: 40px; border: 0; border-radius: 9px; background: none; color: var(--text-2); font-size: 15px; cursor: pointer; }
-.view-switch button[aria-selected="true"] { background: var(--bg); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
-.view-switch button:focus-visible { outline: 3px solid var(--brand); outline-offset: 1px; }
+.view-switch button { min-height: 36px; min-width: 32px; border: 0; border-radius: 7px; background: none; color: var(--text-2); font-size: 14px; cursor: pointer; }
+.view-switch button[aria-selected="true"] { background: var(--bg-3); color: var(--text); font-weight: 600; }
+:root[data-theme="light"] .view-switch button[aria-selected="true"] { background: var(--bg-2); }
 #screen-btn[aria-pressed="true"] { color: var(--brand-text); background: var(--select); }
 
-/* Live screen: watching only, never remote input. */
+/* Live screen viewer. */
 .screen-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: var(--s2) var(--gutter) calc(var(--s2) + env(safe-area-inset-bottom)); gap: var(--s2); }
 .screen-bar { display: flex; align-items: center; gap: var(--s2); min-height: 28px; font-size: 14px; }
 .screen-state { font-weight: 600; }

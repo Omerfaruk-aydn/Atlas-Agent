@@ -618,11 +618,11 @@ fieldset.q legend.big { font-size: 16.5px; font-weight: 600; color: var(--text);
 .option input[type="checkbox"]:checked::before {
   content: ""; width: 4px; height: 9px; margin-top: -2px; border: solid var(--on-brand); border-width: 0 2px 2px 0; transform: rotate(45deg);
 }
-.option input:focus-visible { outline: 3px solid var(--focus, var(--brand)); outline-offset: 2px; }
+.option input:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .option input[aria-invalid="true"] { border-color: var(--danger); }
 .option input:disabled { opacity: .5; cursor: not-allowed; }
-.option .opt-label { font-size: 17px; font-weight: 600; display: block; overflow-wrap: anywhere; }
-.option .opt-desc { font-size: 15px; color: var(--text-2); display: block; margin-top: 2px; overflow-wrap: anywhere; }
+.option .opt-label { font-size: 15px; font-weight: 600; display: block; overflow-wrap: anywhere; }
+.option .opt-desc { font-size: 13.5px; color: var(--text-2); display: block; margin-top: 2px; overflow-wrap: anywhere; }
 .q .field { margin-top: var(--s4); }
 .q-error { color: var(--danger); font-size: 15px; margin: var(--s2) 0 0; display: flex; gap: 6px; align-items: center; }
 .q-error svg { width: 18px; height: 18px; }

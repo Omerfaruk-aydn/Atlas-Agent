@@ -137,18 +137,61 @@ func (m *UI) skillStatusItems() []skillStatusItem {
 	return items
 }
 
+type skillGroup struct {
+	key   string
+	items []skillStatusItem
+}
+
+// skillGroupPrefix is the category a hyphenated skill name belongs to. The
+// built-in set uses "built-in-*", so its two-word prefix is kept whole
+// instead of collapsing to "built".
+func skillGroupPrefix(name string) string {
+	parts := strings.SplitN(name, "-", 2)
+	if len(parts) < 2 {
+		return name
+	}
+	if parts[0] == "built" {
+		return "built-in"
+	}
+	return parts[0]
+}
+
+// groupSkills folds runs of hyphenated siblings (blender-*, browser-*) into
+// one row. A prefix that occurs once keeps the full name, so a normal skill
+// is never shortened to a meaningless stem.
+func groupSkills(items []skillStatusItem) []skillGroup {
+	counts := make(map[string]int, len(items))
+	for _, item := range items {
+		counts[skillGroupPrefix(item.name)]++
+	}
+
+	groups := make([]skillGroup, 0, len(items))
+	for _, item := range items {
+		key := skillGroupPrefix(item.name)
+		if counts[key] < 2 {
+			key = item.name
+		}
+		if n := len(groups); n > 0 && groups[n-1].key == key {
+			groups[n-1].items = append(groups[n-1].items, item)
+			continue
+		}
+		groups = append(groups, skillGroup{key: key, items: []skillStatusItem{item}})
+	}
+	return groups
+}
+
 func skillsList(t *styles.Styles, items []skillStatusItem, width, maxItems int) string {
 	if maxItems <= 0 {
 		return ""
 	}
 
-	if len(items) > maxItems {
-		visibleItems := items[:maxItems-1]
-		remaining := len(items) - (maxItems - 1)
-		items = append(visibleItems, skillStatusItem{
-			name:  t.Text("more"),
-			title: t.Resource.AdditionalText.Render(fmt.Sprintf(t.Text("…and %d more"), remaining)),
-		})
+	groups := groupSkills(items)
+	remaining := 0
+	if len(groups) > maxItems {
+		for _, group := range groups[maxItems-1:] {
+			remaining += len(group.items)
+		}
+		groups = groups[:maxItems-1]
 	}
 
 	renderedItems := make([]string, 0, len(items))

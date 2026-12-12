@@ -101,13 +101,14 @@ func (m *UI) skillStatusItems() []skillStatusItem {
 		stateNames[name] = struct{}{}
 		failed := state.State == skills.StateError
 		icon := t.Resource.OnlineIcon.String()
-		if state.State == skills.StateError {
+		if failed {
 			icon = t.Resource.ErrorIcon.String()
 		}
 		items = append(items, skillStatusItem{
-			icon:  icon,
-			name:  name,
-			title: t.Resource.Name.Render(name),
+			icon:   icon,
+			name:   name,
+			title:  t.Resource.Name.Render(name),
+			failed: failed,
 		})
 	}
 

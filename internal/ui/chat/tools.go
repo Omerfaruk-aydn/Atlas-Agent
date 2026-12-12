@@ -551,6 +551,9 @@ func (t *baseToolMessageItem) SetSpinningFunc(fn SpinningFunc) {
 	t.spinningFunc = fn
 }
 
+// IsExpanded reports the tool body's expanded state.
+func (t *baseToolMessageItem) IsExpanded() bool { return t.expandedContent }
+
 // ToggleExpanded toggles the expanded state of the thinking box.
 func (t *baseToolMessageItem) ToggleExpanded() bool {
 	t.expandedContent = !t.expandedContent
@@ -721,6 +724,37 @@ func toolHeader(sty *styles.Styles, status ToolStatus, name string, width int, o
 		return prefix + strings.Join(lines, "\n")
 	}
 	return prefix + paramsStr
+}
+
+// toolOutputTailContent renders plain text tail-windowed: when collapsed
+// it shows the LAST responseContextHeight lines (errors live at the end
+// of command output) behind an "N earlier lines hidden" hint. Expanded
+// shows everything through the same per-line rendering.
+func toolOutputTailContent(sty *styles.Styles, content string, width int, expanded bool) string {
+	normalized := common.RemapANSI16(common.StripCursorControl(stringext.NormalizeSpace(content)), sty.ANSI)
+	lines := strings.Split(normalized, "\n")
+
+	hidden := 0
+	display := lines
+	if !expanded && len(lines) > responseContextHeight {
+		hidden = len(lines) - responseContextHeight
+		display = lines[hidden:]
+	}
+
+	var out []string
+	if hidden > 0 {
+		out = append(out, sty.Tool.ContentTruncation.
+			Width(width).
+			Render(fmt.Sprintf(assistantMessageTailWindowFormat, hidden)))
+	}
+	for _, ln := range display {
+		ln = " " + ln
+		if lipgloss.Width(ln) > width {
+			ln = ansi.Truncate(ln, width, "…")
+		}
+		out = append(out, sty.Tool.ContentLine.Width(width).Render(ln))
+	}
+	return strings.Join(out, "\n")
 }
 
 // toolOutputPlainContent renders plain text with optional expansion support.

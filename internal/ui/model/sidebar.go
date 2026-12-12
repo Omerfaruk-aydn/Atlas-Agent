@@ -314,11 +314,11 @@ func (m *UI) updateSidebarScrollState() {
 	)
 
 	// Render all items without truncation; virtual scrolling handles overflow.
-	lspSection := m.lspInfo(contentWidth, len(m.lspStates), true)
-	mcpSection := m.mcpInfo(contentWidth, mcpCount(m.com.Config().MCP.Sorted(), m.mcpStates), true)
-	skillsSection := m.skillsInfo(contentWidth, len(m.skillStatusItems()), true)
-	filesSection := m.filesInfo(m.com.Workspace.WorkingDir(), contentWidth, fileChangeCount(m.sessionFiles), true)
-	jobsSection := m.jobsInfo(contentWidth, m.runningJobsCount(), true)
+	lspSection := m.lspInfo(contentWidth, sidebarLSPMax, true)
+	mcpSection := m.mcpInfo(contentWidth, sidebarMCPMax, true)
+	skillsSection := m.skillsInfo(contentWidth, sidebarSkillsMax, true)
+	filesSection := m.filesInfo(m.com.Workspace.WorkingDir(), contentWidth, sidebarFilesMax, true)
+	jobsSection := m.jobsInfo(contentWidth, sidebarJobsMax, true)
 	goalSection := m.goalInfo(contentWidth, true)
 
 	pathBlock := cwd
@@ -326,27 +326,23 @@ func (m *UI) updateSidebarScrollState() {
 		pathBlock = lipgloss.JoinVertical(lipgloss.Left, cwd, gitLine)
 	}
 
-	// Build the scrollable content.
-	content := lipgloss.JoinVertical(
-		lipgloss.Left,
-		title,
-		"",
-		pathBlock,
-		"",
-		m.modelInfo(contentWidth),
-		"",
-		goalSection,
-		"",
-		filesSection,
-		"",
-		jobsSection,
-		"",
-		lspSection,
-		"",
-		mcpSection,
-		"",
-		skillsSection,
-	)
+	// A section that has nothing to say is omitted entirely: an empty
+	// "None" row costs as much vertical space as real information and
+	// turns the column into a stack of rules.
+	sections := []string{"", masthead, "", title, "", pathBlock, "", m.modelInfo(contentWidth)}
+	appendSection := func(section string) {
+		if strings.TrimSpace(section) != "" {
+			sections = append(sections, "", section)
+		}
+	}
+	appendSection(goalSection)
+	appendSection(filesSection)
+	appendSection(jobsSection)
+	appendSection(lspSection)
+	appendSection(mcpSection)
+	appendSection(skillsSection)
+
+	content := lipgloss.JoinVertical(lipgloss.Left, sections...)
 
 	totalLines := strings.Count(content, "\n") + 1
 	m.sidebarContent = content

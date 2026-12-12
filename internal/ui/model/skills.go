@@ -194,12 +194,23 @@ func skillsList(t *styles.Styles, items []skillStatusItem, width, maxItems int) 
 		groups = groups[:maxItems-1]
 	}
 
-	renderedItems := make([]string, 0, len(items))
-	for _, item := range items {
+	renderedItems := make([]string, 0, len(groups)+1)
+	for _, group := range groups {
+		icon := group.items[0].icon
+		for _, item := range group.items {
+			if item.failed {
+				icon = t.Resource.ErrorIcon.String()
+				break
+			}
+		}
+		extra := ""
+		if len(group.items) > 1 {
+			extra = t.Resource.CapabilityCount.Render(fmt.Sprintf("×%d", len(group.items)))
+		}
 		renderedItems = append(renderedItems, common.Status(t, common.StatusOpts{
-			Icon:        item.icon,
-			Title:       item.title,
-			Description: item.description,
+			Icon:         icon,
+			Title:        group.key,
+			ExtraContent: extra,
 		}, width))
 	}
 	return lipgloss.JoinVertical(lipgloss.Left, renderedItems...)

@@ -138,6 +138,11 @@ func (m *UI) jobsInfo(width, maxItems int, isSection bool) string {
 		return lipgloss.NewStyle().Width(width).Render(fmt.Sprintf("%s\n\n%s", title, list))
 	}
 
+	title := t.Resource.Heading.Render(m.com.Text("Jobs"))
+	if isSection {
+		title = common.SectionHeading(t, m.com.Text("Jobs"), width, len(running)+len(m.subAgentRuns))
+	}
+
 	list := jobsList(t, running, m.subAgentRuns, width, maxItems, m.jobsHighlight.progress, m.com.Styles.Logo.FieldColor)
 	return lipgloss.NewStyle().Width(width).Render(fmt.Sprintf("%s\n\n%s", title, list))
 }
@@ -180,7 +185,7 @@ func jobsList(t *styles.Styles, jobs []shell.BackgroundShellInfo, subAgents []wo
 	if len(rendered) > maxItems {
 		visibleItems := rendered[:maxItems-1]
 		remaining := len(rendered) - maxItems
-		visibleItems = append(visibleItems, t.Resource.AdditionalText.Render(fmt.Sprintf(t.Text("…and %d more"), remaining)))
+		visibleItems = append(visibleItems, t.Resource.AdditionalText.Render(fmt.Sprintf(t.Text("… and %d more"), remaining)))
 		return lipgloss.JoinVertical(lipgloss.Left, visibleItems...)
 	}
 	return lipgloss.JoinVertical(lipgloss.Left, rendered...)

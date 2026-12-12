@@ -142,7 +142,7 @@ func (m *UI) handleOpenModelRoleForm(msg dialog.ActionOpenModelRoleForm) tea.Cmd
 	args = append(args,
 		commands.Argument{ID: "provider", Title: m.com.Text("Provider"), Description: "e.g. openai", Required: true},
 		commands.Argument{ID: "model", Title: m.com.Text("Model"), Description: "e.g. gpt-4o", Required: true},
-		commands.Argument{ID: "reasoning_effort", Title: m.com.Text("Reasoning Effort"), Description: m.com.Text("e.g. low, medium, high -- leave empty for the model's own default")},
+		commands.Argument{ID: "reasoning_effort", Title: m.com.Text("Reasoning Effort"), Description: m.com.Text("e.g. auto, low, medium, high -- leave empty for the model's own default")},
 	)
 
 	form := dialog.NewArguments(m.com, title, m.com.Text("A named model role a subagent, the advisor, or a vibe worker can run on -- see `atlas models roles`."),

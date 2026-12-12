@@ -119,3 +119,21 @@ func mcpList(t *styles.Styles, mcps []mcp.ClientInfo, width, maxItems int) strin
 	}
 	return lipgloss.JoinVertical(lipgloss.Left, renderedMcps...)
 }
+
+// mcpErrorSummary shortens a connection error to the row's width at a word
+// boundary, so the sidebar reads as a sentence instead of a cut word.
+func mcpErrorSummary(message string, width int) string {
+	// Prefer the reason after the last colon ("connection refused") over a
+	// long URL or address that would only be cut mid-token.
+	if i := strings.LastIndex(message, ": "); i >= 0 && i+2 < len(message) {
+		message = message[i+2:]
+	}
+	if width <= 4 || lipgloss.Width(message) <= width {
+		return message
+	}
+	cut := ansi.Truncate(message, width-1, "")
+	if i := strings.LastIndexByte(cut, ' '); i > width/2 {
+		cut = cut[:i]
+	}
+	return strings.TrimRight(cut, " ,.;:") + "…"
+}

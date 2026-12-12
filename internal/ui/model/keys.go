@@ -389,6 +389,11 @@ func DefaultKeyMap() KeyMap {
 		key.WithKeys("space"),
 		key.WithHelp("space", "expand/collapse"),
 	)
+	// Chat-focus only: in the editor ctrl+o still opens $EDITOR.
+	km.Chat.ExpandAll = key.NewBinding(
+		key.WithKeys("ctrl+o"),
+		key.WithHelp("ctrl+o", "expand all / collapse all"),
+	)
 	km.Chat.ScrollLeft = key.NewBinding(
 		key.WithKeys("shift+left", "H"),
 		key.WithHelp("shift+←/H", "scroll left"),

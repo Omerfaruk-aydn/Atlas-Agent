@@ -76,9 +76,8 @@ const (
 	// other two -- often nearly empty -- get stretched to match, pushing
 	// everything below the row down with them.
 	cardMaxItems = 3
-	// cardFrameDivisor halves the wordmark's 60fps tick so the card
-	// borders sweep at 30fps.
-	cardFrameDivisor = 2
+	// The landing card borders advance on every 60fps tick.
+	cardFrameDivisor = 1
 )
 
 // landingCards renders the LSP/MCP/Skills panels as a row of rounded cards

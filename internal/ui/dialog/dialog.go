@@ -19,6 +19,11 @@ const (
 	dialogMaxWidthS = 50
 	// defaultDialogMaxWidth (M) is the maximum width for standard dialogs.
 	defaultDialogMaxWidth = 70
+	// dialogMaxWidthL is for wide panels (apps, integrations, side questions).
+	dialogMaxWidthL = 100
+	// dialogMaxWidthXL is for content viewers such as the file diff dialog.
+	dialogMaxWidthXL = 120
+
 	// defaultDialogHeight is the default height for standard dialogs.
 	defaultDialogHeight = 20
 	// titleContentHeight is the height of the title content line.

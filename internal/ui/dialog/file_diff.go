@@ -26,7 +26,7 @@ type ActionReviewLine struct {
 // fileDiffMaxWidth/Height bound the dialog; it otherwise fills most of the
 // screen since diffs need real space to be readable.
 const (
-	fileDiffMaxWidth  = 120
+	fileDiffMaxWidth  = dialogMaxWidthXL
 	fileDiffMaxHeight = 40
 )
 

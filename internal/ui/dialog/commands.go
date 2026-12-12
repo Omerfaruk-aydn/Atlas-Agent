@@ -636,6 +636,8 @@ func (c *Commands) defaultCommands() []*CommandItem {
 		NewCommandItem(c.com.Styles, "quality-mode", "Quality Mode (large model, highest reasoning)", "", ActionSetMode{Mode: "quality"}).WithSlash("/quality").WithSummary("Large model, highest reasoning"),
 		NewCommandItem(c.com.Styles, "search", "Search Chat", "f5", ActionOpenDialog{DialogID: ChatSearchID}).WithSlash("/search").WithSummary("Search this conversation"),
 		NewCommandItem(c.com.Styles, "files", "Modified Files", "f", ActionOpenDialog{DialogID: FilesID}).WithSlash("/files").WithSummary("Show files changed in this session"),
+		NewCommandItem(c.com.Styles, "diff", "Diff Changed Files", "", ActionOpenDialog{DialogID: FilesID}).WithSlash("/diff").WithSummary("Review the session's file diffs"),
+		NewCommandItem(c.com.Styles, "theme", "Themes", "", ActionCycleTheme{}).WithSlash("/theme").WithSummary("Switch the interface theme"),
 		NewCommandItem(c.com.Styles, "usage", "Usage & Cost", "f6", ActionOpenDialog{DialogID: UsageID}).WithSlash("/usage").WithSummary("Show token usage and cost"),
 		NewCommandItem(c.com.Styles, "snippets", "Snippets", "f7", ActionOpenDialog{DialogID: SnippetsID}).WithSlash("/snippets").WithSummary("Insert a saved prompt snippet"),
 		NewCommandItem(c.com.Styles, "history", "Search Prompt History", "f8", ActionOpenDialog{DialogID: PromptHistoryID}).WithSlash("/history").WithSummary("Search prompts you have sent before"),

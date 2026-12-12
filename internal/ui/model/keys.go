@@ -72,6 +72,7 @@ type KeyMap struct {
 		Copy           key.Binding
 		ClearHighlight key.Binding
 		Expand         key.Binding
+		ExpandAll      key.Binding
 		ScrollLeft     key.Binding
 		ScrollRight    key.Binding
 		FocusSidebar   key.Binding
@@ -209,7 +210,23 @@ func DefaultKeyMap() KeyMap {
 
 	km.Editor.SendMessage = key.NewBinding(
 		key.WithKeys("enter"),
-		key.WithHelp("enter", "send"),
+		key.WithHelp("enter", "send / steer"),
+	)
+	km.Editor.QueueMessage = key.NewBinding(
+		key.WithKeys("alt+enter"),
+		key.WithHelp("alt+enter", "queue next turn"),
+	)
+	km.Editor.SendNow = key.NewBinding(
+		key.WithKeys("ctrl+enter"),
+		key.WithHelp("ctrl+enter", "send now"),
+	)
+	km.Editor.Stash = key.NewBinding(
+		key.WithKeys("alt+s"),
+		key.WithHelp("alt+s", "stash"),
+	)
+	km.Editor.TakeBackQueued = key.NewBinding(
+		key.WithKeys("alt+up"),
+		key.WithHelp("alt+up", "take back queued"),
 	)
 	km.Editor.OpenEditor = key.NewBinding(
 		key.WithKeys("ctrl+o"),

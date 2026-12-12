@@ -46,6 +46,7 @@ type DiffView struct {
 	xOffset         int
 	yOffset         int
 	infiniteYScroll bool
+	wordLevel       bool
 	style           Style
 	tabWidth        int
 	chromaStyle     *chroma.Style
@@ -135,6 +136,14 @@ func (dv *DiffView) ContextLines(contextLines int) *DiffView {
 // Style sets the style for the DiffView.
 func (dv *DiffView) Style(style Style) *DiffView {
 	dv.style = style
+	return dv
+}
+
+// WordLevel enables intra-line highlighting: within a paired delete/insert
+// edit, the tokens that differ are bolded. Off by default so callers opt in.
+func (dv *DiffView) WordLevel(wordLevel bool) *DiffView {
+	dv.wordLevel = wordLevel
+	dv.clearCaches()
 	return dv
 }
 

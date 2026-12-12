@@ -506,11 +506,29 @@ func (p *Permissions) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	if content != "" {
 		parts = append(parts, "", content)
 	}
+	if commentLine != "" {
+		parts = append(parts, "", commentLine)
+	}
 	parts = append(parts, "", buttons, "", helpView)
 
 	innerContent := lipgloss.JoinVertical(lipgloss.Left, parts...)
 	DrawCenterCursor(scr, area, dialogStyle.Render(innerContent), nil)
 	return nil
+}
+
+// renderComment draws the optional deny note. It is shown while the note has
+// focus and stays visible afterwards so the user can see what will be sent.
+func (p *Permissions) renderComment(contentWidth int) (string, int) {
+	if !p.commentMode && strings.TrimSpace(p.comment.Value()) == "" {
+		return "", 0
+	}
+	p.comment.SetWidth(max(0, contentWidth-2))
+	p.comment.Prompt = "↳ "
+	label := p.com.Styles.Dialog.SecondaryText.Render(
+		p.com.Text("Reason for denying (optional) — enter to deny, esc to cancel"),
+	)
+	line := label + "\n" + p.comment.View()
+	return line, lipgloss.Height(line)
 }
 
 func (p *Permissions) renderHeader(contentWidth int) string {

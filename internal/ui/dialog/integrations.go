@@ -610,7 +610,7 @@ func (d *Integrations) statusStyle(s integrations.Status) (string, lipgloss.Styl
 // Draw implements Dialog.
 func (d *Integrations) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	t := d.com.Styles
-	width := max(0, min(100, area.Dx()-t.Dialog.View.GetHorizontalBorderSize()))
+	width := max(0, min(dialogMaxWidthL, area.Dx()-t.Dialog.View.GetHorizontalBorderSize()))
 	inner := max(10, width-t.Dialog.View.GetHorizontalFrameSize())
 	text := inner - 1
 	rc := NewRenderContext(t, width)

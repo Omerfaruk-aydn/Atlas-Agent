@@ -150,6 +150,7 @@ func (d *FileDiff) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	if d.cacheStyles != t || d.cacheWidth != innerWidth || d.cacheHeight != bodyHeight || d.cacheOffset != d.yOffset {
 		d.cache = common.DiffFormatter(t).
 			Unified().
+			WordLevel(true).
 			Before(filepath.Base(d.path), d.before).
 			After(filepath.Base(d.path), d.after).
 			Width(innerWidth).

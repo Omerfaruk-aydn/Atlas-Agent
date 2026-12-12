@@ -16,7 +16,7 @@ import (
 const (
 	// NotificationsID is the identifier for the notification style picker dialog.
 	NotificationsID              = "notifications"
-	notificationsDialogMaxWidth  = 50
+	notificationsDialogMaxWidth  = dialogMaxWidthS
 	notificationsDialogMaxHeight = 12
 )
 

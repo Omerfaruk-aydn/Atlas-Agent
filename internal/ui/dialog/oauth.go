@@ -68,6 +68,7 @@ type OAuth struct {
 	expiresIn       int
 	interval        int
 	token           *oauth.Token
+	credential      any
 	cancelFunc      context.CancelFunc
 	progressText    string
 }

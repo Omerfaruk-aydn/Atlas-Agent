@@ -51,20 +51,18 @@ func (m *UI) modelInfo(width int) string {
 	t := m.com.Styles
 	model := m.selectedLargeModel()
 
+	name := m.com.Text("No model")
+	provider := ""
+	reasoning := ""
 	if model != nil {
-		// Get provider name first
-		providerConfig, ok := m.com.Config().Providers.Get(model.ModelCfg.Provider)
-		if ok {
-			providerName = providerConfig.Name
-
-			// Only check reasoning if model can reason
-			if model.CatwalkCfg.CanReason {
-				if len(model.CatwalkCfg.ReasoningLevels) == 0 {
-					if model.ModelCfg.Think {
-						reasoningInfo = m.com.Text("Thinking On")
-					} else {
-						reasoningInfo = m.com.Text("Thinking Off")
-					}
+		name = model.CatwalkCfg.Name
+		if providerConfig, ok := m.com.Config().Providers.Get(model.ModelCfg.Provider); ok {
+			provider = providerConfig.Name
+		}
+		if model.CatwalkCfg.CanReason {
+			if len(model.CatwalkCfg.ReasoningLevels) == 0 {
+				if model.ModelCfg.Think {
+					reasoning = m.com.Text("On")
 				} else {
 					reasoningEffort := cmp.Or(model.ModelCfg.ReasoningEffort, model.CatwalkCfg.DefaultReasoningEffort)
 					reasoningInfo = fmt.Sprintf(m.com.Text("Reasoning %s"), common.FormatReasoningEffort(reasoningEffort))

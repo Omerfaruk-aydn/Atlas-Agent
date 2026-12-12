@@ -92,6 +92,7 @@ type permissionsKeyMap struct {
 	Allow            key.Binding
 	AllowSession     key.Binding
 	Deny             key.Binding
+	Note             key.Binding
 	Close            key.Binding
 	ToggleDiffMode   key.Binding
 	ToggleFullscreen key.Binding
@@ -132,6 +133,10 @@ func defaultPermissionsKeyMap() permissionsKeyMap {
 		Deny: key.NewBinding(
 			key.WithKeys("d", "D"),
 			key.WithHelp("d", "deny"),
+		),
+		Note: key.NewBinding(
+			key.WithKeys("n"),
+			key.WithHelp("n", "deny with note"),
 		),
 		Close: CloseKey,
 		ToggleDiffMode: key.NewBinding(

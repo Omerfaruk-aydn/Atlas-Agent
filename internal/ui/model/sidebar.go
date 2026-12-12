@@ -298,15 +298,10 @@ func (m *UI) updateSidebarScrollState() {
 
 	contentWidth := max(width-2, 1)
 
-	title := t.Sidebar.SessionTitle.Width(contentWidth).MaxHeight(2).Render(m.session.Title)
+	masthead := renderMasthead(contentWidth, m.bannerFrame)
+	title := t.Sidebar.SessionTitle.Bold(true).Width(contentWidth).MaxHeight(2).Render(m.session.Title)
 	cwd := common.PrettyPath(t, m.com.Workspace.WorkingDir(), contentWidth)
 	gitLine := m.gitStatusLine(contentWidth)
-	sidebarLogo := m.sidebarLogo
-	if height < logoHeightBreakpoint {
-		sidebarLogo = lipgloss.JoinVertical(lipgloss.Left, logo.SmallRender(m.com.Styles, contentWidth, logo.Opts{
-			Hyper: m.com.IsHyper(),
-		}), "")
-	}
 
 	var logoRect, contentRect image.Rectangle
 	layout.Vertical(

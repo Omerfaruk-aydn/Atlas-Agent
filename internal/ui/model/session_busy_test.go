@@ -506,8 +506,20 @@ func TestCancelAgentKeepsQueueUnlessQueuePillFocused(t *testing.T) {
 
 	// A plain esc arms the interrupt and keeps the queue.
 	cmd := m.cancelAgent()
+	require.NotNil(t, cmd, "first esc press must arm the cancel timer")
+	require.True(t, m.isCanceling)
+	require.Zero(t, ws.clearQueueCalls, "esc must not clear the queue by default")
+	require.Equal(t, 1, m.promptQueue)
+
+	// Esc on an expanded, focused queue pill clears it.
+	m.isCanceling = false
+	m.pillsExpanded = true
+	m.focusedPillSection = pillSectionQueue
+	ws.resetCounters()
+
+	cmd = m.cancelAgent()
 	require.Nil(t, cmd)
-	require.Equal(t, 1, ws.clearQueueCalls, "esc with a queue must clear it")
+	require.Equal(t, 1, ws.clearQueueCalls, "esc on the focused queue pill must clear it")
 	require.Zero(t, ws.queuedCalls, "the decision must use the cached count, not a probe")
 	require.Zero(t, ws.queueListCalls, "the decision must use the cached count, not a probe")
 	require.Zero(t, m.promptQueue, "the cached count must be zeroed immediately")

@@ -215,6 +215,11 @@ func NewPermissions(com *common.Common, perm permission.PermissionRequest, opts 
 		help:           h,
 		keyMap:         km,
 	}
+	p.comment = textinput.New()
+	p.comment.SetVirtualCursor(false)
+	p.comment.Placeholder = com.Text("Optional reason the agent should act on...")
+	p.comment.SetStyles(com.Styles.TextInput)
+	p.comment.CharLimit = 4000
 
 	for _, opt := range opts {
 		opt(p)
@@ -245,6 +250,25 @@ func (p *Permissions) ToolCallID() string {
 func (p *Permissions) HandleMsg(msg tea.Msg) Action {
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
+		// While the note has focus, keys type into it. Enter denies with the
+		// text; Esc leaves the note without denying.
+		if p.commentMode {
+			switch {
+			case key.Matches(msg, p.keyMap.Close):
+				p.commentMode = false
+				p.comment.Blur()
+				return nil
+			case key.Matches(msg, p.keyMap.Select):
+				return p.respondWithFeedback(p.comment.Value())
+			default:
+				var cmd tea.Cmd
+				p.comment, cmd = p.comment.Update(msg)
+				if cmd != nil {
+					return ActionCmd{cmd}
+				}
+				return nil
+			}
+		}
 		switch {
 		case key.Matches(msg, p.keyMap.Close):
 			// Escape denies the permission request.

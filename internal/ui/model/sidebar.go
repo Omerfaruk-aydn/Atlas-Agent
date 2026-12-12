@@ -48,9 +48,8 @@ func (m *UI) gitStatusLine(width int) string {
 // context meter and the cost readout. The card is a single visual block so
 // the eye lands on the model before the resource lists below it.
 func (m *UI) modelInfo(width int) string {
+	t := m.com.Styles
 	model := m.selectedLargeModel()
-	reasoningInfo := ""
-	providerName := ""
 
 	if model != nil {
 		// Get provider name first

@@ -24,7 +24,10 @@ func PrettyPath(t *styles.Styles, path string, width int) string {
 
 // FormatReasoningEffort formats a reasoning effort level for display.
 func FormatReasoningEffort(effort string) string {
-	if effort == "xhigh" {
+	switch effort {
+	case "auto":
+		return "Auto"
+	case "xhigh":
 		return "X-High"
 	}
 	return cases.Title(language.English).String(effort)

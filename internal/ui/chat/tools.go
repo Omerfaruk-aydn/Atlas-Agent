@@ -347,6 +347,13 @@ func (t *baseToolMessageItem) RawRender(width int) string {
 		toolItemWidth = cappedMessageWidth(width)
 	}
 
+	// Duration is frozen into the header once the tool finishes; it is
+	// part of the cached render, stamped at finish time.
+	if t.result != nil && t.finishedAt.IsZero() {
+		t.finishedAt = time.Now()
+		t.clearCache()
+	}
+
 	content, height, ok := t.getCachedRender(toolItemWidth)
 	// if we are spinning or there is no cache rerender
 	if !ok || t.isSpinning() {
@@ -359,6 +366,12 @@ func (t *baseToolMessageItem) RawRender(width int) string {
 			IsSpinning:      t.isSpinning(),
 			Status:          t.computeStatus(),
 		})
+
+		// Append the frozen duration to the first header line, right-aligned
+		// when there is room so it never displaces the tool params.
+		if d := t.duration(); d > 0 {
+			content = appendToolDuration(content, t.sty, d, toolItemWidth)
+		}
 
 		// Prepend hook indicator if hooks ran for this tool call.
 		if t.result != nil {

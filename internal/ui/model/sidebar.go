@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"fmt"
 	"image"
+	"image/color"
+	"math"
 	"strings"
 
 	mcp "github.com/Omerfaruk-aydn/Atlas-Agent/internal/agent/tools/mcp"

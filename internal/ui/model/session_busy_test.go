@@ -527,6 +527,60 @@ func TestCancelAgentKeepsQueueUnlessQueuePillFocused(t *testing.T) {
 	require.False(t, m.isCanceling, "clearing the queue must not arm cancellation")
 }
 
+// TestTakeBackQueuedRestoresToComposer: Alt+Up pops the last queued prompt
+// back into the editor and trims the cached queue immediately.
+func TestTakeBackQueuedRestoresToComposer(t *testing.T) {
+	pinTTLs(t)
+
+	ws := &countingWorkspace{ready: true, queued: []string{"a", "b"}}
+	m := newBusyUI(ws)
+	warmCaches(m, true)
+	m.promptQueue = 2
+	m.promptQueueItems = []string{"a", "b"}
+
+	cmd := m.takeBackQueued()
+	require.NotNil(t, cmd)
+	require.Equal(t, 1, ws.dequeueCalls, "take back must dequeue the last prompt server-side")
+	require.Equal(t, "b", m.textarea.Value(), "the removed prompt must land in the composer")
+	require.Equal(t, 1, m.promptQueue, "the cached count must drop immediately")
+	require.Equal(t, []string{"a"}, m.promptQueueItems)
+}
+
+// TestInterceptQueueEditCommands: /queue take|remove|move edit the queue and
+// are not themselves queued as prompts.
+func TestInterceptQueueEditCommands(t *testing.T) {
+	pinTTLs(t)
+
+	ws := &countingWorkspace{ready: true, queued: []string{"a", "b", "c"}}
+	m := newBusyUI(ws)
+	warmCaches(m, true)
+	m.promptQueue = 3
+	m.promptQueueItems = []string{"a", "b", "c"}
+
+	if _, handled := m.interceptQueueEditCommand("/queue remove 2"); !handled {
+		t.Fatal("/queue remove should be handled")
+	}
+	require.Equal(t, 1, ws.removeCalls)
+	require.Equal(t, []string{"a", "c"}, m.promptQueueItems)
+
+	if _, handled := m.interceptQueueEditCommand("/queue move 1 2"); !handled {
+		t.Fatal("/queue move should be handled")
+	}
+	require.Equal(t, 1, ws.reorderCalls)
+	require.Equal(t, []string{"c", "a"}, m.promptQueueItems)
+
+	if _, handled := m.interceptQueueEditCommand("/queue take"); !handled {
+		t.Fatal("/queue take should be handled")
+	}
+	require.Equal(t, 1, ws.dequeueCalls)
+	require.Equal(t, "a", m.textarea.Value())
+
+	// A plain message after /queue still falls through to queueing.
+	if _, handled := m.interceptQueueEditCommand("/queue hello world"); handled {
+		t.Fatal("a /queue message must not be treated as an edit command")
+	}
+}
+
 // TestBackstopRefreshesStaleCaches: when the memoized state outlives its TTL
 // with no event edge, the Update tail schedules exactly one off-thread
 // refresh (deduplicated while in flight) and the result lands as a message.

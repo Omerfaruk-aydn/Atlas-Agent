@@ -18,7 +18,7 @@ import (
 const (
 	// ReasoningID is the identifier for the reasoning effort dialog.
 	ReasoningID              = "reasoning"
-	reasoningDialogMaxWidth  = 50
+	reasoningDialogMaxWidth  = dialogMaxWidthS
 	reasoningDialogMinHeight = 8
 	reasoningDialogMaxHeight = 16
 )
@@ -256,7 +256,7 @@ func (r *Reasoning) setReasoningItems() error {
 		currentEffort = model.DefaultReasoningEffort
 	}
 
-	items := make([]list.FilterableItem, 0, len(model.ReasoningLevels))
+	items := make([]list.FilterableItem, 0, len(model.ReasoningLevels)+1)
 	selectedIndex := 0
 	for i, effort := range model.ReasoningLevels {
 		item := &ReasoningItem{

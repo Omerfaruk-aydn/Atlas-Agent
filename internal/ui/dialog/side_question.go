@@ -120,6 +120,12 @@ func (d *SideQuestion) HandleMsg(msg tea.Msg) Action {
 	switch {
 	case key.Matches(keyMsg, d.keyMap.Close):
 		return ActionDismissSideQuestion{}
+	case key.Matches(keyMsg, d.keyMap.Copy):
+		if d.done && d.answer != "" {
+			return ActionCopySideQuestion{Text: d.answer}
+		}
+	case key.Matches(keyMsg, d.keyMap.Fork):
+		return ActionForkSideQuestion{Question: d.question}
 	case key.Matches(keyMsg, d.keyMap.Up):
 		d.scroll(-1)
 	case key.Matches(keyMsg, d.keyMap.Down):
@@ -205,7 +211,12 @@ func (d *SideQuestion) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 
 // ShortHelp implements [help.KeyMap].
 func (d *SideQuestion) ShortHelp() []key.Binding {
-	return []key.Binding{d.keyMap.Up, d.keyMap.Down, d.keyMap.Close}
+	bindings := []key.Binding{d.keyMap.Up, d.keyMap.Down}
+	if d.done && d.answer != "" {
+		bindings = append(bindings, d.keyMap.Copy)
+	}
+	bindings = append(bindings, d.keyMap.Fork, d.keyMap.Close)
+	return bindings
 }
 
 // FullHelp implements [help.KeyMap].

@@ -387,21 +387,13 @@ func (m *UI) drawSidebar(scr uv.Screen, area uv.Rectangle) {
 	// auto-hide.
 	scrollbarVisible := totalLines > contentHeight && (m.sidebarScrollbarVisible || m.focus == uiFocusSidebar)
 
-	// Draw the fixed logo.
-	uv.NewStyledString(
-		lipgloss.NewStyle().
-			MaxWidth(contentWidth).
-			MaxHeight(lipgloss.Height(sidebarLogo)).
-			Render(sidebarLogo),
-	).Draw(scr, logoRect)
-
-	// Draw the visible content in the scrollable area.
+	// Draw the visible content.
 	uv.NewStyledString(
 		lipgloss.NewStyle().
 			MaxWidth(contentWidth).
 			MaxHeight(contentHeight).
 			Render(visibleStr),
-	).Draw(scr, contentRect)
+	).Draw(scr, area)
 
 	// Record where the scrollbar is before deciding whether to paint it: the
 	// column stays grabbable while the bar is auto-hidden, the same as the

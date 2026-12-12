@@ -16,9 +16,13 @@ import (
 // tool/prompt counts.
 func (m *UI) mcpInfo(width, maxItems int, isSection bool) string {
 	t := m.com.Styles
+	count := mcpCount(m.com.Config().MCP.Sorted(), m.mcpStates)
+	if count == 0 && isSection {
+		return ""
+	}
 	title := t.Resource.Heading.Render("MCPs")
 	if isSection {
-		title = common.Section(t, title, width)
+		title = common.SectionHeading(t, "MCPs", width, count)
 	}
 	return lipgloss.NewStyle().Width(width).
 		Render(fmt.Sprintf("%s\n\n%s", title, m.mcpListing(width, maxItems)))

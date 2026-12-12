@@ -489,10 +489,12 @@ func TestSendMessageSetsOptimisticBusy(t *testing.T) {
 	require.Equal(t, 1, ws.cancelCalls, "second esc press must cancel the agent")
 }
 
-// TestCancelAgentClearsQueueFromCachedCount: the queue-clear decision must
-// come from the memoized count — no synchronous AgentQueuedPrompts probe —
-// and clearing must zero the cached count immediately.
-func TestCancelAgentClearsQueueFromCachedCount(t *testing.T) {
+// TestCancelAgentKeepsQueueUnlessQueuePillFocused: esc no longer destroys a
+// queued prompt on its first press. It arms the double-press cancel and leaves
+// the queue intact; the queue is only cleared when the queue pill is expanded
+// and focused, and that decision still comes from the memoized count (no
+// synchronous probe).
+func TestCancelAgentKeepsQueueUnlessQueuePillFocused(t *testing.T) {
 	pinTTLs(t)
 
 	ws := &countingWorkspace{ready: true, queued: []string{"a"}}
@@ -502,6 +504,7 @@ func TestCancelAgentClearsQueueFromCachedCount(t *testing.T) {
 	m.promptQueueItems = []string{"a"}
 	ws.resetCounters()
 
+	// A plain esc arms the interrupt and keeps the queue.
 	cmd := m.cancelAgent()
 	require.Nil(t, cmd)
 	require.Equal(t, 1, ws.clearQueueCalls, "esc with a queue must clear it")

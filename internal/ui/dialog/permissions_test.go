@@ -80,6 +80,36 @@ func TestPermissions_ActionKeysResolve(t *testing.T) {
 	}
 }
 
+// TestPermissions_DenyWithNote verifies that n opens the note input and
+// Enter denies with the typed reason.
+func TestPermissions_DenyWithNote(t *testing.T) {
+	t.Parallel()
+
+	p := newTestPermissions(t)
+	require.Nil(t, p.HandleMsg(keyMsg('n')))
+	require.True(t, p.commentMode)
+	for _, r := range "fix the path" {
+		p.HandleMsg(keyMsg(r))
+	}
+	action := p.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEnter})
+	resp, ok := action.(ActionPermissionResponse)
+	require.True(t, ok)
+	require.Equal(t, PermissionDeny, resp.Action)
+	require.Equal(t, "fix the path", resp.Feedback)
+}
+
+// TestPermissions_NoteEscapeCancels verifies that esc leaves the note without
+// denying.
+func TestPermissions_NoteEscapeCancels(t *testing.T) {
+	t.Parallel()
+
+	p := newTestPermissions(t)
+	p.HandleMsg(keyMsg('n'))
+	action := p.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEscape})
+	require.Nil(t, action)
+	require.False(t, p.commentMode)
+}
+
 // TestPermissions_NavigationCyclesOptions verifies that tab and arrow keys
 // cycle through the three permission options.
 func TestPermissions_NavigationCyclesOptions(t *testing.T) {

@@ -933,6 +933,7 @@ func (p *Permissions) ShortHelp() []key.Binding {
 	bindings := []key.Binding{
 		p.keyMap.Choose,
 		p.keyMap.Select,
+		p.keyMap.Note,
 		p.keyMap.Close,
 	}
 

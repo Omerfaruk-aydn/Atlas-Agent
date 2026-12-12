@@ -198,6 +198,7 @@ func (m *OAuth) HandleMsg(msg tea.Msg) Action {
 		// work behind a keypress.
 		m.State = OAuthStateSaving
 		m.token = msg.Token
+		m.credential = msg.Credential
 		return ActionCmd{tea.Batch(
 			m.oAuthProvider.stopPolling,
 			m.spinner.Tick,
@@ -496,9 +497,10 @@ func (m *OAuth) saveCredential() tea.Cmd {
 	// Capture the fields the command needs so it does not race with
 	// dialog state.
 	var (
-		com      = m.com
-		provider = m.provider
-		token    = m.token
+		com        = m.com
+		provider   = m.provider
+		token      = m.token
+		credential = m.credential
 	)
 	return func() tea.Msg {
 		if err := com.Workspace.SetProviderAPIKey(config.ScopeGlobal, string(provider.ID), token); err != nil {

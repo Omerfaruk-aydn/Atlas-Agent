@@ -91,7 +91,7 @@ func mcpList(t *styles.Styles, mcps []mcp.ClientInfo, width, maxItems int) strin
 			icon = t.Resource.ErrorIcon.String()
 			description = t.Resource.StatusText.Render("error")
 			if m.Error != nil {
-				description = t.Resource.StatusText.Render(fmt.Sprintf(t.Text("error: %s"), m.Error.Error()))
+				description = t.Resource.StatusText.Render("↻ " + mcpErrorSummary(m.Error.Error(), max(8, width-8)))
 			}
 		case mcp.StateNeedsAuth:
 			icon = t.Resource.NeedsAuthIcon.String()
@@ -113,8 +113,8 @@ func mcpList(t *styles.Styles, mcps []mcp.ClientInfo, width, maxItems int) strin
 
 	if len(renderedMcps) > maxItems {
 		visibleItems := renderedMcps[:maxItems-1]
-		remaining := len(renderedMcps) - maxItems
-		visibleItems = append(visibleItems, t.Resource.AdditionalText.Render(fmt.Sprintf(t.Text("…and %d more"), remaining)))
+		remaining := len(renderedMcps) - (maxItems - 1)
+		visibleItems = append(visibleItems, t.Resource.AdditionalText.Render(fmt.Sprintf(t.Text("… and %d more"), remaining)))
 		return lipgloss.JoinVertical(lipgloss.Left, visibleItems...)
 	}
 	return lipgloss.JoinVertical(lipgloss.Left, renderedMcps...)

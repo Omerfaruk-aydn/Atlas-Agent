@@ -399,8 +399,8 @@ func (m *UI) drawSidebar(scr uv.Screen, area uv.Rectangle) {
 	// column stays grabbable while the bar is auto-hidden, the same as the
 	// chat's. See the scrollbarHit type for why hover cannot reveal it.
 	m.sidebarScrollbarRect = image.Rectangle{
-		Min: image.Point{X: area.Max.X - 1, Y: contentRect.Min.Y},
-		Max: image.Point{X: area.Max.X, Y: contentRect.Min.Y + contentHeight},
+		Min: image.Point{X: area.Max.X - 1, Y: area.Min.Y},
+		Max: image.Point{X: area.Max.X, Y: area.Min.Y + contentHeight},
 	}
 	m.sidebarScrollbarGeom, m.sidebarScrollbarOK = common.ScrollbarLayout(
 		contentHeight, totalLines, contentHeight, m.sidebarOffset)

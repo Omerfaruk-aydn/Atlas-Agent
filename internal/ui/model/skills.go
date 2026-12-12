@@ -17,6 +17,9 @@ type skillStatusItem struct {
 	icon  string
 	name  string
 	title string
+	// failed marks a skill that could not be loaded, so a group containing
+	// it shows the error icon rather than a green dot.
+	failed bool
 	// description is reserved for future use (e.g. showing error details).
 	description string
 }

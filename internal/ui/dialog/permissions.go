@@ -286,6 +286,10 @@ func (p *Permissions) HandleMsg(msg tea.Msg) Action {
 			return p.respond(PermissionAllowForSession)
 		case key.Matches(msg, p.keyMap.Deny):
 			return p.respond(PermissionDeny)
+		case key.Matches(msg, p.keyMap.Note):
+			p.commentMode = true
+			p.comment.Focus()
+			return nil
 		case key.Matches(msg, p.keyMap.ToggleDiffMode):
 			if p.hasDiffView() {
 				newMode := !p.isSplitMode()
@@ -312,6 +316,19 @@ func (p *Permissions) HandleMsg(msg tea.Msg) Action {
 			} else {
 				p.viewport, _ = p.viewport.Update(msg)
 			}
+		}
+	case tea.PasteMsg:
+		if p.commentMode {
+			var cmd tea.Cmd
+			p.comment, cmd = p.comment.Update(msg)
+			if cmd != nil {
+				return ActionCmd{cmd}
+			}
+			return nil
+		}
+		if !p.hasDiffView() {
+			p.viewport, _ = p.viewport.Update(msg)
+			p.viewportDirty = true
 		}
 	case common.CoalescedWheelMsg:
 		if p.hasDiffView() {

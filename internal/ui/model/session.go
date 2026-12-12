@@ -192,6 +192,15 @@ func (m *UI) filesInfo(cwd string, width, maxItems int, isSection bool) string {
 		}
 		filesWithChanges = append(filesWithChanges, f)
 	}
+	if len(filesWithChanges) == 0 && isSection {
+		return ""
+	}
+
+	title := t.Files.SectionTitle.Render(m.com.Text("Modified Files"))
+	if isSection {
+		title = common.SectionHeading(t, m.com.Text("Modified Files"), width, len(filesWithChanges))
+	}
+	list := t.Files.EmptyMessage.Render(m.com.Text("None"))
 	if len(filesWithChanges) > 0 {
 		list = fileList(t, cwd, filesWithChanges, width, maxItems)
 	}
@@ -248,7 +257,7 @@ func fileList(t *styles.Styles, cwd string, filesWithChanges []SessionFile, widt
 
 	if len(filesWithChanges) > maxItems {
 		remaining := len(filesWithChanges) - maxItems
-		renderedFiles = append(renderedFiles, t.Files.TruncationHint.Render(fmt.Sprintf(t.Text("…and %d more"), remaining)))
+		renderedFiles = append(renderedFiles, t.Files.TruncationHint.Render(fmt.Sprintf(t.Text("… and %d more"), remaining)))
 	}
 
 	return lipgloss.JoinVertical(lipgloss.Left, renderedFiles...)

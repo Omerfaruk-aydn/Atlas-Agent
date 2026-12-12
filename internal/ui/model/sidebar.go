@@ -373,16 +373,9 @@ func (m *UI) drawSidebar(scr uv.Screen, area uv.Rectangle) {
 		return
 	}
 
-	sidebarLogo := m.sidebarDrawLogo
 	contentWidth := m.sidebarContentWidth
 	contentHeight := m.sidebarContentHeight
 	totalLines := m.sidebarTotalLines
-
-	var logoRect, contentRect image.Rectangle
-	layout.Vertical(
-		layout.Len(lipgloss.Height(sidebarLogo)),
-		layout.Fill(1),
-	).Split(area).Assign(&logoRect, &contentRect)
 
 	// Slice visible lines.
 	end := min(m.sidebarOffset+contentHeight, totalLines)

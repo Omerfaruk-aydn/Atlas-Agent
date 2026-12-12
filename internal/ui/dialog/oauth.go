@@ -503,7 +503,11 @@ func (m *OAuth) saveCredential() tea.Cmd {
 		credential = m.credential
 	)
 	return func() tea.Msg {
-		if err := com.Workspace.SetProviderAPIKey(config.ScopeGlobal, string(provider.ID), token); err != nil {
+		var value any = token
+		if credential != nil {
+			value = credential
+		}
+		if err := com.Workspace.SetProviderAPIKey(config.ScopeGlobal, string(provider.ID), value); err != nil {
 			return oauthSaveErrMsg{err: fmt.Errorf(m.com.Text("failed to save API key: %w"), err)}
 		}
 		return oauthSaveDoneMsg{}

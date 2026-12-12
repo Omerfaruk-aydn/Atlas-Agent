@@ -365,9 +365,23 @@ func (p *Permissions) selectCurrentOption() tea.Msg {
 }
 
 func (p *Permissions) respond(action PermissionAction) tea.Msg {
+	feedback := ""
+	if action == PermissionDeny {
+		feedback = strings.TrimSpace(p.comment.Value())
+	}
+	return p.respondWithAction(action, feedback)
+}
+
+// respondWithFeedback denies the request and attaches the typed comment.
+func (p *Permissions) respondWithFeedback(feedback string) tea.Msg {
+	return p.respondWithAction(PermissionDeny, strings.TrimSpace(feedback))
+}
+
+func (p *Permissions) respondWithAction(action PermissionAction, feedback string) tea.Msg {
 	return ActionPermissionResponse{
 		Permission: p.permission,
 		Action:     action,
+		Feedback:   feedback,
 	}
 }
 

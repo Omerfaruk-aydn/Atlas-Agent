@@ -48,6 +48,9 @@ type countingWorkspace struct {
 	permCalls       int
 	permSetCalls    int
 	clearQueueCalls int
+	dequeueCalls    int
+	removeCalls     int
+	reorderCalls    int
 	cancelCalls     int
 	modelCalls      int
 	lspStateCalls   int
@@ -102,7 +105,38 @@ func (w *countingWorkspace) PermissionSetMode(mode permission.PermissionMode) {
 }
 
 func (w *countingWorkspace) AgentClearQueue(string) { w.clearQueueCalls++; w.queued = nil }
-func (w *countingWorkspace) AgentCancel(string)     { w.cancelCalls++ }
+
+func (w *countingWorkspace) AgentDequeueLast(string) (string, bool) {
+	w.dequeueCalls++
+	if len(w.queued) == 0 {
+		return "", false
+	}
+	last := w.queued[len(w.queued)-1]
+	w.queued = w.queued[:len(w.queued)-1]
+	return last, true
+}
+
+func (w *countingWorkspace) AgentRemoveQueued(_ string, index int) bool {
+	w.removeCalls++
+	if index < 0 || index >= len(w.queued) {
+		return false
+	}
+	w.queued = append(w.queued[:index], w.queued[index+1:]...)
+	return true
+}
+
+func (w *countingWorkspace) AgentReorderQueue(_ string, from, to int) bool {
+	w.reorderCalls++
+	if from < 0 || from >= len(w.queued) || to < 0 || to >= len(w.queued) {
+		return false
+	}
+	moved := w.queued[from]
+	w.queued = append(w.queued[:from], w.queued[from+1:]...)
+	w.queued = append(w.queued[:to], append([]string{moved}, w.queued[to:]...)...)
+	return true
+}
+
+func (w *countingWorkspace) AgentCancel(string) { w.cancelCalls++ }
 
 func (w *countingWorkspace) AgentModel() workspace.AgentModel {
 	w.modelCalls++

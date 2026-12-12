@@ -98,11 +98,11 @@ func (m *UI) initializeView() string {
 	// max width 60 so the text is compact
 	width := min(m.layout.main.Dx(), 60)
 
-	return lipgloss.NewStyle().
+	// Frame the prompt with the same grammar as every other dialog so the
+	// first-run screen reads as the same product, just anchored bottom-left.
+	content := m.com.Styles.Dialog.View.
 		Width(width).
-		Height(m.layout.main.Dy()).
-		PaddingBottom(1).
-		AlignVertical(lipgloss.Bottom).
+		Padding(0, 1).
 		Render(strings.Join(
 			[]string{
 				header,

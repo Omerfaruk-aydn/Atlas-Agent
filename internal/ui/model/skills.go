@@ -40,10 +40,19 @@ func cachedBuiltinSkills() []*skills.Skill {
 // invalid skills.
 func (m *UI) skillsInfo(width, maxItems int, isSection bool) string {
 	t := m.com.Styles
+	items := m.skillStatusItems()
+	if len(items) == 0 {
+		if isSection {
+			return ""
+		}
+		title := t.Resource.Heading.Render(m.com.Text("Skills"))
+		body := t.Resource.AdditionalText.Render(m.com.Text("None"))
+		return lipgloss.NewStyle().Width(width).Render(fmt.Sprintf("%s\n\n%s", title, body))
+	}
 
 	title := t.Resource.Heading.Render(m.com.Text("Skills"))
 	if isSection {
-		title = common.Section(t, title, width)
+		title = common.SectionHeading(t, m.com.Text("Skills"), width, len(items))
 	}
 	return lipgloss.NewStyle().Width(width).
 		Render(fmt.Sprintf("%s\n\n%s", title, m.skillsListing(width, maxItems)))

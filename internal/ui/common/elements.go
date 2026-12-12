@@ -222,6 +222,26 @@ func Section(t *styles.Styles, text string, width int, info ...string) string {
 	return text
 }
 
+// SectionHeading renders a sidebar section label with a short accent bar and
+// an optional right-aligned count. It draws no rule: a column of headings
+// then reads as groups with breathing room instead of a wall of lines.
+func SectionHeading(t *styles.Styles, label string, width int, count int) string {
+	if width <= 0 {
+		return ""
+	}
+	line := t.Section.Bar.Render(styles.SectionBar) + " " + t.Section.Heading.Render(label)
+	if count > 0 {
+		counter := t.Section.Counter.Render(strconv.Itoa(count))
+		gap := width - lipgloss.Width(line) - lipgloss.Width(counter)
+		if gap > 0 {
+			line += strings.Repeat(" ", gap) + counter
+		} else {
+			line += " " + counter
+		}
+	}
+	return lipgloss.NewStyle().Width(width).Render(line)
+}
+
 // DialogTitle renders a dialog title with a decorative line filling the
 // remaining width. When the title alone exceeds the available width it is
 // truncated with an ellipsis so it never wraps.

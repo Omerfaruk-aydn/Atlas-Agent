@@ -219,6 +219,9 @@ type (
 	ActionPermissionResponse struct {
 		Permission permission.PermissionRequest
 		Action     PermissionAction
+		// Feedback is the optional comment attached to a deny. The agent
+		// returns it to the model in place of a bare "user denied".
+		Feedback string
 	}
 	// ActionRunCustomCommand is a message to run a custom command.
 	ActionRunCustomCommand struct {

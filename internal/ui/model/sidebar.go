@@ -64,9 +64,11 @@ func (m *UI) modelInfo(width int) string {
 				if model.ModelCfg.Think {
 					reasoning = m.com.Text("On")
 				} else {
-					reasoningEffort := cmp.Or(model.ModelCfg.ReasoningEffort, model.CatwalkCfg.DefaultReasoningEffort)
-					reasoningInfo = fmt.Sprintf(m.com.Text("Reasoning %s"), common.FormatReasoningEffort(reasoningEffort))
+					reasoning = m.com.Text("Off")
 				}
+			} else {
+				effort := cmp.Or(model.ModelCfg.ReasoningEffort, model.CatwalkCfg.DefaultReasoningEffort)
+				reasoning = common.FormatReasoningEffort(effort)
 			}
 		}
 	}

@@ -39,7 +39,7 @@ const (
 	// diffSizeRatio is the size ratio for diff views relative to window.
 	diffSizeRatio = 0.8
 	// simpleMaxWidth is the maximum width for simple content dialogs.
-	simpleMaxWidth = 100
+	simpleMaxWidth = dialogMaxWidthL
 	// simpleSizeRatio is the size ratio for simple content dialogs.
 	simpleSizeRatio = 0.6
 	// simpleHeightRatio is the height ratio for simple content dialogs.
@@ -77,6 +77,11 @@ type Permissions struct {
 
 	help   help.Model
 	keyMap permissionsKeyMap
+
+	// comment is an optional reason attached to a deny. commentMode is true
+	// while the input has focus; Enter then denies with the typed text.
+	comment     textinput.Model
+	commentMode bool
 }
 
 type permissionsKeyMap struct {

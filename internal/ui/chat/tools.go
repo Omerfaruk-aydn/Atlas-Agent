@@ -441,9 +441,59 @@ func (t *baseToolMessageItem) SetToolCall(tc message.ToolCall) {
 
 // SetResult sets the tool result associated with this message item.
 func (t *baseToolMessageItem) SetResult(res *message.ToolResult) {
+	if res != nil && t.finishedAt.IsZero() {
+		t.finishedAt = time.Now()
+	}
 	t.result = res
 	t.clearCache()
 	t.Bump()
+}
+
+// duration returns the tool's wall-clock run, or 0 when no live start
+// was recorded (e.g. history replay).
+func (t *baseToolMessageItem) duration() time.Duration {
+	if t.startedAt.IsZero() || t.finishedAt.IsZero() {
+		return 0
+	}
+	d := t.finishedAt.Sub(t.startedAt)
+	if d < 0 {
+		return 0
+	}
+	return d
+}
+
+// appendToolDuration right-aligns the frozen duration onto the first
+// content line when it fits without truncation; otherwise it appends it
+// after a dim separator. Params are never pushed off the line.
+func appendToolDuration(content string, sty *styles.Styles, d time.Duration, width int) string {
+	label := formatToolDuration(d)
+	styled := sty.Tool.ContentTruncation.Render(label)
+	lines := strings.SplitN(content, "\n", 2)
+	head := lines[0]
+	headW := lipgloss.Width(head)
+	labelW := lipgloss.Width(label)
+	if headW+1+labelW <= width {
+		pad := width - headW - labelW
+		head += strings.Repeat(" ", max(1, pad)) + styled
+	} else {
+		head += " · " + styled
+	}
+	if len(lines) > 1 {
+		return head + "\n" + lines[1]
+	}
+	return head
+}
+
+// formatToolDuration renders d compactly for a tool header: 0.42s, 2.1s,
+// 1m12s. Rounds to one decimal under a minute.
+func formatToolDuration(d time.Duration) string {
+	if d < time.Second {
+		return fmt.Sprintf("%dms", d.Milliseconds())
+	}
+	if d < time.Minute {
+		return fmt.Sprintf("%.1fs", d.Seconds())
+	}
+	return fmt.Sprintf("%dm%ds", int(d.Minutes()), int(d.Seconds())%60)
 }
 
 // MessageID returns the ID of the message containing this tool call.

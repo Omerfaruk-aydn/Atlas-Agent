@@ -20,8 +20,19 @@ const SideQuestionID = "side_question"
 // question if it is still being answered.
 type ActionDismissSideQuestion struct{}
 
+// ActionCopySideQuestion carries the answer to put on the clipboard.
+type ActionCopySideQuestion struct {
+	Text string
+}
+
+// ActionForkSideQuestion carries the question to move into the main
+// conversation's composer.
+type ActionForkSideQuestion struct {
+	Question string
+}
+
 const (
-	sideQuestionMaxWidth  = 100
+	sideQuestionMaxWidth  = dialogMaxWidthL
 	sideQuestionMaxHeight = 30
 )
 

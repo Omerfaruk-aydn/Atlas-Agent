@@ -525,6 +525,9 @@ outer:
 				if shouldWrite() {
 					ls := dv.style.DeleteLine
 					content, leadingEllipsis := getContent(l.Content, ls)
+					if wl, ok := wordLines[j]; ok {
+						content, leadingEllipsis = dv.wordContent(ls, wl), false
+					}
 					if dv.lineNumbers {
 						b.WriteString(ls.LineNumber.Render(pad(beforeLine, dv.beforeNumDigits)))
 						b.WriteString(ls.LineNumber.Render(pad(" ", dv.afterNumDigits)))
@@ -762,6 +765,23 @@ func (dv *DiffView) lineStyleForType(t udiff.OpKind) LineStyle {
 	default:
 		return dv.style.MissingLine
 	}
+}
+
+// wordContent renders a changed line token by token, bolding the tokens that
+// differ from the paired line. It skips syntax highlighting so the bold
+// marks survive; the line's background and foreground still apply.
+func (dv *DiffView) wordContent(ls LineStyle, wl wordLineMarks) string {
+	var b strings.Builder
+	for i, tok := range wl.tokens {
+		if i < len(wl.changed) && wl.changed[i] {
+			b.WriteString(ls.Code.Bold(true).Render(tok))
+		} else {
+			b.WriteString(ls.Code.Render(tok))
+		}
+	}
+	raw := b.String()
+	content := ansi.GraphemeWidth.Cut(raw, dv.xOffset, len(raw))
+	return ansi.Truncate(content, dv.codeWidth, "…")
 }
 
 func (dv *DiffView) hightlightCode(source string, bgColor color.Color) string {

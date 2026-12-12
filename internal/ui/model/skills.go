@@ -55,7 +55,7 @@ func (m *UI) skillsInfo(width, maxItems int, isSection bool) string {
 		title = common.SectionHeading(t, m.com.Text("Skills"), width, len(items))
 	}
 	return lipgloss.NewStyle().Width(width).
-		Render(fmt.Sprintf("%s\n\n%s", title, m.skillsListing(width, maxItems)))
+		Render(fmt.Sprintf("%s\n\n%s", title, skillsList(t, items, width, maxItems)))
 }
 
 // skillsListing renders the skills list on its own, without the section
@@ -99,6 +99,7 @@ func (m *UI) skillStatusItems() []skillStatusItem {
 			continue
 		}
 		stateNames[name] = struct{}{}
+		failed := state.State == skills.StateError
 		icon := t.Resource.OnlineIcon.String()
 		if state.State == skills.StateError {
 			icon = t.Resource.ErrorIcon.String()

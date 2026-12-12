@@ -303,13 +303,15 @@ func (m *UI) updateSidebarScrollState() {
 	cwd := common.PrettyPath(t, m.com.Workspace.WorkingDir(), contentWidth)
 	gitLine := m.gitStatusLine(contentWidth)
 
-	var logoRect, contentRect image.Rectangle
-	layout.Vertical(
-		layout.Len(lipgloss.Height(sidebarLogo)),
-		layout.Fill(1),
-	).Split(m.layout.sidebar).Assign(&logoRect, &contentRect)
+	contentHeight := m.layout.sidebar.Dy()
 
-	contentHeight := contentRect.Dy()
+	const (
+		sidebarFilesMax  = 3
+		sidebarJobsMax   = 3
+		sidebarLSPMax    = 4
+		sidebarMCPMax    = 3
+		sidebarSkillsMax = 12
+	)
 
 	// Render all items without truncation; virtual scrolling handles overflow.
 	lspSection := m.lspInfo(contentWidth, len(m.lspStates), true)

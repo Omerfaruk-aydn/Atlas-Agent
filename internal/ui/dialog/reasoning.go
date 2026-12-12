@@ -258,7 +258,15 @@ func (r *Reasoning) setReasoningItems() error {
 
 	items := make([]list.FilterableItem, 0, len(model.ReasoningLevels)+1)
 	selectedIndex := 0
-	for i, effort := range model.ReasoningLevels {
+	autoItem := &ReasoningItem{
+		Versioned: list.NewVersioned(),
+		effort:    config.ReasoningEffortAuto,
+		title:     r.com.Text("Auto (by task)"),
+		isCurrent: currentEffort == config.ReasoningEffortAuto,
+		t:         r.com.Styles,
+	}
+	items = append(items, autoItem)
+	for _, effort := range model.ReasoningLevels {
 		item := &ReasoningItem{
 			Versioned: list.NewVersioned(),
 			effort:    effort,
@@ -266,7 +274,6 @@ func (r *Reasoning) setReasoningItems() error {
 			isCurrent: effort == currentEffort,
 			t:         r.com.Styles,
 		}
-		items = append(items, item)
 		if effort == currentEffort {
 			selectedIndex = i
 		}

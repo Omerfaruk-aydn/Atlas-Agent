@@ -223,6 +223,8 @@ type (
 		// returns it to the model in place of a bare "user denied".
 		Feedback string
 	}
+	// ActionCycleTheme advances to the next interface theme.
+	ActionCycleTheme struct{}
 	// ActionRunCustomCommand is a message to run a custom command.
 	ActionRunCustomCommand struct {
 		Recipe    *workflows.Recipe
@@ -297,6 +299,10 @@ type (
 	// ActionCompleteOAuth is sent when the device flow completes successfully.
 	ActionCompleteOAuth struct {
 		Token *oauth.Token
+		// Credential carries a non-OAuth credential (a plain API key string)
+		// for flows that mint one instead of an OAuth token. When set, it is
+		// saved as-is and Token is ignored.
+		Credential any
 	}
 
 	// ActionOAuthErrored is sent when the device flow encounters an error.

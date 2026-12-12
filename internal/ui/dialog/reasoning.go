@@ -275,8 +275,9 @@ func (r *Reasoning) setReasoningItems() error {
 			t:         r.com.Styles,
 		}
 		if effort == currentEffort {
-			selectedIndex = i
+			selectedIndex = len(items)
 		}
+		items = append(items, item)
 	}
 
 	r.list.SetItems(items...)

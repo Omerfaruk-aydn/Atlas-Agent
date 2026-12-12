@@ -29,8 +29,9 @@ func FormatReasoningEffort(effort string) string {
 		return "Auto"
 	case "xhigh":
 		return "X-High"
+	default:
+		return cases.Title(language.English).String(effort)
 	}
-	return cases.Title(language.English).String(effort)
 }
 
 // ModelContextInfo contains token usage and cost information for a model.

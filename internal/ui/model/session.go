@@ -185,11 +185,6 @@ func (m *UI) handleFileEvent(file history.File) tea.Cmd {
 func (m *UI) filesInfo(cwd string, width, maxItems int, isSection bool) string {
 	t := m.com.Styles
 
-	title := t.Files.SectionTitle.Render(m.com.Text("Modified Files"))
-	if isSection {
-		title = common.Section(t, m.com.Text("Modified Files"), width)
-	}
-	list := t.Files.EmptyMessage.Render(m.com.Text("None"))
 	var filesWithChanges []SessionFile
 	for _, f := range m.sessionFiles {
 		if f.Additions == 0 && f.Deletions == 0 {

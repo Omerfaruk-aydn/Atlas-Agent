@@ -334,6 +334,8 @@ func (m *UI) renderPills() {
 			// path and must never block on a workspace round-trip.
 			if len(m.promptQueueItems) > 0 {
 				expandedList = queueList(m.promptQueueItems, t)
+				hint := t.Pills.HelpText.Render(m.com.Text("alt+up take back · /queue remove N · /queue move A B"))
+				expandedList = lipgloss.JoinVertical(lipgloss.Left, expandedList, hint)
 			}
 		}
 	}

@@ -122,11 +122,6 @@ func (m *UI) runningJobsCount() int {
 func (m *UI) jobsInfo(width, maxItems int, isSection bool) string {
 	t := m.com.Styles
 
-	title := t.Resource.Heading.Render(m.com.Text("Jobs"))
-	if isSection {
-		title = common.Section(t, title, width)
-	}
-
 	var running []shell.BackgroundShellInfo
 	for _, j := range m.jobStates {
 		if !j.Done {
@@ -135,6 +130,10 @@ func (m *UI) jobsInfo(width, maxItems int, isSection bool) string {
 	}
 
 	if len(running) == 0 && len(m.subAgentRuns) == 0 {
+		if isSection {
+			return ""
+		}
+		title := t.Resource.Heading.Render(m.com.Text("Jobs"))
 		list := t.Resource.AdditionalText.Render(m.com.Text("None"))
 		return lipgloss.NewStyle().Width(width).Render(fmt.Sprintf("%s\n\n%s", title, list))
 	}

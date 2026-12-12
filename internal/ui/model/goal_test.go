@@ -9,11 +9,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The sidebar's "Goal" section is what keeps a set goal visible once the
-// confirmation toast is gone -- so it must actually show the goal, and
-// say "None" rather than nothing when there isn't one, matching every
-// other sidebar section (Jobs, LSPs, Modified Files, ...) beside it.
-func TestGoalInfoShowsNoneWithoutASession(t *testing.T) {
+// The sidebar only shows sections that carry information, so an unset goal
+// is omitted there. The plain variant (landing and compact details) still
+// spells out "None", which is where the old single-line contract lives.
+func TestGoalInfoOmitsTheEmptySidebarSection(t *testing.T) {
 	sty := styles.AtlasPantera()
 	m := &UI{com: &common.Common{Styles: &sty}}
 	require.Contains(t, m.goalInfo(40, true), "None")

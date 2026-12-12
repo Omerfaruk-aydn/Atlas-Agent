@@ -165,6 +165,15 @@ func (m *UI) goalInfo(width int, isSection bool) string {
 	if m.session != nil {
 		goal = strings.TrimSpace(m.session.Goal)
 	}
+	if goal == "" && isSection {
+		// The sidebar only shows sections that carry information.
+		return ""
+	}
+
+	title := t.Resource.Heading.Render(m.com.Text("Goal"))
+	if isSection {
+		title = common.SectionHeading(t, m.com.Text("Goal"), width, 0)
+	}
 	if goal == "" {
 		body := t.Resource.AdditionalText.Render(m.com.Text("None"))
 		return lipgloss.NewStyle().Width(width).Render(fmt.Sprintf("%s\n\n%s", title, body))

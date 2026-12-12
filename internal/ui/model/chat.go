@@ -867,6 +867,54 @@ func (m *Chat) MessageItem(id string) chat.MessageItem {
 	return item
 }
 
+// ToggleExpandAll flips every expandable item in the transcript. If
+// any item is collapsed it expands everything; only when everything is
+// already expanded does it collapse. Thinking blocks advance one step
+// per call (collapsed → tail → full), tool bodies flip binary. Items
+// without the IsExpanded probe are assumed collapsed. Returns how many
+// items changed state.
+func (m *Chat) ToggleExpandAll() int {
+	expand := false
+	for i := range m.list.Len() {
+		item, ok := m.list.ItemAt(i).(chat.MessageItem)
+		if !ok {
+			continue
+		}
+		exp, ok := item.(chat.Expandable)
+		if !ok {
+			continue
+		}
+		if probe, ok := exp.(interface{ IsExpanded() bool }); ok {
+			if !probe.IsExpanded() {
+				expand = true
+				break
+			}
+			continue
+		}
+		// No probe: assume collapsed (binary tool bodies start collapsed).
+		expand = true
+		break
+	}
+	changed := 0
+	for i := range m.list.Len() {
+		item, ok := m.list.ItemAt(i).(chat.MessageItem)
+		if !ok {
+			continue
+		}
+		exp, ok := item.(chat.Expandable)
+		if !ok {
+			continue
+		}
+		if exp.ToggleExpanded() == expand {
+			changed++
+		}
+	}
+	if changed > 0 && m.follow {
+		m.ScrollToBottom()
+	}
+	return changed
+}
+
 // ToggleExpandedSelectedItem expands the selected message item if it is expandable.
 func (m *Chat) ToggleExpandedSelectedItem() {
 	if expandable, ok := m.list.SelectedItem().(chat.Expandable); ok {

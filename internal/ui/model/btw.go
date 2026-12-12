@@ -132,3 +132,23 @@ func (m *UI) dismissSideQuestion() {
 	m.stopSideQuestion()
 	m.dialog.CloseDialog(dialog.SideQuestionID)
 }
+
+// forkSideQuestion closes the panel and moves the question into the main
+// composer so it can become a real conversation turn.
+func (m *UI) forkSideQuestion(question string) tea.Cmd {
+	m.dismissSideQuestion()
+	if strings.TrimSpace(question) == "" {
+		return nil
+	}
+	prevHeight := m.textarea.Height()
+	existing := m.textarea.Value()
+	if strings.TrimSpace(existing) != "" {
+		existing += "\n"
+	}
+	m.textarea.SetValue(existing + question)
+	m.updateLayoutAndSize()
+	return tea.Batch(
+		m.handleTextareaHeightChange(prevHeight),
+		util.ReportInfo(m.com.Text("Side question moved to the editor.")),
+	)
+}

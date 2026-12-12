@@ -104,9 +104,12 @@ func (m *UI) lspErrorCount() int {
 // keep the memoized state fresh off-thread; see requestLSPRefresh.
 func (m *UI) lspInfo(width, maxItems int, isSection bool) string {
 	t := m.com.Styles
+	if len(m.lspStates) == 0 && isSection {
+		return ""
+	}
 	title := t.Resource.Heading.Render("LSPs")
 	if isSection {
-		title = common.Section(t, title, width)
+		title = common.SectionHeading(t, "LSPs", width, len(m.lspStates))
 	}
 	return lipgloss.NewStyle().Width(width).
 		Render(fmt.Sprintf("%s\n\n%s", title, m.lspListing(width, maxItems)))

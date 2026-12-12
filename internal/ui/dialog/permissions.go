@@ -464,6 +464,7 @@ func (p *Permissions) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	// the hint line without the extra help view inset that renderDialogHelp
 	// applies for RenderContext dialogs.
 	helpView := shortHelpLine(&p.help, p.ShortHelp(), contentWidth)
+	commentLine, commentHeight := p.renderComment(contentWidth)
 
 	p.defaultDiffSplitMode = width >= splitModeMinWidth
 
@@ -471,7 +472,7 @@ func (p *Permissions) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	// scrollable viewport into whatever height the fixed chrome leaves.
 	renderedContent := p.renderContent(contentWidth)
 	contentHeight := lipgloss.Height(renderedContent)
-	fixedHeight := lipgloss.Height(header) + lipgloss.Height(buttons) +
+	fixedHeight := lipgloss.Height(header) + lipgloss.Height(buttons) + commentHeight +
 		lipgloss.Height(helpView) + dialogStyle.GetVerticalFrameSize() + layoutSpacingLines
 	availableHeight := p.contentViewportHeight(forceFullscreen, maxHeight, fixedHeight, contentHeight)
 

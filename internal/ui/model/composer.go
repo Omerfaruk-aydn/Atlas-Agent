@@ -26,11 +26,8 @@ const (
 	// composerTitleLeadIn is how far along the top edge the mode label
 	// starts, leaving one horizontal glyph before it.
 	composerTitleLeadIn = 2
-	// composerFrameDivisor halves the wordmark's 60fps tick so yolo mode's
-	// rainbow border sweeps at 30fps. Dividing the existing chain rather
-	// than starting a timer of its own keeps it in step with the landing
-	// cards and costs nothing extra.
-	composerFrameDivisor = 2
+	// The composer sweep advances on every 60fps tick.
+	composerFrameDivisor = 1
 )
 
 // composerRainbow reports whether the composer frame should sweep the

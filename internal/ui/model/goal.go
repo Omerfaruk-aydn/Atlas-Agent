@@ -160,10 +160,6 @@ func isSpace(b byte) bool {
 // hold the whole thing rather than the header's single truncated line.
 func (m *UI) goalInfo(width int, isSection bool) string {
 	t := m.com.Styles
-	title := t.Resource.Heading.Render(m.com.Text("Goal"))
-	if isSection {
-		title = common.Section(t, title, width)
-	}
 
 	var goal string
 	if m.session != nil {

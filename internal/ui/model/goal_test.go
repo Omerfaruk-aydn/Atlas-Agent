@@ -15,7 +15,8 @@ import (
 func TestGoalInfoOmitsTheEmptySidebarSection(t *testing.T) {
 	sty := styles.AtlasPantera()
 	m := &UI{com: &common.Common{Styles: &sty}}
-	require.Contains(t, m.goalInfo(40, true), "None")
+	require.Empty(t, m.goalInfo(40, true))
+	require.Contains(t, m.goalInfo(40, false), "None")
 }
 
 func TestGoalInfoShowsTheSetGoal(t *testing.T) {

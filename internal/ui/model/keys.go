@@ -5,11 +5,21 @@ import "github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-widgets/v2/key
 type KeyMap struct {
 	Editor struct {
 		SendMessage key.Binding
-		OpenEditor  key.Binding
-		Newline     key.Binding
-		AddImage    key.Binding
-		PasteImage  key.Binding
-		MentionFile key.Binding
+		// QueueMessage queues the prompt as its own follow-up turn instead
+		// of folding it into the running one.
+		QueueMessage key.Binding
+		// SendNow interrupts the running turn and sends this prompt at once.
+		SendNow key.Binding
+		// Stash parks the composer contents in a single slot; pressing it
+		// again on an empty composer restores them.
+		Stash key.Binding
+		// TakeBackQueued pops the last queued prompt back into the editor.
+		TakeBackQueued key.Binding
+		OpenEditor     key.Binding
+		Newline        key.Binding
+		AddImage       key.Binding
+		PasteImage     key.Binding
+		MentionFile    key.Binding
 
 		// Attachments key maps
 		AttachmentDeleteMode key.Binding

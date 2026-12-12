@@ -70,7 +70,7 @@ const (
 // ModelsID is the identifier for the model selection dialog.
 const ModelsID = "models"
 
-const defaultModelsDialogMaxWidth = 73
+const defaultModelsDialogMaxWidth = defaultDialogMaxWidth
 
 // Models represents a model selection dialog.
 type Models struct {

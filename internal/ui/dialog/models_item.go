@@ -122,7 +122,11 @@ func NewModelItem(t *styles.Styles, prov catwalk.Provider, model catwalk.Model, 
 // provider like "antigravity" or "nvidia" finds its models even when
 // none of their display names happen to contain that word.
 func (m *ModelItem) Filter() string {
-	return m.prov.Name + " " + m.model.Name
+	filter := m.prov.Name + " " + m.model.Name
+	if m.model.Free {
+		filter += " free"
+	}
+	return filter
 }
 
 // ID implements ListItem.

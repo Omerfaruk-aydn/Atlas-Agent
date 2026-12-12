@@ -272,7 +272,8 @@ func (m *UI) pillsAreaHeight() int {
 			}
 		case pillSectionQueue:
 			if hasQueue {
-				pillsAreaHeight += m.promptQueue
+				// One line per queued prompt plus the edit hint line.
+				pillsAreaHeight += m.promptQueue + 1
 			}
 		}
 	}

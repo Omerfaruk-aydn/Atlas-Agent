@@ -114,4 +114,11 @@ func (m *UI) initializeView() string {
 			},
 			"\n\n",
 		))
+
+	return lipgloss.NewStyle().
+		Width(m.layout.main.Dx()).
+		Height(m.layout.main.Dy()).
+		PaddingBottom(1).
+		AlignVertical(lipgloss.Bottom).
+		Render(content)
 }

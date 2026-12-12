@@ -464,6 +464,10 @@ outer:
 
 		beforeLine := h.FromLine
 		afterLine := h.ToLine
+		var wordLines map[int]wordLineMarks
+		if dv.wordLevel {
+			wordLines = wordLinesForHunk(h.Lines)
+		}
 
 		for j, l := range h.Lines {
 			// print ellipis if we don't have enough space to print the rest of the diff
@@ -504,6 +508,9 @@ outer:
 				if shouldWrite() {
 					ls := dv.style.InsertLine
 					content, leadingEllipsis := getContent(l.Content, ls)
+					if wl, ok := wordLines[j]; ok {
+						content, leadingEllipsis = dv.wordContent(ls, wl), false
+					}
 					if dv.lineNumbers {
 						b.WriteString(ls.LineNumber.Render(pad(" ", dv.beforeNumDigits)))
 						b.WriteString(ls.LineNumber.Render(pad(afterLine, dv.afterNumDigits)))

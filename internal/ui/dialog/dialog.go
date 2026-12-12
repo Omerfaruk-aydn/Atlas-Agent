@@ -10,9 +10,14 @@ import (
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/ui/common"
 )
 
-// Dialog sizing constants.
+// Dialog sizing constants. Dialogs pick one step from this shared scale
+// instead of introducing their own magic number, so similar surfaces read as
+// the same size across the app.
 const (
-	// defaultDialogMaxWidth is the maximum width for standard dialogs.
+	// dialogMaxWidthS is for narrow, single-column prompts (reasoning,
+	// notifications).
+	dialogMaxWidthS = 50
+	// defaultDialogMaxWidth (M) is the maximum width for standard dialogs.
 	defaultDialogMaxWidth = 70
 	// defaultDialogHeight is the default height for standard dialogs.
 	defaultDialogHeight = 20

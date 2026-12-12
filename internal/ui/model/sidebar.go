@@ -349,7 +349,6 @@ func (m *UI) updateSidebarScrollState() {
 	m.sidebarTotalLines = totalLines
 	m.sidebarContentWidth = contentWidth
 	m.sidebarContentHeight = contentHeight
-	m.sidebarDrawLogo = sidebarLogo
 	m.sidebarScrollable = totalLines > contentHeight
 	m.sidebarMaxOffsetVal = max(0, totalLines-contentHeight)
 
@@ -366,9 +365,9 @@ func (m *UI) updateSidebarScrollState() {
 	}
 }
 
-// drawSidebar renders the chat sidebar with a fixed logo and a
-// virtual-scrolling content area with an auto-hiding scrollbar. While the
-// sidebar is focused, the scrollbar stays visible.
+// drawSidebar renders the chat sidebar with a virtual-scrolling content area
+// and an auto-hiding scrollbar. While the sidebar is focused, the scrollbar
+// stays visible.
 func (m *UI) drawSidebar(scr uv.Screen, area uv.Rectangle) {
 	if m.session == nil {
 		return

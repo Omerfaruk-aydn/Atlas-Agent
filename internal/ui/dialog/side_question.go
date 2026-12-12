@@ -62,6 +62,8 @@ type SideQuestion struct {
 		Down     key.Binding
 		PageUp   key.Binding
 		PageDown key.Binding
+		Copy     key.Binding
+		Fork     key.Binding
 		Close    key.Binding
 	}
 }
@@ -78,7 +80,9 @@ func NewSideQuestion(com *common.Common, question string) *SideQuestion {
 	d.keyMap.Up = key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", com.Text("scroll up")))
 	d.keyMap.Down = key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", com.Text("scroll down")))
 	d.keyMap.PageUp = key.NewBinding(key.WithKeys("pgup", "b"), key.WithHelp("pgup", com.Text("page up")))
-	d.keyMap.PageDown = key.NewBinding(key.WithKeys("pgdown", "f", " "), key.WithHelp("pgdn", com.Text("page down")))
+	d.keyMap.PageDown = key.NewBinding(key.WithKeys("pgdown", " "), key.WithHelp("pgdn", com.Text("page down")))
+	d.keyMap.Copy = key.NewBinding(key.WithKeys("c"), key.WithHelp("c", com.Text("copy answer")))
+	d.keyMap.Fork = key.NewBinding(key.WithKeys("f"), key.WithHelp("f", com.Text("use in chat")))
 	d.keyMap.Close = key.NewBinding(key.WithKeys("esc", "alt+esc", "q", "enter"), key.WithHelp("esc", com.Text("dismiss")))
 	return d
 }

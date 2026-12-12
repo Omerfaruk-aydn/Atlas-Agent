@@ -73,13 +73,38 @@ func (m *UI) modelInfo(width int) string {
 		}
 	}
 
-	var modelContext *common.ModelContextInfo
+	lines := []string{
+		t.ModelInfo.Icon.Foreground(t.Section.Bar.GetForeground()).Render(uistyles.ModelIcon) + " " +
+			t.ModelInfo.Name.Bold(true).Render(name),
+	}
+
+	// The provider and reasoning share a line. The bare provider name and
+	// the short effort label fit where "via … · Reasoning …" would truncate
+	// the cost below.
+	var meta []string
+	if provider != "" {
+		meta = append(meta, t.ModelInfo.Provider.Render(provider))
+	}
+	if reasoning != "" {
+		meta = append(meta, t.ModelInfo.Reasoning.PaddingLeft(0).Render(reasoning))
+	}
+	if len(meta) > 0 {
+		lines = append(lines, strings.Join(meta, t.Section.Counter.Render(" · ")))
+	}
+
+	var usage []string
 	if model != nil && m.session != nil {
-		modelContext = &common.ModelContextInfo{
-			ContextUsed:    m.session.CompletionTokens + m.session.PromptTokens,
-			Cost:           m.session.Cost,
-			ModelContext:   model.CatwalkCfg.ContextWindow,
-			EstimatedUsage: m.session.EstimatedUsage,
+		used := m.session.CompletionTokens + m.session.PromptTokens
+		var pct float64
+		if model.CatwalkCfg.ContextWindow > 0 {
+			pct = float64(used) / float64(model.CatwalkCfg.ContextWindow) * 100
+		}
+		usage = append(usage, contextMeter(t, pct))
+		if used > 0 || m.session.Cost > 0 {
+			usage = append(usage,
+				t.ModelInfo.TokenCount.Render(compactTokenCount(used)),
+				t.ModelInfo.Cost.Render(fmt.Sprintf("$%.2f", m.session.Cost)),
+			)
 		}
 	}
 	var modelName string

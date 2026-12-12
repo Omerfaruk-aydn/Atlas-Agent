@@ -15,7 +15,7 @@ import (
 	tea "github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-ui/v2"
 	uv "github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-ultraviolet"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/ui/common"
-	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/ui/logo"
+	uistyles "github.com/Omerfaruk-aydn/Atlas-Agent/internal/ui/styles"
 )
 
 // gitStatusLine renders the branch/ahead-behind/changed-file readout shown
@@ -43,8 +43,10 @@ func (m *UI) gitStatusLine(width int) string {
 	return lipgloss.NewStyle().Width(width).Render(line)
 }
 
-// modelInfo renders the current model information including reasoning
-// settings and context usage/cost for the sidebar.
+// modelInfo renders the current model as a compact card: name and provider
+// on the first lines, then one metrics row with the reasoning mode, a small
+// context meter and the cost readout. The card is a single visual block so
+// the eye lands on the model before the resource lists below it.
 func (m *UI) modelInfo(width int) string {
 	model := m.selectedLargeModel()
 	reasoningInfo := ""

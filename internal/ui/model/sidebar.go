@@ -293,11 +293,8 @@ func (m *UI) updateSidebarScrollState() {
 		return
 	}
 
-	const logoHeightBreakpoint = 30
-
 	t := m.com.Styles
 	width := m.layout.sidebar.Dx()
-	height := m.layout.sidebar.Dy()
 
 	contentWidth := max(width-2, 1)
 

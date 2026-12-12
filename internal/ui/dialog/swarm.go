@@ -16,7 +16,7 @@ import (
 const SwarmID = "swarm"
 
 const (
-	swarmMaxWidth  = 100
+	swarmMaxWidth  = dialogMaxWidthL
 	swarmMaxHeight = 30
 )
 

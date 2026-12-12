@@ -38,6 +38,24 @@ func TestSideQuestionLifecycle(t *testing.T) {
 	require.Contains(t, strings.Join(d.body(60), "\n"), "provider down")
 }
 
+func TestSideQuestionCopyAndFork(t *testing.T) {
+	t.Parallel()
+
+	d := newTestSideQuestion(t)
+
+	// Nothing to copy before the answer arrives.
+	require.Nil(t, d.HandleMsg(keyMsg('c')))
+
+	d.SetAnswer("it parses tokens", "some-model")
+	copied, ok := d.HandleMsg(keyMsg('c')).(ActionCopySideQuestion)
+	require.True(t, ok)
+	require.Equal(t, "it parses tokens", copied.Text)
+
+	forked, ok := d.HandleMsg(keyMsg('f')).(ActionForkSideQuestion)
+	require.True(t, ok)
+	require.Equal(t, "what does it do?", forked.Question)
+}
+
 func TestSideQuestionKeys(t *testing.T) {
 	t.Parallel()
 

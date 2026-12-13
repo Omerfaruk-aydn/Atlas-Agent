@@ -72,6 +72,7 @@ export const tr: Partial<Record<MessageKey, string>> = {
   "model.label": "Model",
   "model.effort": "Efor",
   "model.effortDefault": "Varsayılan ({level})",
+  "model.effortAuto": "Oto efor (işe göre)",
   "model.noEffort": "Efor ayarı yok",
   "model.scope": "Uygulama kapsamı",
   "model.scopeGlobal": "Tüm projeler",
@@ -82,6 +83,7 @@ export const tr: Partial<Record<MessageKey, string>> = {
   "model.search": "Modellerde ara",
   "model.contextWindow": "{n} bağlam",
   "model.images": "görsel",
+  "model.tag.free": "Ücretsiz",
 
   "mode.permission": "İzinler",
   "mode.manual": "Sor",

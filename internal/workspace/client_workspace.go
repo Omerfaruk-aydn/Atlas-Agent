@@ -347,6 +347,30 @@ func (w *ClientWorkspace) AgentClearQueue(sessionID string) {
 	_ = w.client.ClearAgentSessionQueuedPrompts(context.Background(), w.workspaceID(), sessionID)
 }
 
+func (w *ClientWorkspace) AgentDequeueLast(sessionID string) (string, bool) {
+	resp, err := w.client.EditAgentSessionQueue(context.Background(), w.workspaceID(), proto.QueueOpRequest{SessionID: sessionID, Op: "dequeue_last"})
+	if err != nil {
+		return "", false
+	}
+	return resp.Prompt, resp.OK
+}
+
+func (w *ClientWorkspace) AgentRemoveQueued(sessionID string, index int) bool {
+	resp, err := w.client.EditAgentSessionQueue(context.Background(), w.workspaceID(), proto.QueueOpRequest{SessionID: sessionID, Op: "remove", Index: index})
+	if err != nil {
+		return false
+	}
+	return resp.OK
+}
+
+func (w *ClientWorkspace) AgentReorderQueue(sessionID string, from, to int) bool {
+	resp, err := w.client.EditAgentSessionQueue(context.Background(), w.workspaceID(), proto.QueueOpRequest{SessionID: sessionID, Op: "reorder", From: from, To: to})
+	if err != nil {
+		return false
+	}
+	return resp.OK
+}
+
 // AgentSetGoal asks the server to run the session towards goal. The turns
 // are driven by the server's coordinator, so the client only relays the
 // request.
@@ -463,6 +487,13 @@ func (w *ClientWorkspace) PermissionGrantPersistent(perm permission.PermissionRe
 }
 
 func (w *ClientWorkspace) PermissionDeny(perm permission.PermissionRequest) bool {
+	return w.PermissionDenyWithFeedback(perm, "")
+}
+
+// PermissionDenyWithFeedback denies a request and attaches the user's
+// comment, which the agent returns to the model so a refusal says what to
+// change.
+func (w *ClientWorkspace) PermissionDenyWithFeedback(perm permission.PermissionRequest, feedback string) bool {
 	resolved, _ := w.client.GrantPermission(context.Background(), w.workspaceID(), proto.PermissionGrant{
 		Permission: proto.PermissionRequest{
 			ID:          perm.ID,

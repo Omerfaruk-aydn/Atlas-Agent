@@ -802,6 +802,9 @@ func quickStyle(o quickStyleOpts) Styles {
 	// Section
 	s.Section.Title = subtle
 	s.Section.Line = base.Foreground(o.separator)
+	s.Section.Bar = base.Foreground(o.accent)
+	s.Section.Heading = base.Foreground(o.fgMoreSubtle)
+	s.Section.Counter = base.Foreground(o.fgMostSubtle)
 
 	// Initialize
 	s.Initialize.Header = base
@@ -846,7 +849,7 @@ func quickStyle(o quickStyleOpts) Styles {
 	s.Files.TruncationHint = lipgloss.NewStyle().Foreground(o.fgMostSubtle)
 
 	// Sidebar
-	s.Sidebar.SessionTitle = lipgloss.NewStyle().Foreground(o.fgMoreSubtle)
+	s.Sidebar.SessionTitle = lipgloss.NewStyle().Foreground(o.fgBase)
 	s.Sidebar.WorkingDir = lipgloss.NewStyle().Foreground(o.fgMoreSubtle)
 
 	// ModelInfo

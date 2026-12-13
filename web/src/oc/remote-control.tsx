@@ -311,11 +311,11 @@ export function RemoteControl() {
                     placement="bottom-end"
                     gutter={6}
                     onSelect={(o) => {
-                      if (o) setLanMode(o.value)
+                      if (o) setNetworkMode(o.value)
                     }}
                   />
                 </SettingsRow>
-                <Show when={lanMode() === "lan" && lanOptions().length > 0}>
+                <Show when={networkMode() === "lan" && lanOptions().length > 0}>
                   <SettingsRow title={at("remote.lanAddress")} description={at("remote.lanAddressHint")}>
                     <Select
                       options={lanOptions()}

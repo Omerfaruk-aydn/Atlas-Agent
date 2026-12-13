@@ -3180,6 +3180,8 @@ func (m *UI) openAuthenticationDialog(provider catwalk.Provider, model config.Se
 		dlg, cmd = dialog.NewOAuthGrok(m.com, isOnboarding, provider, model, modelType)
 	case catwalk.InferenceProviderMiniMaxPlan, catwalk.InferenceProviderMiniMaxPlanCN:
 		dlg, cmd = dialog.NewOAuthMiniMax(m.com, isOnboarding, provider, model, modelType)
+	case catwalk.InferenceProviderCommandCode:
+		dlg, cmd = dialog.NewOAuthCommandCode(m.com, isOnboarding, provider, model, modelType)
 	default:
 		dlg, cmd = dialog.NewAPIKeyInput(m.com, isOnboarding, provider, model, modelType)
 	}
@@ -3483,6 +3485,18 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 			case key.Matches(msg, m.keyMap.Editor.PasteText):
 				cmds = append(cmds, m.pasteTextFromClipboard)
 
+			case key.Matches(msg, m.keyMap.Editor.SendNow):
+				// Ctrl+Enter: interrupt the running turn and deliver this
+				// message at once.
+				return m.submitComposer(true, false)
+			case key.Matches(msg, m.keyMap.Editor.QueueMessage):
+				// Alt+Enter: queue this as its own follow-up turn rather
+				// than folding it into the running one.
+				return m.submitComposer(false, true)
+			case key.Matches(msg, m.keyMap.Editor.Stash):
+				return m.toggleStash()
+			case key.Matches(msg, m.keyMap.Editor.TakeBackQueued):
+				return m.takeBackQueued()
 			case key.Matches(msg, m.keyMap.Editor.SendMessage):
 				prevHeight := m.textarea.Height()
 				value := m.textarea.Value()

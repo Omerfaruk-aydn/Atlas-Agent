@@ -6254,6 +6254,9 @@ func (m *UI) handleAgentNotification(n notify.Notification) tea.Cmd {
 			m.clearFirstPromptPreview()
 		}
 		common.StopTurn()
+		if n.SessionID == m.currentSessionID() && m.caps.ReportFocusEvents && !m.notifyWindowFocused {
+			m.awayRecap = m.lastAssistantSnippet()
+		}
 		cmds = append(cmds, m.sendNotification(notification.Notification{
 			Title:   m.com.Text("ATLAS-AGENT is waiting..."),
 			Message: fmt.Sprintf(m.com.Text("Agent's turn completed in \"%s\""), n.SessionTitle),
@@ -6263,6 +6266,22 @@ func (m *UI) handleAgentNotification(n notify.Notification) tea.Cmd {
 		if n.SessionID == m.currentSessionID() {
 			m.clearFirstPromptPreview()
 		}
+		// A failed turn used to be silent externally. Notify like a finished
+		// turn so a user who looked away knows the run ended, and include the
+		// first line of the error so they know why without switching back.
+		detail := strings.TrimSpace(n.Message)
+		if r := []rune(detail); len(r) > 140 {
+			detail = string(r[:140]) + "…"
+		}
+		message := fmt.Sprintf(m.com.Text("Agent's turn failed in \"%s\""), n.SessionTitle)
+		if detail != "" {
+			message += " — " + detail
+		}
+		cmds = append(cmds, m.sendNotification(notification.Notification{
+			Title:   m.com.Text("ATLAS-AGENT error"),
+			Message: message,
+			Kind:    notification.KindGeneric,
+		}))
 		// Terminal edge like TypeAgentFinished; fall through to the
 		// busy/queue refresh below.
 	case notify.TypeReAuthenticate:

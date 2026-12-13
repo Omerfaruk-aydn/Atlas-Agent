@@ -136,11 +136,9 @@ func (s *Status) renderInfo(info util.InfoMsg, width int) string {
 	case util.InfoTypeError:
 		indStyle, msgStyle = s.com.Styles.Status.ErrorIndicator, s.com.Styles.Status.ErrorMessage
 	case util.InfoTypeWarn:
-		indStyle = s.com.Styles.Status.WarnIndicator
-		msgStyle = s.com.Styles.Status.WarnMessage
+		indStyle, msgStyle = s.com.Styles.Status.WarnIndicator, s.com.Styles.Status.WarnMessage
 	case util.InfoTypeUpdate:
-		indStyle = s.com.Styles.Status.UpdateIndicator
-		msgStyle = s.com.Styles.Status.UpdateMessage
+		indStyle, msgStyle = s.com.Styles.Status.UpdateIndicator, s.com.Styles.Status.UpdateMessage
 	case util.InfoTypeInfo:
 		indStyle = s.com.Styles.Status.InfoIndicator
 		msgStyle = s.com.Styles.Status.InfoMessage

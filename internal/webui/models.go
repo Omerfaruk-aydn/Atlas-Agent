@@ -14,9 +14,9 @@ import (
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/proto"
 )
 
-// modelView describes one model the way the composer needs it. Values the
-// catalog does not know stay at their zero value and are omitted, so the
-// browser can tell "unknown" from "zero".
+// modelView describes one model the way the composer needs it. Costs are
+// always sent (including 0), so the browser can flag a free model by its
+// zero price instead of guessing from an omitted field.
 type modelView struct {
 	ID                     string   `json:"id"`
 	Name                   string   `json:"name"`
@@ -25,8 +25,9 @@ type modelView struct {
 	ReasoningLevels        []string `json:"reasoning_levels,omitempty"`
 	DefaultReasoningEffort string   `json:"default_reasoning_effort,omitempty"`
 	SupportsImages         bool     `json:"supports_images"`
-	CostPer1MIn            float64  `json:"cost_per_1m_in,omitempty"`
-	CostPer1MOut           float64  `json:"cost_per_1m_out,omitempty"`
+	Free                   bool     `json:"free"`
+	CostPer1MIn            float64  `json:"cost_per_1m_in"`
+	CostPer1MOut           float64  `json:"cost_per_1m_out"`
 }
 
 type providerView struct {

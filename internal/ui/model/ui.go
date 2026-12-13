@@ -391,7 +391,6 @@ type UI struct {
 	sidebarTotalLines       int    // total lines in sidebarContent
 	sidebarContentHeight    int    // available height for sidebar content
 	sidebarContentWidth     int    // available width for sidebar content
-	sidebarDrawLogo         string // logo to render (may differ from sidebarLogo for short heights)
 
 	// Sidebar scrollbar drag state. The hit geometry is recorded in absolute
 	// screen coordinates by drawSidebar, since sidebar mouse events are not
@@ -506,6 +505,7 @@ func New(com *common.Common, initialSessionID string, continueLast bool) *UI {
 	ta.KeyMap.DeleteAfterCursor = key.NewBinding()
 	ta.Focus()
 
+	chat.SetReduceMotion(com.Config().Options.TUI.ReduceMotion != nil && *com.Config().Options.TUI.ReduceMotion)
 	ch := NewChat(com, com.Config().Options.TUI.Scrollbar)
 
 	keyMap := DefaultKeyMap()

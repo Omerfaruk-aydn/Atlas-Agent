@@ -3958,6 +3958,7 @@ func (m *UI) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 
 	// Add status and help layer
 	m.status.SetHideHelp(isOnboarding)
+	m.status.SetRight(m.statusRightContent())
 	m.status.Draw(scr, layout.status)
 
 	// Draw completions popup if open
@@ -4521,14 +4522,6 @@ func (m *UI) updateSize() {
 	m.textarea.MaxHeight = TextareaMaxHeight
 	m.textarea.SetWidth(m.layout.editor.Dx() - composerChrome)
 	m.renderPills()
-
-	// Handle different app states
-	switch m.state {
-	case uiChat:
-		if !m.isCompact {
-			m.cacheSidebarLogo(m.layout.sidebar.Dx())
-		}
-	}
 }
 
 // generateLayout calculates the layout rectangles for all UI components based

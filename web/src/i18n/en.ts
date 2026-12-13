@@ -70,6 +70,7 @@ export const en = {
   "model.label": "Model",
   "model.effort": "Effort",
   "model.effortDefault": "Default ({level})",
+  "model.effortAuto": "Auto (by task)",
   "model.noEffort": "No effort setting",
   "model.scope": "Apply to",
   "model.scopeGlobal": "All projects",
@@ -80,6 +81,7 @@ export const en = {
   "model.search": "Search models",
   "model.contextWindow": "{n} context",
   "model.images": "images",
+  "model.tag.free": "Free",
 
   "mode.permission": "Permissions",
   "mode.manual": "Ask",

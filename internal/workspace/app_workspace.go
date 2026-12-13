@@ -268,6 +268,27 @@ func (w *AppWorkspace) AgentClearQueue(sessionID string) {
 	}
 }
 
+func (w *AppWorkspace) AgentDequeueLast(sessionID string) (string, bool) {
+	if w.app.AgentCoordinator == nil {
+		return "", false
+	}
+	return w.app.AgentCoordinator.DequeueLast(sessionID)
+}
+
+func (w *AppWorkspace) AgentRemoveQueued(sessionID string, index int) bool {
+	if w.app.AgentCoordinator == nil {
+		return false
+	}
+	return w.app.AgentCoordinator.RemoveQueued(sessionID, index)
+}
+
+func (w *AppWorkspace) AgentReorderQueue(sessionID string, from, to int) bool {
+	if w.app.AgentCoordinator == nil {
+		return false
+	}
+	return w.app.AgentCoordinator.ReorderQueue(sessionID, from, to)
+}
+
 func (w *AppWorkspace) AgentSetGoal(ctx context.Context, sessionID, goal string) error {
 	if w.app.AgentCoordinator == nil {
 		return errors.New("agent coordinator not initialized")
@@ -393,6 +414,13 @@ func (w *AppWorkspace) PermissionGrantPersistent(perm permission.PermissionReque
 }
 
 func (w *AppWorkspace) PermissionDeny(perm permission.PermissionRequest) bool {
+	return w.app.Permissions.Deny(perm)
+}
+
+// PermissionDenyWithFeedback denies a request and records the user's comment
+// so the denied tool returns it to the model.
+func (w *AppWorkspace) PermissionDenyWithFeedback(perm permission.PermissionRequest, feedback string) bool {
+	permission.SetDenyFeedback(perm.ToolCallID, feedback)
 	return w.app.Permissions.Deny(perm)
 }
 

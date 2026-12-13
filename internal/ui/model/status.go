@@ -44,6 +44,12 @@ func (s *Status) SetInfoMsg(msg util.InfoMsg) {
 	s.msg = msg
 }
 
+// SetRight sets the steady status cluster shown flush right of the help
+// line. Pass "" to hide it.
+func (s *Status) SetRight(right string) {
+	s.right = right
+}
+
 // ClearInfoMsg clears the status info message.
 func (s *Status) ClearInfoMsg() {
 	s.msg = util.InfoMsg{}
@@ -73,8 +79,17 @@ func (s *Status) SetHideHelp(hideHelp bool) {
 
 // Draw draws the status bar onto the screen.
 func (s *Status) Draw(scr uv.Screen, area uv.Rectangle) {
-	if !s.hideHelp {
-		helpView := s.com.Styles.Status.Help.Render(s.help.View(s.helpKm))
+	w := area.Dx()
+
+	// The right side is either the transient info chip (it must win so the
+	// result is impossible to miss) or the steady status cluster plus the
+	// mode badge. The help keys on the left stay visible either way, which
+	// is the point of splitting the bar in two regions.
+	var right string
+	if !s.msg.IsEmpty() {
+		right = s.renderInfo(s.msg, w)
+	} else {
+		right = s.right
 		if mode := workspaceActiveMode(s.com, ""); mode != "" {
 			badge := s.com.Styles.Status.Mode.Render(s.com.Text("Mode: ") + mode)
 			badgeW := lipgloss.Width(badge)

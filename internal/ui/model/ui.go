@@ -1848,6 +1848,12 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case permission.ModeAutoAcceptEdits:
 				m.textarea.Placeholder = m.com.Text("Auto-accept edits")
 			}
+			// While the agent is working, tell the user how their typing
+			// will be delivered — this is the only place the distinction
+			// between steer and queue is advertised.
+			if m.isAgentBusy() {
+				m.textarea.Placeholder += m.com.Text("  ·  enter steers · alt+enter queues")
+			}
 		}
 	}
 
@@ -2490,6 +2496,8 @@ func (m *UI) dispatchDialogAction(action dialog.Action) tea.Cmd {
 	case dialog.ActionSpecReject:
 		m.dialog.CloseDialog(dialog.SpecID)
 		cmds = append(cmds, util.ReportInfo(m.com.Text("Specification stage rejected; revise it before implementation.")))
+	case dialog.ActionCycleTheme:
+		cmds = append(cmds, m.cycleTheme())
 	case dialog.ActionToggleYoloMode:
 		m.toggleYoloMode()
 		m.dialog.CloseDialog(dialog.CommandsID)

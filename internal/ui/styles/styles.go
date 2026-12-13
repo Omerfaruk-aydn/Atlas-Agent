@@ -41,6 +41,7 @@ const (
 	BorderThick string = "▌"
 
 	SectionSeparator string = "─"
+	SectionBar       string = "▎"
 
 	BoxHorizontal string = "─"
 	BoxVertical   string = "│"
@@ -369,8 +370,11 @@ type Styles struct {
 
 	// Section Title
 	Section struct {
-		Title lipgloss.Style
-		Line  lipgloss.Style
+		Title   lipgloss.Style // Chat message section title (drawn with a rule)
+		Line    lipgloss.Style // Rule colour
+		Bar     lipgloss.Style // Sidebar accent bar (▎)
+		Heading lipgloss.Style // Sidebar section label
+		Counter lipgloss.Style // Right-aligned sidebar section count
 	}
 
 	// Initialize

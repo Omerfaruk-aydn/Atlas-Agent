@@ -3,7 +3,7 @@ import { Select } from "@atlas/ui/select"
 import { createEffect, createSignal, For, onCleanup, Show } from "solid-js"
 import { SettingsRow } from "@/settings/row"
 import { api } from "../api/client"
-import type { RemotePairing, RemoteStatus } from "../api/types"
+import type { RemoteNetworkMode, RemotePairing, RemoteStatus, RemoteWANProvider } from "../api/types"
 import { t as at, type MessageKey } from "../i18n"
 import { currentWorkspace, workspaces } from "../state/app"
 import { showToast } from "./toast"
@@ -34,6 +34,8 @@ function modeText(mode: string): string {
       return at("remote.modeRelay")
     case "funnel":
       return at("remote.modeFunnel")
+    case "tunnel":
+      return at("remote.modeTunnel")
     default:
       return at("remote.modeOff")
   }

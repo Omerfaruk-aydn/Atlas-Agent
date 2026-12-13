@@ -81,6 +81,7 @@ func buildCatalog(cfg *config.Config, agent *proto.AgentInfo) catalog {
 				ReasoningLevels:        m.ReasoningLevels,
 				DefaultReasoningEffort: m.DefaultReasoningEffort,
 				SupportsImages:         m.SupportsImages,
+				Free:                   m.Free,
 				CostPer1MIn:            m.CostPer1MIn,
 				CostPer1MOut:           m.CostPer1MOut,
 			})
@@ -161,7 +162,8 @@ func (g *Gateway) handleSelectModel(w http.ResponseWriter, r *http.Request, h *h
 		writeError(w, http.StatusBadRequest, "unknown provider or model")
 		return
 	}
-	if req.ReasoningEffort != "" && (!model.CanReason || (len(model.ReasoningLevels) > 0 && !slices.Contains(model.ReasoningLevels, req.ReasoningEffort))) {
+	isAuto := req.ReasoningEffort == config.ReasoningEffortAuto
+	if req.ReasoningEffort != "" && (!model.CanReason || (len(model.ReasoningLevels) == 0 && isAuto) || (len(model.ReasoningLevels) > 0 && !isAuto && !slices.Contains(model.ReasoningLevels, req.ReasoningEffort))) {
 		writeError(w, http.StatusBadRequest, "this model does not support that reasoning effort")
 		return
 	}

@@ -357,18 +357,26 @@ type UI struct {
 	// returns to the last place the user was deliberately reading.
 	previousSessionID string
 
+	// themeName is the manually selected theme ("atlas", "ember", ...), or
+	// empty when the theme follows the provider. themeManual stops a later
+	// provider change from overwriting the user's explicit choice.
+	themeName   string
+	themeManual bool
+
+	// awayRecap holds a one-line summary captured when a turn finished while
+	// the terminal was unfocused; FocusMsg shows it when the user returns.
+	awayRecap string
+
 	// mcp
 	mcpStates map[string]mcp.ClientInfo
 
 	// skills
 	skillStates []*skills.SkillState
 
-	// sidebarLogo keeps a cached version of the sidebar sidebarLogo.
-	sidebarLogo string
-
-	// Banner animation state: bannerFrame advances the wide wordmark's
-	// rainbow sweep, and bannerGen/bannerTicking keep a single tick chain
-	// armed (see startBannerAnim).
+	// Banner animation state: bannerFrame is the 60fps animation clock.
+	// The sidebar starfield uses it directly; the wordmark and rainbow
+	// frames divide it back to their previous visual speed. bannerGen and
+	// bannerTicking keep a single tick chain armed (see startBannerAnim).
 	bannerFrame   int
 	bannerGen     int64
 	bannerTicking bool

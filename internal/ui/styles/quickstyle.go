@@ -556,11 +556,11 @@ func quickStyle(o quickStyleOpts) Styles {
 		},
 		InsertLine: diffview.LineStyle{
 			LineNumber: lipgloss.NewStyle().
-				Foreground(lipgloss.Color("#629657")).
-				Background(lipgloss.Color("#2b322a")),
+				Foreground(charmtone.Pickle).
+				Background(charmtone.Gator),
 			Symbol: lipgloss.NewStyle().
-				Foreground(lipgloss.Color("#629657")).
-				Background(lipgloss.Color("#323931")),
+				Foreground(charmtone.Pickle).
+				Background(charmtone.Gator),
 			Code: lipgloss.NewStyle().
 				Background(lipgloss.Color("#323931")),
 		},

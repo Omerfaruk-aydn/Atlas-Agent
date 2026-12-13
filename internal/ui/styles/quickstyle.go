@@ -879,7 +879,14 @@ func quickStyle(o quickStyleOpts) Styles {
 		BorderForeground(o.primary).BorderStyle(lipgloss.NormalBorder())
 	s.Messages.UserFocused = s.Messages.NoContent.PaddingLeft(1).BorderLeft(true).
 		BorderForeground(o.primary).BorderStyle(messageFocussedBorder)
-	s.Messages.AssistantBlurred = s.Messages.NoContent.PaddingLeft(2)
+	// Both roles carry a left rule so the transcript reads as a two-column
+	// outline; focus only thickens the glyph (│ -> ▌) and shifts its color.
+	// The assistant's blurred rule stays neutral so the green focus state
+	// still reads as "this message is selected".
+	s.Messages.AssistantBlurred = s.Messages.NoContent.PaddingLeft(1).
+		BorderLeft(true).
+		BorderForeground(o.fgMoreSubtle).
+		BorderStyle(lipgloss.NormalBorder())
 	s.Messages.AssistantFocused = s.Messages.NoContent.PaddingLeft(1).BorderLeft(true).
 		BorderForeground(o.successMostSubtle).BorderStyle(messageFocussedBorder)
 	s.Messages.Thinking = lipgloss.NewStyle().MaxHeight(10)
@@ -1022,6 +1029,10 @@ func quickStyle(o quickStyleOpts) Styles {
 
 	s.Status.Help = lipgloss.NewStyle().Padding(0, 1)
 	s.Status.Mode = muted.Padding(0, 1)
+	s.Status.ContextOK = base.Foreground(o.successMostSubtle)
+	s.Status.ContextWarn = base.Foreground(o.warning)
+	s.Status.ContextHigh = base.Foreground(o.error)
+	s.Status.ClusterSeparator = base.Foreground(o.fgMostSubtle)
 	s.Status.SuccessIndicator = base.Foreground(o.bgLessVisible).Background(o.success).Padding(0, 1).Bold(true).SetString("OKAY!")
 	s.Status.InfoIndicator = s.Status.SuccessIndicator
 	s.Status.UpdateIndicator = s.Status.SuccessIndicator.SetString("HEY!")

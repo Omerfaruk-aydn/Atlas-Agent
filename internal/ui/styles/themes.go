@@ -89,9 +89,9 @@ func baseDarkPalette() quickStyleOpts {
 		keyword:   charmtone.Blush,
 
 		fgBase:       charmtone.Sash,
-		fgMoreSubtle: charmtone.Squid,
+		fgMoreSubtle: charmtone.Steam,
 		fgSubtle:     charmtone.Smoke,
-		fgMostSubtle: charmtone.Oyster,
+		fgMostSubtle: charmtone.Squid,
 
 		onPrimary: charmtone.Butter,
 

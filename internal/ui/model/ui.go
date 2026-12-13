@@ -2880,7 +2880,7 @@ func (m *UI) dispatchDialogAction(action dialog.Action) tea.Cmd {
 		case dialog.PermissionAllowForSession:
 			m.com.Workspace.PermissionGrantPersistent(msg.Permission)
 		case dialog.PermissionDeny:
-			m.com.Workspace.PermissionDeny(msg.Permission)
+			m.denyPermission(msg.Permission, msg.Feedback)
 		}
 
 	case dialog.ActionFilePickerSelected:
@@ -3066,6 +3066,12 @@ func (m *UI) handleSelectModel(msg dialog.ActionSelectModel) tea.Cmd {
 	if replacement, ok := accountModelReplacement(m.com.Config(), msg); ok {
 		cmds = append(cmds, util.ReportWarn(fmt.Sprintf(m.com.Text("%s is not available on this account, using %s"), msg.Model.Model, replacement.Model)))
 		msg.Model = replacement
+	}
+
+	if prev, ok := cfg.Models[msg.ModelType]; ok && prev.ReasoningEffort == config.ReasoningEffortAuto {
+		if target := cfg.GetModel(msg.Model.Provider, msg.Model.Model); target != nil && target.CanReason && len(target.ReasoningLevels) > 0 {
+			msg.Model.ReasoningEffort = config.ReasoningEffortAuto
+		}
 	}
 
 	if err := m.com.Workspace.UpdatePreferredModel(config.ScopeGlobal, msg.ModelType, msg.Model); err != nil {

@@ -317,7 +317,11 @@ function Models(props: { catalog: Catalog | undefined; onCatalog: (c: Catalog) =
     { value: "global", label: at("model.scopeGlobal") },
     { value: "workspace", label: at("model.scopeWorkspace") },
   ]
-  const levels = () => [{ value: "", label: at("model.effortDefault", { level: largeModel()?.default_reasoning_effort ?? "—" }) }, ...(largeModel()?.reasoning_levels ?? []).map((l) => ({ value: l, label: l }))]
+  const levels = () => [
+    { value: "", label: at("model.effortDefault", { level: largeModel()?.default_reasoning_effort ?? "—" }) },
+    { value: "auto", label: at("model.effortAuto") },
+    ...(largeModel()?.reasoning_levels ?? []).map((l) => ({ value: l, label: l })),
+  ]
   return (
     <Page title={at("settingsNav.models")} description={at("settings.modelsDescription")}>
       <Show when={store()} fallback={<NeedsProject />}>

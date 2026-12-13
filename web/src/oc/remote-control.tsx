@@ -330,6 +330,35 @@ export function RemoteControl() {
                     />
                   </SettingsRow>
                 </Show>
+                <Show when={networkMode() === "wan"}>
+                  <SettingsRow
+                    title={at("remote.wanProvider")}
+                    description={wanMissingHint() || at("remote.wanProviderHint")}
+                  >
+                    <Select
+                      options={wanOptions()}
+                      current={wanOptions().find((o) => o.value === wanProvider())}
+                      value={(o) => o.value}
+                      label={(o) => o.label}
+                      placement="bottom-end"
+                      gutter={6}
+                      onSelect={(o) => {
+                        if (o) setWanProvider(o.value)
+                      }}
+                    />
+                  </SettingsRow>
+                  <Show when={wanProvider() === "relay"}>
+                    <SettingsRow title={at("remote.relayUrl")} description={at("remote.relayUrlHint")}>
+                      <input
+                        type="url"
+                        class="h-8 w-64 rounded-md border border-v2-border-border-base bg-v2-surface-surface-base px-2.5 text-13-regular text-v2-text-text-base focus:border-v2-border-border-focus focus:outline-none"
+                        placeholder="https://relay.example.com"
+                        value={relayUrl()}
+                        onInput={(e) => setRelayUrl(e.currentTarget.value)}
+                      />
+                    </SettingsRow>
+                  </Show>
+                </Show>
               </Show>
             </div>
           </div>

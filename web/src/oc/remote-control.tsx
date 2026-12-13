@@ -45,7 +45,9 @@ export function RemoteControl() {
   const store = () => currentWorkspace() ?? workspaces()[0]
   const [status, setStatus] = createSignal<RemoteStatus | undefined>(undefined)
   const [pairing, setPairing] = createSignal<RemotePairing | undefined>(undefined)
-  const [lanMode, setLanMode] = createSignal<"lan" | "local">("lan")
+  const [networkMode, setNetworkMode] = createSignal<RemoteNetworkMode>("lan")
+  const [wanProvider, setWanProvider] = createSignal<RemoteWANProvider>("auto")
+  const [relayUrl, setRelayUrl] = createSignal<string>("")
   const [selectedLan, setSelectedLan] = createSignal<string>("")
   const [busy, setBusy] = createSignal(false)
   const [error, setError] = createSignal<string>("")
@@ -64,6 +66,9 @@ export function RemoteControl() {
         setSelectedLan(next.selected_lan)
       } else if (!selectedLan() && next.lan_addresses.length > 0) {
         setSelectedLan(next.lan_addresses[0].Address)
+      }
+      if (!relayUrl() && next.wan_providers?.relay_url) {
+        setRelayUrl(next.wan_providers.relay_url)
       }
       if (!next.running) {
         setPairing(undefined)

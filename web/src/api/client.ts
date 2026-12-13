@@ -20,6 +20,7 @@ import type {
   Project,
   QuestionResponse,
   RemotePairing,
+  RemoteStartOptions,
   RemoteStatus,
   Session,
   Settings,
@@ -277,7 +278,7 @@ export const api = {
     requestAudio<{ text?: string }>(ws(id, `/speech?language=${encodeURIComponent(language)}`), wav, signal),
 
   remoteStatus: (id: string) => request<RemoteStatus>("GET", ws(id, "/remote")),
-  remoteStart: (id: string, lan: boolean, lanAddress?: string) =>
+  remoteStart: (id: string, opts: RemoteStartOptions) =>
     request<RemoteStatus>("POST", ws(id, "/remote/start"), {
       lan,
       ...(lanAddress ? { lan_address: lanAddress } : {}),

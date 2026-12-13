@@ -141,8 +141,8 @@ export function createComposerModel(input: {
   const queue: ComposerQueue = {
     count: queued,
     undoing: () => false,
-    delivery: () => "queue",
-    alternate: () => undefined,
+    delivery: () => "steer",
+    alternate: () => "queue",
     editing: () => undefined,
     confirmEdit: () => {},
     cancelEdit: () => {},
@@ -492,7 +492,7 @@ export function createComposerModel(input: {
           type: "large",
           provider,
           model: model.id,
-          reasoning_effort: effort && model.reasoning_levels?.includes(effort) ? effort : undefined,
+          reasoning_effort: effort && ((effort === "auto" && (model.reasoning_levels?.length ?? 0) > 0) || model.reasoning_levels?.includes(effort)) ? effort : undefined,
           scope: "global",
         })
         input.onCatalog(next)

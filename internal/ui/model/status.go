@@ -109,11 +109,27 @@ func (s *Status) Draw(scr uv.Screen, area uv.Rectangle) {
 		left = s.com.Styles.Status.Help.Render(s.help.View(s.helpKm))
 	}
 
-	// Render notifications
-	if s.msg.IsEmpty() {
+	if right == "" {
+		if left != "" {
+			uv.NewStyledString(left).Draw(scr, area)
+		}
 		return
 	}
 
+	availLeft := w - rightW - 1
+	if availLeft < 0 {
+		availLeft = 0
+	}
+	left = ansi.Truncate(left, availLeft, "…")
+	leftW := lipgloss.Width(left)
+	gap := max(1, w-leftW-rightW)
+	uv.NewStyledString(left+strings.Repeat(" ", gap)+right).Draw(scr, area)
+}
+
+// renderInfo renders the transient info chip and its message, truncated to
+// the available width. It no longer pads the message to full width because
+// the help keys now own the left half of the bar.
+func (s *Status) renderInfo(info util.InfoMsg, width int) string {
 	var indStyle lipgloss.Style
 	var msgStyle lipgloss.Style
 	switch s.msg.Type {

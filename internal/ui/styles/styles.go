@@ -713,6 +713,13 @@ type Styles struct {
 		Help lipgloss.Style
 		Mode lipgloss.Style
 
+		// Context fill thresholds for the always-on status cluster:
+		// green below 70%, yellow 70–89%, red 90%+.
+		ContextOK        lipgloss.Style
+		ContextWarn      lipgloss.Style
+		ContextHigh      lipgloss.Style
+		ClusterSeparator lipgloss.Style
+
 		ErrorIndicator   lipgloss.Style
 		WarnIndicator    lipgloss.Style
 		InfoIndicator    lipgloss.Style

@@ -132,10 +132,9 @@ func (s *Status) Draw(scr uv.Screen, area uv.Rectangle) {
 func (s *Status) renderInfo(info util.InfoMsg, width int) string {
 	var indStyle lipgloss.Style
 	var msgStyle lipgloss.Style
-	switch s.msg.Type {
+	switch info.Type {
 	case util.InfoTypeError:
-		indStyle = s.com.Styles.Status.ErrorIndicator
-		msgStyle = s.com.Styles.Status.ErrorMessage
+		indStyle, msgStyle = s.com.Styles.Status.ErrorIndicator, s.com.Styles.Status.ErrorMessage
 	case util.InfoTypeWarn:
 		indStyle = s.com.Styles.Status.WarnIndicator
 		msgStyle = s.com.Styles.Status.WarnMessage

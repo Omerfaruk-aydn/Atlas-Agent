@@ -280,8 +280,11 @@ export const api = {
   remoteStatus: (id: string) => request<RemoteStatus>("GET", ws(id, "/remote")),
   remoteStart: (id: string, opts: RemoteStartOptions) =>
     request<RemoteStatus>("POST", ws(id, "/remote/start"), {
-      lan,
-      ...(lanAddress ? { lan_address: lanAddress } : {}),
+      mode: opts.mode,
+      lan: opts.mode === "lan",
+      ...(opts.lanAddress ? { lan_address: opts.lanAddress } : {}),
+      ...(opts.mode === "wan" && opts.wanProvider ? { wan_provider: opts.wanProvider } : {}),
+      ...(opts.mode === "wan" && opts.relayUrl ? { relay_url: opts.relayUrl } : {}),
     }),
   remoteStop: (id: string) => request<RemoteStatus>("POST", ws(id, "/remote/stop"), {}),
   remotePair: (id: string) => request<RemotePairing>("POST", ws(id, "/remote/pair"), {}),

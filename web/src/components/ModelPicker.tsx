@@ -128,6 +128,7 @@ export function ModelPicker(props: { store: WorkspaceStore; catalog: Catalog | u
                           >
                             <span class="model-name">{m.name}</span>
                             <span class="model-meta">
+                              {isFree(m) ? ` ${t("model.tag.free")}` : ""}
                               {m.context_window ? t("model.contextWindow", { n: formatTokens(m.context_window) }) : ""}
                               {m.supports_images ? ` · ${t("model.images")}` : ""}
                             </span>
@@ -189,6 +190,7 @@ function EffortControl(props: {
             onChange={(e) => props.onChange(e.currentTarget.value || undefined, props.active?.think)}
           >
             <option value="">{t("model.effortDefault", { level: props.model?.default_reasoning_effort ?? "—" })}</option>
+            <option value="auto">{t("model.effortAuto")}</option>
             <For each={levels()}>{(l) => <option value={l}>{l}</option>}</For>
           </select>
         </label>

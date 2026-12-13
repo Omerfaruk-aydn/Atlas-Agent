@@ -562,12 +562,12 @@ func quickStyle(o quickStyleOpts) Styles {
 				Foreground(charmtone.Pickle).
 				Background(charmtone.Gator),
 			Code: lipgloss.NewStyle().
-				Background(lipgloss.Color("#323931")),
+				Background(charmtone.Gator),
 		},
 		DeleteLine: diffview.LineStyle{
 			LineNumber: lipgloss.NewStyle().
-				Foreground(lipgloss.Color("#a45c59")).
-				Background(lipgloss.Color("#312929")),
+				Foreground(charmtone.Pom).
+				Background(charmtone.Steak),
 			Symbol: lipgloss.NewStyle().
 				Foreground(lipgloss.Color("#a45c59")).
 				Background(lipgloss.Color("#383030")),

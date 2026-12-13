@@ -6680,15 +6680,14 @@ func (m *UI) bannerAnimating() bool {
 		return true
 	}
 	switch m.state {
-	case uiOnboarding, uiInitialize:
-		if m.isCompact {
-			return false
-		}
-		_, _, ok := logo.BannerSize(m.width - 4)
-		return ok
-	case uiLanding:
-		// The cards animate whether or not the wordmark fits.
+	case uiLanding, uiOnboarding:
+		// The wordmark and the landing cards sweep in every permission
+		// mode, not only yolo.
 		return true
+	case uiChat:
+		// The sidebar masthead and model card border ride the same counter.
+		// They are on screen only outside compact and focus mode.
+		return m.session != nil && !m.isCompact && !m.focusMode
 	default:
 		return false
 	}

@@ -213,5 +213,9 @@ func skillsList(t *styles.Styles, items []skillStatusItem, width, maxItems int) 
 			ExtraContent: extra,
 		}, width))
 	}
+	if remaining > 0 {
+		renderedItems = append(renderedItems,
+			t.Resource.AdditionalText.Render(fmt.Sprintf(t.Text("… and %d more"), remaining)))
+	}
 	return lipgloss.JoinVertical(lipgloss.Left, renderedItems...)
 }

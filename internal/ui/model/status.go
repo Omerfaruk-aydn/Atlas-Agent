@@ -23,6 +23,10 @@ type Status struct {
 	help     help.Model
 	helpKm   help.KeyMap
 	msg      util.InfoMsg
+	// right is the steady status cluster (model · branch · context · cost
+	// · lines) rendered flush right of the help line. The UI refreshes it
+	// each frame from cached state; it is never probed here.
+	right string
 }
 
 // NewStatus creates a new status bar and help model.

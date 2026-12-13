@@ -110,8 +110,13 @@ export function RemoteControl() {
     setBusy(true)
     setError("")
     try {
-      const useLan = lanMode() === "lan"
-      const next = await api.remoteStart(s.id, useLan, useLan ? selectedLan() : undefined)
+      const mode = networkMode()
+      const next = await api.remoteStart(s.id, {
+        mode,
+        lanAddress: mode === "lan" ? selectedLan() : undefined,
+        wanProvider: mode === "wan" ? wanProvider() : undefined,
+        relayUrl: mode === "wan" && wanProvider() === "relay" ? relayUrl().trim() : undefined,
+      })
       setStatus(next)
       setPairing(next.pairing)
       if (next.pairing) {
@@ -218,6 +223,7 @@ export function RemoteControl() {
 
   const networkOptions = () => [
     { value: "lan" as const, label: at("remote.modeLan") },
+    { value: "wan" as const, label: at("remote.modeWan") },
     { value: "local" as const, label: at("remote.modeLocal") },
   ]
 

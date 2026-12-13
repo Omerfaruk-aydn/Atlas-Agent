@@ -673,7 +673,7 @@ func (m *UI) loadInitialSession() tea.Cmd {
 
 // sendNotification returns a command that sends a notification if allowed by policy.
 func (m *UI) sendNotification(n notification.Notification) tea.Cmd {
-	if !m.shouldSendNotification() {
+	if m.notifyBackend == nil || !m.shouldSendNotification() {
 		return nil
 	}
 
@@ -712,6 +712,16 @@ func selectNotificationBackend(caps common.Capabilities, cfg *config.Config) not
 		default:
 			slog.Warn("Unknown notification style, using auto", "style", cfg.Options.Notifications)
 		}
+	}
+
+	// No focus reporting means we cannot tell whether the window is in the
+	// background, so a full notification could pop while the user is reading.
+	// A terminal bell is unobtrusive enough to fire unconditionally and is far
+	// better than the previous total silence. An explicit user preference above
+	// still wins.
+	if !caps.ReportFocusEvents {
+		slog.Debug("No focus events; using bell fallback")
+		return notification.NewBellBackend()
 	}
 
 	// Auto-detect based on environment and capabilities.

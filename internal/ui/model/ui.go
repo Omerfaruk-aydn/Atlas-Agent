@@ -767,7 +767,12 @@ func (m *UI) shouldSendNotification() bool {
 	if cfg != nil && cfg.Options != nil && cfg.Options.Notifications == "disabled" {
 		return false
 	}
-	return m.caps.ReportFocusEvents && !m.notifyWindowFocused
+	// Without focus reporting the backend is the bell (see
+	// selectNotificationBackend), which is safe to fire regardless of focus.
+	if !m.caps.ReportFocusEvents {
+		return true
+	}
+	return !m.notifyWindowFocused
 }
 
 // setState changes the UI state and focus.
@@ -878,6 +883,11 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.updateNotificationBackend()
 	case tea.FocusMsg:
 		m.notifyWindowFocused = true
+		if m.awayRecap != "" {
+			recap := m.awayRecap
+			m.awayRecap = ""
+			cmds = append(cmds, util.ReportInfo(m.com.Text("While you were away: ")+recap))
+		}
 	case tea.BlurMsg:
 		m.notifyWindowFocused = false
 	case pubsub.Event[notify.Notification]:

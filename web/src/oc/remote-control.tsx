@@ -227,6 +227,30 @@ export function RemoteControl() {
     { value: "local" as const, label: at("remote.modeLocal") },
   ]
 
+  const wanOptions = (): { value: RemoteWANProvider; label: string }[] => [
+    { value: "auto", label: at("remote.wanAuto") },
+    {
+      value: "cloudflared",
+      label: status()?.wan_providers?.cloudflared ? at("remote.wanCloudflaredReady") : at("remote.wanCloudflaredMissing"),
+    },
+    {
+      value: "tailscale",
+      label: status()?.wan_providers?.tailscale ? at("remote.wanTailscaleReady") : at("remote.wanTailscaleMissing"),
+    },
+    { value: "relay", label: at("remote.wanRelay") },
+  ]
+
+  const wanMissingHint = () => {
+    if (networkMode() !== "wan") return ""
+    if (wanProvider() === "cloudflared" && !status()?.wan_providers?.cloudflared) {
+      return at("remote.wanCloudflaredInstall")
+    }
+    if (wanProvider() === "tailscale" && !status()?.wan_providers?.tailscale) {
+      return at("remote.wanTailscaleInstall")
+    }
+    return ""
+  }
+
   const lanOptions = () =>
     (status()?.lan_addresses ?? []).map((a) => ({
       value: a.Address,
@@ -281,7 +305,7 @@ export function RemoteControl() {
                 <SettingsRow title={at("remote.networkMode")} description={at("remote.networkModeHint")}>
                   <Select
                     options={networkOptions()}
-                    current={networkOptions().find((o) => o.value === lanMode())}
+                    current={networkOptions().find((o) => o.value === networkMode())}
                     value={(o) => o.value}
                     label={(o) => o.label}
                     placement="bottom-end"

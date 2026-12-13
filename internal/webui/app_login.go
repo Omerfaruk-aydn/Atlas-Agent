@@ -134,7 +134,11 @@ func (g *Gateway) finishLogin(ctx context.Context, h *hub, provider string, flow
 		g.logins.update(provider, flow, func(v *loginView) { v.Message = message })
 	})
 	if err == nil {
-		err = g.storeToken(ctx, h, provider, token, flow.add)
+		if session.APIKey != "" {
+			err = g.storeAPIKey(ctx, h, provider, session.APIKey, flow.add)
+		} else {
+			err = g.storeToken(ctx, h, provider, token, flow.add)
+		}
 	}
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
@@ -156,6 +160,16 @@ func (g *Gateway) storeToken(ctx context.Context, h *hub, provider string, token
 		return err
 	}
 	return g.storeCredential(ctx, h, proto.ConfigProviderKeyRequest{Scope: config.ScopeGlobal, ProviderID: provider, Kind: proto.APIKeyKindOAuth, APIKey: raw, AddAccount: add})
+}
+
+// storeAPIKey saves a plain, non-expiring API key credential (Command Code)
+// instead of an OAuth token, so the provider is not treated as refreshable.
+func (g *Gateway) storeAPIKey(ctx context.Context, h *hub, provider, key string, add bool) error {
+	raw, err := json.Marshal(key)
+	if err != nil {
+		return err
+	}
+	return g.storeCredential(ctx, h, proto.ConfigProviderKeyRequest{Scope: config.ScopeGlobal, ProviderID: provider, Kind: proto.APIKeyKindString, APIKey: raw, AddAccount: add})
 }
 
 func (g *Gateway) handleLoginStatus(w http.ResponseWriter, r *http.Request, _ *hub) {

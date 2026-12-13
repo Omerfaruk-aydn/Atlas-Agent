@@ -148,16 +148,10 @@ func (s *Status) renderInfo(info util.InfoMsg, width int) string {
 	ind := indStyle.String()
 	indWidth := lipgloss.Width(ind)
 	msgPad := msgStyle.GetPaddingLeft() + msgStyle.GetPaddingRight()
-	avail := max(0, area.Dx()-indWidth-msgPad)
-	msg := strings.Join(strings.Split(s.msg.Msg, "\n"), " ")
-	msg = ansi.Truncate(msg, avail, "…")
-	if w := lipgloss.Width(msg); w < avail {
-		msg += strings.Repeat(" ", avail-w)
-	}
-	info := msgStyle.Render(msg)
-
-	// Draw the info message over the help view
-	uv.NewStyledString(ind+info).Draw(scr, area)
+	avail := max(0, width-indWidth-msgPad)
+	text := strings.Join(strings.Split(info.Msg, "\n"), " ")
+	text = ansi.Truncate(text, avail, "…")
+	return ind + msgStyle.Render(text)
 }
 
 // clearInfoMsgCmd returns a command that clears the info message after the

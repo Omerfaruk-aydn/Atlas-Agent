@@ -184,6 +184,10 @@ type UI struct {
 	voice    voiceState
 	devices  devicesState
 	draftGen uint64
+	// stashText parks composer text for Alt+S so a half-written prompt can
+	// be restored after the composer is cleared (or a queued prompt is
+	// taken back).
+	stashText string
 	// sideQuestion is the "/btw" question in flight; see btw.go.
 	sideQuestion sideQuestionState
 	workflow     workflowPanel

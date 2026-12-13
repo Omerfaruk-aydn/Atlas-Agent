@@ -100,7 +100,7 @@ func baseDarkPalette() quickStyleOpts {
 		bgLessVisible:  charmtone.Char,
 		bgMostVisible:  charmtone.Iron,
 
-		separator: charmtone.Char,
+		separator: charmtone.Iron,
 
 		destructive:       charmtone.Coral,
 		error:             charmtone.Sriracha,
@@ -115,8 +115,6 @@ func baseDarkPalette() quickStyleOpts {
 		successMoreSubtle: charmtone.Bok,
 		successMostSubtle: charmtone.Guac,
 
-		// ANSI 16-color palette for remapping raw terminal output
-		// (e.g. bang-mode shell commands) onto legible Atlas colors.
 		ansiBlack:   charmtone.BBQ,
 		ansiRed:     charmtone.Coral,
 		ansiGreen:   charmtone.Guac,

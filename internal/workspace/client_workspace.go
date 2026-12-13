@@ -505,7 +505,8 @@ func (w *ClientWorkspace) PermissionDenyWithFeedback(perm permission.PermissionR
 			Path:        perm.Path,
 			Params:      perm.Params,
 		},
-		Action: proto.PermissionDeny,
+		Action:   proto.PermissionDeny,
+		Feedback: feedback,
 	})
 	return resolved
 }

@@ -390,6 +390,9 @@ func TestAcceptance_ModelEffortAndModesApplied(t *testing.T) {
 	status, _ := b.raw(http.MethodPost, wsPath(ws.ID, "/models"), map[string]any{"type": "large", "provider": "fake", "model": "fake-small", "reasoning_effort": "extreme", "scope": "workspace"})
 	require.Equal(t, http.StatusBadRequest, status, "an effort the model does not offer is refused")
 
+	require.Equal(t, http.StatusOK, b.json(http.MethodPost, wsPath(ws.ID, "/models"), map[string]any{"type": "large", "provider": "fake", "model": "fake-small", "reasoning_effort": "auto", "scope": "workspace"}, &cat))
+	require.Equal(t, "auto", cat.Active.ReasoningEffort)
+
 	require.Equal(t, http.StatusOK, b.json(http.MethodPost, wsPath(ws.ID, "/models"), map[string]any{"type": "large", "provider": "fake", "model": "fake-small", "reasoning_effort": "high", "scope": "workspace"}, &cat))
 	require.Equal(t, "fake-small", cat.Active.Model)
 	require.Equal(t, "high", cat.Active.ReasoningEffort)

@@ -161,6 +161,36 @@ func applyAtlasOverrides(s Styles) Styles {
 	return s
 }
 
+// AtlasEmber is a warm accent variant of the dark theme.
+func AtlasEmber() Styles {
+	o := baseDarkPalette()
+	o.primary = charmtone.Coral
+	o.secondary = charmtone.Mustard
+	o.accent = charmtone.Zest
+	o.keyword = charmtone.Tuna
+	return applyAtlasOverrides(quickStyle(o))
+}
+
+// AtlasOcean is a cool accent variant of the dark theme.
+func AtlasOcean() Styles {
+	o := baseDarkPalette()
+	o.primary = charmtone.Malibu
+	o.secondary = charmtone.Sardine
+	o.accent = charmtone.Guppy
+	o.keyword = charmtone.Damson
+	return applyAtlasOverrides(quickStyle(o))
+}
+
+// AtlasMono is a low-chroma variant of the dark theme.
+func AtlasMono() Styles {
+	o := baseDarkPalette()
+	o.primary = charmtone.Salt
+	o.secondary = charmtone.Steam
+	o.accent = charmtone.Squid
+	o.keyword = charmtone.Smoke
+	return applyAtlasOverrides(quickStyle(o))
+}
+
 // HyperAtlasAgentObsidiana returns the Hyper ATLAS-AGENT dark theme.
 func HyperAtlasAgentObsidiana() Styles {
 	return AtlasPantera()

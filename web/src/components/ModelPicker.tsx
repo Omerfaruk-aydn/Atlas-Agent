@@ -51,11 +51,13 @@ export function ModelPicker(props: { store: WorkspaceStore; catalog: Catalog | u
       .filter((p) => p.models.length > 0)
   })
 
+  const isFree = (m: ModelInfo) => m.free === true || (m.cost_per_1m_in ?? 0) === 0 && (m.cost_per_1m_out ?? 0) === 0
+
   const choose = async (provider: string, model: ModelInfo, effort?: string, think?: boolean) => {
     if (busy()) return
     setBusy(true)
     try {
-      const keepEffort = effort && model.reasoning_levels?.includes(effort) ? effort : undefined
+      const keepEffort = effort && ((effort === "auto" && (model.reasoning_levels?.length ?? 0) > 0) || model.reasoning_levels?.includes(effort)) ? effort : undefined
       const next = await api.selectModel(props.store.id, {
         type: "large",
         provider,

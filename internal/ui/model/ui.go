@@ -3498,47 +3498,8 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 			case key.Matches(msg, m.keyMap.Editor.TakeBackQueued):
 				return m.takeBackQueued()
 			case key.Matches(msg, m.keyMap.Editor.SendMessage):
-				prevHeight := m.textarea.Height()
-				value := m.textarea.Value()
-				if before, ok := strings.CutSuffix(value, "\\"); ok {
-					// If the last character is a backslash, remove it and add a newline.
-					m.textarea.SetValue(before)
-					if cmd := m.handleTextareaHeightChange(prevHeight); cmd != nil {
-						cmds = append(cmds, cmd)
-					}
-					break
-				}
-
-				// Otherwise, send the message
-				m.draftGen++
-				m.textarea.Reset()
-				if cmd := m.handleTextareaHeightChange(prevHeight); cmd != nil {
-					cmds = append(cmds, cmd)
-				}
-
-				value = strings.TrimSpace(value)
-				if value == "exit" || value == "quit" {
-					return m.openQuitDialog()
-				}
-
-				if m.bangMode && value != "" {
-					m.bangMode = false
-					m.setEditorPrompt(m.permissionModeCached())
-					m.randomizePlaceholders()
-					m.historyReset()
-					return tea.Batch(m.runShellCommand(value))
-				}
-
-				attachments := m.attachments.List()
-				m.attachments.Reset()
-				if len(value) == 0 && !message.ContainsTextAttachment(attachments) {
-					return nil
-				}
-
-				m.randomizePlaceholders()
-				m.historyReset()
-
-				return tea.Batch(m.sendMessage(value, attachments...), m.loadPromptHistory())
+				// Enter: send, or steer the running turn when busy.
+				return m.submitComposer(false, false)
 			case key.Matches(msg, m.keyMap.Chat.NewSession):
 				if !m.hasSession() {
 					break
@@ -3745,6 +3706,8 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 				}
 			case key.Matches(msg, m.keyMap.Chat.Expand):
 				m.chat.ToggleExpandedSelectedItem()
+			case key.Matches(msg, m.keyMap.Chat.ExpandAll):
+				m.chat.ToggleExpandAll()
 			case key.Matches(msg, m.keyMap.Chat.Up):
 				if cmd := m.chat.ScrollByAndAnimate(-1); cmd != nil {
 					cmds = append(cmds, cmd)

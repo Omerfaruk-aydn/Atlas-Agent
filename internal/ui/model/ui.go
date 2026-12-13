@@ -5195,9 +5195,6 @@ func (m *UI) applyTheme(s styles.Styles) {
 func (m *UI) refreshStyles() {
 	t := m.com.Styles
 	m.header.refresh()
-	if m.layout.sidebar.Dx() > 0 {
-		m.cacheSidebarLogo(m.layout.sidebar.Dx())
-	}
 	m.textarea.SetStyles(t.Editor.Textarea)
 	m.completions.SetStyles(t.Completions.Normal, t.Completions.Focused, t.Completions.Match)
 	m.completions.SetInfoStyle(t.Completions.Info)
@@ -5267,6 +5264,105 @@ func (m *UI) ensureSession() (tea.Cmd, error) {
 	}
 	m.setState(uiChat, m.focus)
 	return cmd, nil
+}
+
+// toggleStash parks the composer text in a single slot, or restores it when
+// the composer is already empty. Stashing a non-empty draft never destroys
+// the previous stash silently — it replaces it, matching Claude's single-slot
+// behaviour.
+func (m *UI) toggleStash() tea.Cmd {
+	prevHeight := m.textarea.Height()
+	if strings.TrimSpace(m.textarea.Value()) != "" {
+		m.stashText = m.textarea.Value()
+		m.textarea.Reset()
+		m.historyReset()
+		return m.handleTextareaHeightChange(prevHeight)
+	}
+	if m.stashText == "" {
+		return nil
+	}
+	m.textarea.SetValue(m.stashText)
+	m.stashText = ""
+	return m.handleTextareaHeightChange(prevHeight)
+}
+
+// submitComposer reads the composer and sends it. sendNow interrupts the
+// running turn before sending; queue marks the prompt as its own follow-up
+// turn instead of folding it into the active one. The plain Enter path
+// (both false) is a steer while the agent is busy.
+func (m *UI) submitComposer(sendNow, queue bool) tea.Cmd {
+	prevHeight := m.textarea.Height()
+	value := m.textarea.Value()
+	if before, ok := strings.CutSuffix(value, "\\"); ok {
+		// A trailing backslash means the user wants a newline, not a send.
+		m.textarea.SetValue(before)
+		return m.handleTextareaHeightChange(prevHeight)
+	}
+
+	m.draftGen++
+	m.textarea.Reset()
+	var cmds []tea.Cmd
+	if cmd := m.handleTextareaHeightChange(prevHeight); cmd != nil {
+		cmds = append(cmds, cmd)
+	}
+
+	value = strings.TrimSpace(value)
+	if value == "exit" || value == "quit" {
+		return m.openQuitDialog()
+	}
+
+	if m.bangMode && value != "" {
+		m.bangMode = false
+		m.setEditorPrompt(m.permissionModeCached())
+		m.randomizePlaceholders()
+		m.historyReset()
+		cmds = append(cmds, m.runShellCommand(value))
+		return tea.Batch(cmds...)
+	}
+
+	attachments := m.attachments.List()
+	m.attachments.Reset()
+	if len(value) == 0 && !message.ContainsTextAttachment(attachments) {
+		return tea.Batch(cmds...)
+	}
+
+	m.randomizePlaceholders()
+	m.historyReset()
+
+	if sendNow {
+		if cmd := m.doCancelAgent("send-now"); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	}
+	if m.isAgentBusy() {
+		// A muted transcript row marks that this prompt did not start a new
+		// turn: it either steers the running one or waits behind it. The row
+		// is UI-only; the real user message still arrives from the server.
+		display := value
+		var label string
+		if queue {
+			label = m.com.Text("Queued for the next turn.")
+			// The new-turn marker makes the server mint a fresh RunID, so
+			// the prompt runs as an independent turn once the current one
+			// ends instead of folding into it.
+			value = newTurnMarker + value
+		} else if !sendNow {
+			label = m.com.Text("Steering the running turn.")
+		}
+		if label != "" {
+			notice := chat.NewNoticeItem(
+				m.com.Styles,
+				fmt.Sprintf("notice-%d", time.Now().UnixNano()),
+				label,
+				display,
+			)
+			m.chat.AppendMessages(notice)
+			cmds = append(cmds, m.chat.ScrollToBottomAndAnimate())
+		}
+	}
+
+	cmds = append(cmds, m.sendMessage(value, attachments...), m.loadPromptHistory())
+	return tea.Batch(cmds...)
 }
 
 func (m *UI) sendMessage(content string, attachments ...message.Attachment) tea.Cmd {

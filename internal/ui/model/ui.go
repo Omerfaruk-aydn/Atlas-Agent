@@ -2671,6 +2671,13 @@ func (m *UI) dispatchDialogAction(action dialog.Action) tea.Cmd {
 		}
 	case dialog.ActionDismissSideQuestion:
 		m.dismissSideQuestion()
+	case dialog.ActionCopySideQuestion:
+		clipboard.WriteText(msg.Text)
+		cmds = append(cmds, util.ReportInfo(m.com.Text("Copied the answer.")))
+	case dialog.ActionForkSideQuestion:
+		if cmd := m.forkSideQuestion(msg.Question); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 	case dialog.ActionShowGoal:
 		if cmd := m.handleShowGoal(msg); cmd != nil {
 			cmds = append(cmds, cmd)
@@ -2862,7 +2869,7 @@ func (m *UI) dispatchDialogAction(action dialog.Action) tea.Cmd {
 
 		cmds = append(cmds, m.updateAgentModelCmd(func() tea.Msg {
 			m.com.Workspace.UpdateAgentModel(context.TODO())
-			return util.NewInfoMsg(m.com.Text("Reasoning effort set to ") + msg.Effort)
+			return util.NewInfoMsg(m.com.Text("Reasoning effort set to ") + common.FormatReasoningEffort(msg.Effort))
 		}))
 		m.dialog.CloseDialog(dialog.ReasoningID)
 	case dialog.ActionPermissionResponse:

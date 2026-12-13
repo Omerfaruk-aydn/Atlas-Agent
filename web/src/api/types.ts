@@ -439,6 +439,8 @@ export interface RemoteStatus {
   fingerprint?: string
   relay_host?: string
   relay_connected: boolean
+  wan_provider?: RemoteWANProvider | string
+  wan_providers?: RemoteWANProviders
   lan_addresses: HomeNetworkAddress[]
   selected_lan?: string
   pending: RemotePendingDevice[]

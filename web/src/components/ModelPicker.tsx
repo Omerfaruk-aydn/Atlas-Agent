@@ -47,7 +47,7 @@ export function ModelPicker(props: { store: WorkspaceStore; catalog: Catalog | u
   const filtered = createMemo(() => {
     const q = query().trim().toLowerCase()
     return (props.catalog?.providers ?? [])
-      .map((p) => ({ ...p, models: p.models.filter((m) => !q || `${p.name} ${m.name} ${m.id}`.toLowerCase().includes(q)) }))
+      .map((p) => ({ ...p, models: p.models.filter((m) => !q || `${p.name} ${m.name} ${m.id}${m.free ? " free" : ""}`.toLowerCase().includes(q)) }))
       .filter((p) => p.models.length > 0)
   })
 

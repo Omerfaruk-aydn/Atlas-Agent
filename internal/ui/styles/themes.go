@@ -132,8 +132,13 @@ func baseDarkPalette() quickStyleOpts {
 		ansiBrightMagenta: charmtone.Blush,
 		ansiBrightCyan:    charmtone.Sardine,
 		ansiBrightWhite:   charmtone.Salt,
-	})
+	}
+}
 
+// applyAtlasOverrides applies the prompt and shell overrides shared by every
+// Atlas variant, so an accent change never leaves those chrome elements on
+// a stale color.
+func applyAtlasOverrides(s Styles) Styles {
 	// Bang ! prompt overrides - use Salt/Hazy/Larple colors.
 	s.Editor.PromptBangIconFocused = s.Editor.PromptBangIconFocused.
 		Foreground(charmtone.Salt).

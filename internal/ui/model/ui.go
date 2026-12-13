@@ -5389,6 +5389,14 @@ func (m *UI) sendMessage(content string, attachments ...message.Attachment) tea.
 	if cmd, handled := m.interceptReviewCommand(content); handled {
 		return cmd
 	}
+	// /queue take|clear|remove|move|list edit the queue instead of queueing
+	// another prompt.
+	if cmd, handled := m.interceptQueueEditCommand(content); handled {
+		return cmd
+	}
+	if cmd, handled := m.interceptThemeCommand(content); handled {
+		return cmd
+	}
 	if routed, handled := explicitTurnCommand(content); handled {
 		if routed == "" {
 			return util.ReportWarn(m.com.Text("Provide a message after /steer or /queue."))
@@ -5564,9 +5572,11 @@ func (m *UI) cancelAgent() tea.Cmd {
 		return m.doCancelAgent("esc")
 	}
 
-	// Queued prompts pending: esc clears the queue. Decide from the cached
-	// count (event-driven) instead of a synchronous workspace probe.
-	if m.promptQueue > 0 {
+	// When the queue pill is expanded and focused, esc acts on it — it
+	// clears the queue instead of touching the running turn. Everywhere
+	// else esc arms the interrupt, so an accidental press no longer
+	// destroys queued prompts; a second press cancels the turn.
+	if m.pillsExpanded && m.promptQueue > 0 && m.effectiveFocusedSection() == pillSectionQueue {
 		m.com.Workspace.AgentClearQueue(m.session.ID)
 		m.promptQueue = 0
 		m.promptQueueItems = nil

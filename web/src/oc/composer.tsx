@@ -75,7 +75,7 @@ function modelSelection(catalog: Accessor<Catalog | undefined>, store: Accessor<
       name: model?.name ?? a.model,
       provider: { id: a.provider, canonical: a.provider, name: provider?.name ?? a.provider },
       capabilities: { input: { image: !!model?.supports_images, pdf: false } },
-      variants: model?.reasoning_levels ?? [],
+      variants: model?.reasoning_levels?.length ? ["auto", ...model.reasoning_levels] : [],
     }
   })
   return {

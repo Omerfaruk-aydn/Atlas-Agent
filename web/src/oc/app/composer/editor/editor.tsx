@@ -258,7 +258,9 @@ export function ComposerEditor(props: ComposerEditorProps) {
             }}
             onKeyDown={(event) => {
               if (!view.draftOnly && props.controller.onKeyDown(event)) return
-              const mod = event.metaKey || event.ctrlKey
+              // Enter steers a running turn; Alt/Ctrl/Cmd+Enter queues it as
+              // its own follow-up, matching the TUI's gesture.
+              const mod = event.metaKey || event.ctrlKey || event.altKey
 
               if (mod && event.key === "ArrowUp" && !event.shiftKey && !event.altKey) {
                 if (view.submit.queue?.editFirst()) event.preventDefault()

@@ -33,10 +33,56 @@ func ThemeForProvider(providerID string) Styles {
 	}
 }
 
+// ThemeOption is one selectable interface theme. Name is the stable
+// identifier used by /theme and persisted state; Label is what the UI shows.
+type ThemeOption struct {
+	Name  string
+	Label string
+	Build func() Styles
+}
+
+// Themes returns the built-in themes in cycle order. The first is the
+// default.
+func Themes() []ThemeOption {
+	return []ThemeOption{
+		{Name: "atlas", Label: "Atlas", Build: AtlasPantera},
+		{Name: "ember", Label: "Ember", Build: AtlasEmber},
+		{Name: "ocean", Label: "Ocean", Build: AtlasOcean},
+		{Name: "mono", Label: "Mono", Build: AtlasMono},
+	}
+}
+
+// ThemeNames returns the theme identifiers in cycle order.
+func ThemeNames() []string {
+	themes := Themes()
+	names := make([]string, len(themes))
+	for i, t := range themes {
+		names[i] = t.Name
+	}
+	return names
+}
+
+// ThemeByName builds the theme with the given name (case-insensitive) or
+// label. Unknown names return false.
+func ThemeByName(name string) (Styles, bool) {
+	for _, t := range Themes() {
+		if strings.EqualFold(t.Name, name) || strings.EqualFold(t.Label, name) {
+			return t.Build(), true
+		}
+	}
+	return Styles{}, false
+}
+
 // AtlasPantera returns the Atlas dark theme. It's the default style
 // for the UI.
 func AtlasPantera() Styles {
-	s := quickStyle(quickStyleOpts{
+	return applyAtlasOverrides(quickStyle(baseDarkPalette()))
+}
+
+// baseDarkPalette is the shared dark neutral palette. Accent variants
+// override a few fields before calling quickStyle.
+func baseDarkPalette() quickStyleOpts {
+	return quickStyleOpts{
 		primary:   charmtone.Charple,
 		secondary: charmtone.Dolly,
 		accent:    charmtone.Bok,

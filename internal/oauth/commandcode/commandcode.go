@@ -97,7 +97,7 @@ func WithAPIBase(base string) Option {
 // Start binds a loopback callback server and returns a session whose
 // AuthURL the caller should open in a browser. The caller must call Wait
 // to finish (or let the context cancel) so the listener is released.
-func Start(_ context.Context, opts ...Option) (*Session, error) {
+func Start(ctx context.Context, opts ...Option) (*Session, error) {
 	s := &Session{
 		studioBase: DefaultStudioBaseURL,
 		apiBase:    DefaultAPIBaseURL,
@@ -113,7 +113,8 @@ func Start(_ context.Context, opts ...Option) (*Session, error) {
 	}
 	s.state = state
 
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	lc := net.ListenConfig{}
+	ln, err := lc.Listen(ctx, "tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, fmt.Errorf("commandcode: start callback server: %w", err)
 	}

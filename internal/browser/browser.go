@@ -411,7 +411,8 @@ func newChromedpSessionContext(parent context.Context, opts Options) (Session, e
 			allocCtx, allocCancel = chromedp.NewRemoteAllocator(context.Background(), opts.RemoteURL)
 		}
 	} else {
-		allocOpts := append(append([]chromedp.ExecAllocatorOption{}, chromedp.DefaultExecAllocatorOptions[:]...),
+		allocOpts := append(
+			append([]chromedp.ExecAllocatorOption{}, chromedp.DefaultExecAllocatorOptions[:]...),
 			chromedp.Flag("headless", opts.Headless),
 			// chromedp waits 20 seconds for Chrome to print its DevTools
 			// address. A cold start on a loaded machine can take longer and
@@ -494,7 +495,10 @@ func newChromedpSessionContext(parent context.Context, opts Options) (Session, e
 		}
 		return nil, fmt.Errorf("failed to initialize browser: %w", err)
 	}
-	if s.activityEnabled {
+	if s.activityEnabled && !opts.Headless {
+		// A headless browser has no window for a native overlay to own;
+		// the in-page overlay is the only surface there (see the
+		// activity mascot test, which runs headless).
 		s.activityNative = newNativeBrowserActivity(s)
 		if s.activityNative != nil {
 			// A reused attached page may carry an older document indicator.

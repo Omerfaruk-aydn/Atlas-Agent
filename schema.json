@@ -1172,6 +1172,9 @@
         "supports_attachments": {
           "type": "boolean"
         },
+        "free": {
+          "type": "boolean"
+        },
         "options": {
           "$ref": "#/$defs/ModelOptions"
         },
@@ -2011,6 +2014,7 @@
             "coderabbit",
             "zed",
             "muse",
+            "commandcode",
             "litellm",
             "llamacpp",
             "lmstudio",
@@ -2304,6 +2308,7 @@
         "reasoning_effort": {
           "type": "string",
           "enum": [
+            "auto",
             "low",
             "medium",
             "high"
@@ -2732,6 +2737,11 @@
         "transparent": {
           "type": "boolean",
           "description": "Enable transparent background for the TUI interface",
+          "default": false
+        },
+        "reduce_motion": {
+          "type": "boolean",
+          "description": "Reduce motion in the TUI chat (freeze spinners and entrance pulses)",
           "default": false
         },
         "scrollbar": {

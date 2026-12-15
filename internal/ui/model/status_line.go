@@ -81,5 +81,9 @@ func (m *UI) statusRightContent() string {
 		parts = append(parts, t.ModelInfo.Cost.Render(fmt.Sprintf("$%.2f", m.session.Cost)))
 	}
 
+	if m.swarmActive {
+		parts = append(parts, t.Status.Mode.Render("⇄ Swarm"))
+	}
+
 	return strings.Join(parts, t.Status.ClusterSeparator.Render(" · "))
 }

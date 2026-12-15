@@ -328,6 +328,7 @@ type UI struct {
 	// readout; refreshed on file-save events with a TTL backstop. See
 	// git_status.go.
 	gitStatus        gitStatus
+	swarmActive      bool
 	gitFetchInFlight bool
 	gitRefreshQueued bool
 	gitCheckedAt     time.Time
@@ -1181,6 +1182,12 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch msg.Type {
 		case pubsub.CreatedEvent:
 			cmds = append(cmds, m.appendSessionMessage(msg.Payload))
+			switch swarmControlStartStop(msg.Payload) {
+			case "start":
+				m.swarmActive = true
+			case "stop_swarm":
+				m.swarmActive = false
+			}
 			// A new message is a run boundary — a user prompt starting
 			// a turn or the agent replying/dequeueing. Drop the
 			// memoized busy state and re-fetch it and the queue

@@ -2,11 +2,13 @@ package model
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
 
 	tea "github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-ui/v2"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/message"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/proto"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/ui/common"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/ui/dialog"
@@ -23,6 +25,7 @@ import (
 
 const (
 	swarmCommand           = "/swarm"
+	swarmControlToolName   = "swarm_control"
 	swarmBoardMessageLimit = 10
 )
 
@@ -142,8 +145,10 @@ func (m *UI) handleSwarmSet(msg swarmSetMsg) tea.Cmd {
 		return util.ReportError(msg.err)
 	}
 	if msg.stopping {
+		m.swarmActive = false
 		return util.ReportInfo(m.com.Text("Swarm stopped."))
 	}
+	m.swarmActive = true
 	return util.ReportInfo(m.com.Text("Swarm started."))
 }
 
@@ -152,6 +157,7 @@ func (m *UI) handleSwarmStatus(msg swarmStatusMsg) tea.Cmd {
 		return util.ReportError(msg.err)
 	}
 	s := msg.status
+	m.swarmActive = s.Active
 	if !s.Active && s.Task == "" && len(s.Members) == 0 && len(s.Workers) == 0 && len(s.Messages) == 0 && len(s.Alerts) == 0 {
 		return util.ReportInfo(fmt.Sprintf(m.com.Text("No active swarm. Type %s followed by a task to start one."), swarmCommand))
 	}
@@ -163,6 +169,33 @@ func (m *UI) handleSwarmStatus(msg swarmStatusMsg) tea.Cmd {
 	m.dialog.CloseDialog(dialog.SwarmID)
 	m.dialog.OpenDialog(dialog.NewSwarmBoard(m.com, titleInfo, formatSwarmBoard(m.com, s)))
 	return nil
+}
+
+// swarmControlStartStop inspects a published assistant message for a
+// swarm_control start or stop_swarm tool call and returns that action. Other
+// messages and swarm_control actions (status, list, message, stop_worker)
+// return "". It lets the status badge follow model-driven swarm transitions
+// from the event stream without a server round trip.
+func swarmControlStartStop(msg message.Message) string {
+	for _, part := range msg.Parts {
+		call, ok := part.(message.ToolCall)
+		if !ok || call.Name != swarmControlToolName {
+			continue
+		}
+		var params struct {
+			Action string `json:"action"`
+		}
+		if err := json.Unmarshal([]byte(call.Input), &params); err != nil {
+			continue
+		}
+		switch strings.ToLower(strings.TrimSpace(params.Action)) {
+		case "start":
+			return "start"
+		case "stop_swarm":
+			return "stop_swarm"
+		}
+	}
+	return ""
 }
 
 // formatSwarmBoard renders a compact multi-line view of the swarm status:

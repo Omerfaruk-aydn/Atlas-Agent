@@ -207,6 +207,7 @@ func parseEvents(reader io.Reader) (cliResult, error) {
 	var text strings.Builder
 	finished := false
 	started := false
+	nativeTool := false
 	var lastLines []string
 	for scanner.Scan() {
 		if len(bytes.TrimSpace(scanner.Bytes())) == 0 {
@@ -243,7 +244,14 @@ func parseEvents(reader io.Reader) (cliResult, error) {
 				finished = true
 			}
 		case "tool_use":
-			return cliResult{}, fmt.Errorf("opencode-cli: unexpected native OpenCode tool execution; request aborted")
+			// OpenCode's own tools are disabled by the ask-permission
+			// bridge, so a tool_use event is a request the runner denies,
+			// not an executed action. Free models sometimes emit one and
+			// then continue with text after the denial; aborting the whole
+			// turn here created an unrecoverable "retry -> same error"
+			// loop. Remember the attempt and keep collecting text. If no
+			// text arrives, the empty-stream guard below still fails.
+			nativeTool = true
 		case "error":
 			return cliResult{}, fmt.Errorf("opencode-cli: OpenCode returned an error: %s", event.Error)
 		case "step_finish":
@@ -272,6 +280,9 @@ func parseEvents(reader io.Reader) (cliResult, error) {
 		return cliResult{}, fmt.Errorf("opencode-cli: read events: %w", err)
 	}
 	if limited.N == 0 || !finished || text.Len() == 0 {
+		if nativeTool && text.Len() == 0 {
+			return cliResult{}, fmt.Errorf("opencode-cli: the model requested OpenCode's native tool, which Atlas disables; retry and ask it to use the Atlas tools")
+		}
 		return cliResult{}, fmt.Errorf("opencode-cli: oversized, empty or interrupted event stream; no tools executed; last events: %s", strings.Join(lastLines, " | "))
 	}
 	result.text = text.String()

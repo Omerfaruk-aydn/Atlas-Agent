@@ -329,6 +329,7 @@ type UI struct {
 	// git_status.go.
 	gitStatus        gitStatus
 	swarmActive      bool
+	swarmWorkers     int
 	gitFetchInFlight bool
 	gitRefreshQueued bool
 	gitCheckedAt     time.Time
@@ -1185,8 +1186,10 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			switch swarmControlStartStop(msg.Payload) {
 			case "start":
 				m.swarmActive = true
+				m.swarmWorkers = 0
 			case "stop_swarm":
 				m.swarmActive = false
+				m.swarmWorkers = 0
 			}
 			// A new message is a run boundary — a user prompt starting
 			// a turn or the agent replying/dequeueing. Drop the

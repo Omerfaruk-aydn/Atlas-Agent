@@ -82,7 +82,17 @@ func (m *UI) statusRightContent() string {
 	}
 
 	if m.swarmActive {
-		parts = append(parts, t.Status.Mode.Render("⇄ Swarm"))
+		label := "⇄ Swarm"
+		if m.swarmWorkers > 0 {
+			word := "workers"
+			if m.swarmWorkers == 1 {
+				word = "worker"
+			}
+			label = fmt.Sprintf("⇄ Swarm · %d %s", m.swarmWorkers, word)
+		}
+		dot := t.Status.ContextOK.Render("●")
+		badge := t.Status.Mode.Render(label)
+		parts = append(parts, dot+" "+badge)
 	}
 
 	return strings.Join(parts, t.Status.ClusterSeparator.Render(" · "))

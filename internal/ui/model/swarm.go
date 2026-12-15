@@ -146,9 +146,11 @@ func (m *UI) handleSwarmSet(msg swarmSetMsg) tea.Cmd {
 	}
 	if msg.stopping {
 		m.swarmActive = false
+		m.swarmWorkers = 0
 		return util.ReportInfo(m.com.Text("Swarm stopped."))
 	}
 	m.swarmActive = true
+	m.swarmWorkers = 0
 	return util.ReportInfo(m.com.Text("Swarm started."))
 }
 
@@ -158,6 +160,11 @@ func (m *UI) handleSwarmStatus(msg swarmStatusMsg) tea.Cmd {
 	}
 	s := msg.status
 	m.swarmActive = s.Active
+	if s.Active {
+		m.swarmWorkers = len(s.Workers)
+	} else {
+		m.swarmWorkers = 0
+	}
 	if !s.Active && s.Task == "" && len(s.Members) == 0 && len(s.Workers) == 0 && len(s.Messages) == 0 && len(s.Alerts) == 0 {
 		return util.ReportInfo(fmt.Sprintf(m.com.Text("No active swarm. Type %s followed by a task to start one."), swarmCommand))
 	}

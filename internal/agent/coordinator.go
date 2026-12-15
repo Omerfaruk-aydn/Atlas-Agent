@@ -1328,8 +1328,12 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 	}
 	if c.cfg.Config().Tools.VoiceCalls.Enabled {
 		allTools = append(allTools, tools.NewVoiceCallTools(dialVoiceService, c.permissions)...)
-		allTools = append(allTools, NewSwarmControlTool(c.permissions))
 	}
+	// swarm_control is available in every text session so the model can enter
+	// swarm mode for genuinely parallel work and leave it when finished. The
+	// local controller wires start/stop to this coordinator; remote discovery
+	// still handles status and cross-workspace control.
+	allTools = append(allTools, NewSwarmControlToolWithRemote(nil, c.permissions, nil, WithLocalSwarmController(c)))
 	allTools = append(allTools, newDesignSyncTools(c.cfg.WorkingDir(), c.permissions)...)
 	allTools = append(allTools, newInvariantForgeTools(c.cfg.WorkingDir(), c.permissions)...)
 	allTools = append(allTools, newProofTools(c.cfg.WorkingDir(), c.permissions)...)
@@ -1438,7 +1442,8 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 	if devices := c.cfg.Config().Tools.Devices; devices.IsEnabled() {
 		devicesDir := config.GlobalDevicesDir()
 		exe, _ := os.Executable()
-		allTools = append(allTools,
+		allTools = append(
+			allTools,
 			tools.NewIsolatedDesktopTool(c.permissions, c.cfg.WorkingDir(), devicesDir, isolation.NewManager(devicesDir, exe, nil)),
 			tools.NewAndroidTool(c.permissions, c.cfg.WorkingDir(), func() string { return c.cfg.Config().Tools.Devices.ADBPath }),
 			tools.NewRemoteNodeTool(c.permissions, c.cfg.WorkingDir(), devicesDir),
@@ -1464,7 +1469,8 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 	// every request, so they are behind their own switch and only earn it
 	// on a Go codebase being audited.
 	if c.cfg.Config().Tools.CodeIntel.IsEnabled() {
-		allTools = append(allTools,
+		allTools = append(
+			allTools,
 			tools.NewDeadCodeTool(c.cfg.WorkingDir()),
 			tools.NewTypeHierarchyTool(c.cfg.WorkingDir()),
 			tools.NewImportGraphTool(c.cfg.WorkingDir()),
@@ -1487,7 +1493,8 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 	// reason: read-only, but not worth their context cost on every
 	// request unless asked for.
 	if c.cfg.Config().Tools.Quality.IsEnabled() {
-		allTools = append(allTools,
+		allTools = append(
+			allTools,
 			tools.NewScanSecretsTool(c.cfg.WorkingDir()),
 			tools.NewTestRunTool(c.cfg.WorkingDir()),
 			tools.NewCoverageReportTool(c.cfg.WorkingDir()),
@@ -1505,7 +1512,8 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 	// Read-only git tools. They cannot modify the repository, so they
 	// need no approval -- but they still cost context, hence the switch.
 	if c.cfg.Config().Tools.Git.IsEnabled() {
-		allTools = append(allTools,
+		allTools = append(
+			allTools,
 			tools.NewGitStatusTool(c.cfg.WorkingDir()),
 			tools.NewGitLogTool(c.cfg.WorkingDir()),
 			tools.NewGitBlameTool(c.cfg.WorkingDir()),
@@ -1526,7 +1534,8 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 	// same way as CodeIntel and Git: cheap to skip, not worth the
 	// context cost on a request unrelated to a repository's docs.
 	if c.cfg.Config().Tools.Docs.IsEnabled() {
-		allTools = append(allTools,
+		allTools = append(
+			allTools,
 			tools.NewDocIndexTool(c.cfg.WorkingDir()),
 		)
 	}

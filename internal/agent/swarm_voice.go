@@ -22,15 +22,19 @@ import (
 // SwarmControlToolName is the name of the voice-friendly swarm control tool.
 const SwarmControlToolName = "swarm_control"
 
-const swarmControlDescription = "Inspect and control running Atlas swarms from a voice call or text turn. " +
-	"Use action=list to discover active swarms across running workspaces, action=status for a short spoken summary, " +
+const swarmControlDescription = "Inspect and control Atlas swarms, and launch one when the task genuinely warrants parallel agents. " +
+	"Use action=start with a task to turn this session into a coordinator swarm: the lead splits the work into concurrent workers on a shared board. " +
+	"Start only for work that benefits from parallelism or broad exploration — for example sweeping many files/modules, several independent investigations, or parallel fixes; do NOT start a swarm for simple questions, single-file edits, or tightly sequential work. Judge the difficulty yourself and enter swarm mode automatically when it helps. " +
+	"When the swarm's task is complete, call action=stop_swarm to leave coordinator mode and return to normal single-agent operation. " +
+	"Also supports action=list to discover active swarms across running workspaces, action=status for a short summary, " +
 	"action=stop_worker to cancel one worker by id, ordinal (for example 'second' or 'ikinci işçi'), or label, " +
-	"action=stop_swarm to stop the whole swarm, and action=message to send an owner instruction to the swarm lead. " +
-	"State-changing actions require caller confirmation during voice calls."
+	"and action=message to send an owner instruction to the swarm lead. " +
+	"State-changing actions may require user confirmation."
 
 // SwarmControlParams are the input arguments for swarm_control.
 type SwarmControlParams struct {
-	Action    string `json:"action" enum:"status,list,stop_worker,stop_swarm,message" description:"Action to perform: status, list, stop_worker, stop_swarm, or message."`
+	Action    string `json:"action" enum:"start,status,list,stop_worker,stop_swarm,message" description:"Action to perform: start, status, list, stop_worker, stop_swarm, or message."`
+	Task      string `json:"task,omitempty" description:"For start: the task for the swarm coordinator to split into parallel workers."`
 	Workspace string `json:"workspace,omitempty" description:"Optional workspace id or folder name when multiple workspaces have active swarms."`
 	SessionID string `json:"session_id,omitempty" description:"Optional session id or title fragment when multiple sessions have active swarms."`
 	Worker    string `json:"worker,omitempty" description:"For stop_worker: worker id, ordinal (such as '2', 'second', or 'ikinci işçi'), or label fragment (such as 'the tests worker')."`
@@ -45,6 +49,29 @@ type SwarmRemote interface {
 	StopSwarm(ctx context.Context, workspaceID, sessionID string) error
 	StopSwarmWorker(ctx context.Context, workspaceID, sessionID, workerID string) error
 	SendSwarmMessage(ctx context.Context, workspaceID, sessionID, text string) error
+}
+
+// SwarmLocalController is the in-process coordinator surface that lets the
+// swarm_control tool start and stop swarms for the current session. The
+// agent coordinator implements it.
+type SwarmLocalController interface {
+	StartSwarmFromTool(ctx context.Context, sessionID, task string) error
+	StopSwarm(ctx context.Context, sessionID string) error
+}
+
+// SwarmControlOption configures the swarm_control tool.
+type SwarmControlOption func(*swarmControlSettings)
+
+type swarmControlSettings struct {
+	local SwarmLocalController
+}
+
+// WithLocalSwarmController wires the in-process coordinator used for
+// start/stop of the current session's swarm.
+func WithLocalSwarmController(controller SwarmLocalController) SwarmControlOption {
+	return func(settings *swarmControlSettings) {
+		settings.local = controller
+	}
 }
 
 // ActiveSwarmTarget identifies one active swarm discovered on a workspace.
@@ -72,17 +99,18 @@ func (t ActiveSwarmTarget) WorkspaceName() string {
 // than one worker and needs clarification from the caller.
 var ErrAmbiguousWorker = errors.New("ambiguous swarm worker reference")
 
-// NewSwarmControlTool builds the swarm_control tool using automatic local
-// Atlas server discovery.
-func NewSwarmControlTool(permissions permission.Service) fantasy.AgentTool {
-	return NewSwarmControlToolWithRemote(nil, permissions, nil)
-}
-
 // NewSwarmControlToolWithRemote builds swarm_control with an injectable
-// SwarmRemote and clock for deterministic testing.
-func NewSwarmControlToolWithRemote(remote SwarmRemote, permissions permission.Service, now func() time.Time) fantasy.AgentTool {
+// SwarmRemote and clock for deterministic testing. A local controller
+// (WithLocalSwarmController) enables in-session start/stop against the
+// running coordinator; remote-only connections can inspect and stop
+// existing swarms but cannot start one.
+func NewSwarmControlToolWithRemote(remote SwarmRemote, permissions permission.Service, now func() time.Time, opts ...SwarmControlOption) fantasy.AgentTool {
 	if now == nil {
 		now = time.Now
+	}
+	settings := &swarmControlSettings{}
+	for _, opt := range opts {
+		opt(settings)
 	}
 	return fantasy.NewAgentTool(
 		SwarmControlToolName,
@@ -90,9 +118,70 @@ func NewSwarmControlToolWithRemote(remote SwarmRemote, permissions permission.Se
 		func(ctx context.Context, p SwarmControlParams, call fantasy.ToolCall) (fantasy.ToolResponse, error) {
 			action := strings.ToLower(strings.TrimSpace(p.Action))
 			switch action {
-			case "status", "list", "stop_worker", "stop_swarm", "message":
+			case "start", "status", "list", "stop_worker", "stop_swarm", "message":
 			default:
-				return fantasy.NewTextErrorResponse("Action must be one of status, list, stop_worker, stop_swarm, or message."), nil
+				return fantasy.NewTextErrorResponse("Action must be one of start, status, list, stop_worker, stop_swarm, or message."), nil
+			}
+
+			// Starting is only possible against the in-process coordinator;
+			// a remote/voice connection can inspect and stop but not launch.
+			if action == "start" && settings.local == nil {
+				return fantasy.NewTextErrorResponse("Starting a swarm is only available from the local Atlas session; this connection can inspect and stop existing swarms."), nil
+			}
+
+			// In the local TUI, start and whole-swarm stop go straight to the
+			// coordinator for the current session, without remote discovery.
+			if settings.local != nil && (action == "start" || action == "stop_swarm") {
+				sessionID := tools.GetSessionFromContext(ctx)
+				switch action {
+				case "start":
+					task := strings.TrimSpace(p.Task)
+					if task == "" {
+						return fantasy.NewTextErrorResponse("action=start requires a non-empty task describing what the swarm should do."), nil
+					}
+					if permissions != nil {
+						ok, perr := permissions.Request(ctx, permission.CreatePermissionRequest{
+							SessionID:   sessionID,
+							ToolCallID:  call.ID,
+							ToolName:    SwarmControlToolName,
+							Action:      "start_swarm",
+							Description: "Start a parallel swarm for: " + task,
+							Params:      p,
+						})
+						if perr != nil {
+							return fantasy.NewTextErrorResponse("Starting the swarm requires permission: " + perr.Error()), nil
+						}
+						if !ok {
+							return fantasy.NewTextErrorResponse("The user denied starting the swarm."), nil
+						}
+					}
+					if err := settings.local.StartSwarmFromTool(ctx, sessionID, task); err != nil {
+						return fantasy.NewTextErrorResponse("Could not start the swarm: " + err.Error()), nil
+					}
+					return fantasy.NewTextResponse("Swarm start queued for this session. The coordinator launches parallel workers when the current turn yields; use action=status to monitor and action=stop_swarm when the work is done to return to single-agent mode."), nil
+
+				case "stop_swarm":
+					if permissions != nil {
+						ok, perr := permissions.Request(ctx, permission.CreatePermissionRequest{
+							SessionID:   sessionID,
+							ToolCallID:  call.ID,
+							ToolName:    SwarmControlToolName,
+							Action:      "stop_swarm",
+							Description: "Stop the active swarm for this session and return to single-agent mode.",
+							Params:      p,
+						})
+						if perr != nil {
+							return fantasy.NewTextErrorResponse("Stopping the swarm requires permission: " + perr.Error()), nil
+						}
+						if !ok {
+							return fantasy.NewTextErrorResponse("The user denied stopping the swarm."), nil
+						}
+					}
+					if err := settings.local.StopSwarm(ctx, sessionID); err != nil {
+						return fantasy.NewTextErrorResponse("Could not stop the swarm: " + err.Error()), nil
+					}
+					return fantasy.NewTextResponse("Stopped the active swarm for this session; returning to single-agent mode."), nil
+				}
 			}
 
 			r := remote

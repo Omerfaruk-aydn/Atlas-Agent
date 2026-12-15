@@ -184,6 +184,13 @@ func (c *coordinator) startSwarmFromTool(ctx context.Context, sessionID, task st
 	return c.startSwarm(ctx, sessionID, task, true)
 }
 
+// StartSwarmFromTool is the exported tool-facing entry point for launching a
+// swarm from inside a running tool call. It lets swarm_control depend on the
+// SwarmLocalController interface without exposing the unexported starter.
+func (c *coordinator) StartSwarmFromTool(ctx context.Context, sessionID, task string) error {
+	return c.startSwarmFromTool(ctx, sessionID, task)
+}
+
 func (c *coordinator) startSwarm(ctx context.Context, sessionID, task string, allowDuringTurn bool) error {
 	sessionID = strings.TrimSpace(sessionID)
 	if sessionID == "" {

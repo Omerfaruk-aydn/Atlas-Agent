@@ -290,7 +290,7 @@ func TestActiveSwarms_TwoSessionsOneActive(t *testing.T) {
 	require.Equal(t, "active task", got[0].Status.Task)
 }
 
-func TestBuildTools_IncludesSwarmControlWhenVoiceEnabled(t *testing.T) {
+func TestBuildTools_AlwaysIncludesSwarmControl(t *testing.T) {
 	t.Parallel()
 
 	build := func(t *testing.T, enabled bool) []string {
@@ -318,8 +318,49 @@ func TestBuildTools_IncludesSwarmControlWhenVoiceEnabled(t *testing.T) {
 		return names
 	}
 
+	// swarm_control is part of every text session: the model enters and
+	// leaves swarm mode itself, independent of voice calls.
 	require.Contains(t, build(t, true), SwarmControlToolName)
-	require.NotContains(t, build(t, false), SwarmControlToolName)
+	require.Contains(t, build(t, false), SwarmControlToolName)
+}
+
+func TestSwarmControlTool_LocalStartAndStop(t *testing.T) {
+	t.Parallel()
+
+	local := &stubLocalSwarmController{}
+	tool := NewSwarmControlToolWithRemote(nil, nil, nil, WithLocalSwarmController(local))
+
+	resp, err := tool.Run(t.Context(), fantasy.ToolCall{Name: SwarmControlToolName, Input: `{"action":"start"}`})
+	require.NoError(t, err)
+	require.True(t, resp.IsError)
+	require.Contains(t, resp.Content, "non-empty task")
+
+	resp, err = tool.Run(t.Context(), fantasy.ToolCall{Name: SwarmControlToolName, Input: `{"action":"start","task":"sweep every module"}`})
+	require.NoError(t, err)
+	require.False(t, resp.IsError)
+	require.Contains(t, resp.Content, "queued")
+	require.Equal(t, "sweep every module", local.startedTask)
+
+	resp, err = tool.Run(t.Context(), fantasy.ToolCall{Name: SwarmControlToolName, Input: `{"action":"stop_swarm"}`})
+	require.NoError(t, err)
+	require.False(t, resp.IsError)
+	require.Contains(t, resp.Content, "Stopped")
+	require.True(t, local.stopped)
+}
+
+type stubLocalSwarmController struct {
+	startedTask string
+	stopped     bool
+}
+
+func (s *stubLocalSwarmController) StartSwarmFromTool(_ context.Context, _, task string) error {
+	s.startedTask = task
+	return nil
+}
+
+func (s *stubLocalSwarmController) StopSwarm(_ context.Context, _ string) error {
+	s.stopped = true
+	return nil
 }
 
 func TestSwarmControlTool_DiscoveryAndActions(t *testing.T) {

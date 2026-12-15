@@ -3252,6 +3252,22 @@
       "additionalProperties": false,
       "type": "object"
     },
+    "ToolSwarm": {
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "off",
+            "auto",
+            "on"
+          ],
+          "description": "Model-driven swarm mode. off hides swarm_control so the model cannot enter swarm mode itself; auto (default) lets it decide by task difficulty; on explicitly enables the same tool surface.",
+          "default": "auto"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
     "ToolTeams": {
       "properties": {
         "enabled": {
@@ -3426,6 +3442,9 @@
         },
         "teams": {
           "$ref": "#/$defs/ToolTeams"
+        },
+        "swarm": {
+          "$ref": "#/$defs/ToolSwarm"
         },
         "code_intel": {
           "$ref": "#/$defs/ToolCodeIntel"

@@ -324,6 +324,26 @@ func TestBuildTools_AlwaysIncludesSwarmControl(t *testing.T) {
 	require.Contains(t, build(t, false), SwarmControlToolName)
 }
 
+func TestBuildTools_SwarmPolicyOffHidesControl(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	atlasJSON := `{"options":{"disable_default_providers":true,"disable_provider_auto_update":true},"providers":{"mock":{"id":"mock","name":"Mock","type":"openai","base_url":"http://127.0.0.1","api_key":"test","models":[{"id":"m1","name":"m1"}]}},"tools":{"swarm":{"mode":"off"}}}`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "atlas.json"), []byte(atlasJSON), 0o644))
+	cfg, err := config.Init(dir, "", false)
+	require.NoError(t, err)
+	cfg.SetupAgents()
+	c := &coordinator{
+		cfg:         cfg,
+		permissions: permission.NewPermissionService(dir, true, nil),
+	}
+	built, err := c.buildTools(t.Context(), cfg.Config().Agents[config.AgentCoder], false)
+	require.NoError(t, err)
+	for _, tool := range built {
+		require.NotEqual(t, SwarmControlToolName, tool.Info().Name)
+	}
+}
+
 func TestSwarmControlTool_LocalStartAndStop(t *testing.T) {
 	t.Parallel()
 

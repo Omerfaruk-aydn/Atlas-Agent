@@ -1575,6 +1575,7 @@ type Tools struct {
 	Computer     ToolComputer     `json:"computer,omitzero"`
 	Devices      ToolDevices      `json:"devices,omitzero"`
 	Teams        ToolTeams        `json:"teams,omitzero"`
+	Swarm        ToolSwarm        `json:"swarm,omitzero"`
 
 	CodeIntel ToolCodeIntel `json:"code_intel,omitzero"`
 	Quality   ToolQuality   `json:"quality,omitzero"`
@@ -1704,6 +1705,43 @@ type ToolTeams struct {
 // registered.
 func (t ToolTeams) IsEnabled() bool {
 	return ptrValOr(t.Enabled, false)
+}
+
+// Swarm policy modes for the model-driven swarm_control tool.
+const (
+	SwarmPolicyOff  = "off"
+	SwarmPolicyAuto = "auto"
+	SwarmPolicyOn   = "on"
+)
+
+// ToolSwarm configures model-driven swarm mode through the swarm_control
+// tool. "auto" (the default) lets the model enter a parallel swarm for
+// hard or parallel work and leave it when done; "on" explicitly enables
+// the same tool surface; "off" hides swarm_control so the model cannot
+// start or stop swarms itself. Manual /swarm commands are unaffected.
+type ToolSwarm struct {
+	Mode string `json:"mode,omitempty" jsonschema:"description=Model-driven swarm mode. off hides swarm_control so the model cannot enter swarm mode itself; auto (default) lets it decide by task difficulty; on explicitly enables the same tool surface.,enum=off,enum=auto,enum=on,default=auto"`
+}
+
+// Policy normalizes the configured mode to one of off, auto, or on. An
+// empty or unrecognized value falls back to auto, the default behavior.
+func (t ToolSwarm) Policy() string {
+	switch strings.ToLower(strings.TrimSpace(t.Mode)) {
+	case SwarmPolicyOff:
+		return SwarmPolicyOff
+	case SwarmPolicyOn:
+		return SwarmPolicyOn
+	case SwarmPolicyAuto, "":
+		return SwarmPolicyAuto
+	default:
+		return SwarmPolicyAuto
+	}
+}
+
+// IsEnabled reports whether the model-facing swarm_control tool should be
+// registered. Manual /swarm commands do not depend on this.
+func (t ToolSwarm) IsEnabled() bool {
+	return t.Policy() != SwarmPolicyOff
 }
 
 // ToolDebugger configures the debugger tool, which drives a Go program

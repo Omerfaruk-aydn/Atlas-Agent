@@ -124,11 +124,20 @@ func TestModelRolesAddOpensForm(t *testing.T) {
 	require.Empty(t, form.ExistingName)
 }
 
-func TestModelRolesEditIgnoresBuiltinRoles(t *testing.T) {
+func TestModelRolesEditRoutesBuiltinRolesToPicker(t *testing.T) {
 	d := newModelRolesDialog(t, &modelRolesWorkspace{cfg: testModelRolesConfig()})
 	d.list.SelectFirst() // "large", a builtin row
 
-	require.Nil(t, d.HandleMsg(keyMsg('e')), "editing a builtin role must be a no-op")
+	action := d.HandleMsg(keyMsg('e'))
+	picker, ok := action.(ActionOpenModelsPicker)
+	require.True(t, ok, "expected ActionOpenModelsPicker, got %T", action)
+	require.Equal(t, "large", picker.ModelType)
+
+	selectRoleByName(t, d, "small")
+	action = d.HandleMsg(keyMsg('e'))
+	picker, ok = action.(ActionOpenModelsPicker)
+	require.True(t, ok, "expected ActionOpenModelsPicker, got %T", action)
+	require.Equal(t, "small", picker.ModelType)
 }
 
 func TestModelRolesEditOpensFormForCustomRole(t *testing.T) {

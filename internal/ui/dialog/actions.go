@@ -33,6 +33,15 @@ type ActionOpenDialog struct {
 	DialogID string
 }
 
+// ActionOpenModelsPicker opens the model picker dialog preselected to
+// the given large/small model type (a config.SelectedModelType value).
+// The Model Roles built-in large/small rows use it: Edit routes to the
+// dedicated catalog picker instead of the free-form custom-role editor
+// that writes options.model_roles.
+type ActionOpenModelsPicker struct {
+	ModelType string
+}
+
 // ActionSelectSession is a message indicating a session has been selected.
 type ActionSelectSession struct {
 	Session session.Session

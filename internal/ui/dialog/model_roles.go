@@ -68,10 +68,11 @@ func firstSentence(s string) string {
 
 // modelRoleEntry is one row: a named model role and the provider/model
 // it resolves to. The two built-in roles (large/small) are shown for
-// reference but cannot be edited or deleted here -- they already have
-// their own dedicated Models dialog. A preset row without an assigned
-// model still shows (see presetModelRoles) so it can be picked and
-// filled in without typing its name.
+// reference; Edit on them opens their dedicated Models picker (they are
+// not free-form custom roles), while Delete stays unavailable because
+// they cannot be removed. A preset row without an assigned model still
+// shows (see presetModelRoles) so it can be picked and filled in without
+// typing its name.
 type modelRoleEntry struct {
 	*list.Versioned
 	name        string
@@ -275,9 +276,17 @@ func (d *ModelRoles) HandleMsg(msg tea.Msg) Action {
 		case key.Matches(msg, d.keyMap.Add):
 			return ActionOpenModelRoleForm{}
 		case key.Matches(msg, d.keyMap.Edit):
-			entry, ok := d.selectedCustomEntry()
+			item := d.list.SelectedItem()
+			entry, ok := item.(*modelRoleEntry)
 			if !ok {
 				return nil
+			}
+			if entry.builtin {
+				// large/small are the built-in model types with their own
+				// catalog picker; route Edit there, preselected to the
+				// row's type, instead of the free-form custom-role form
+				// which writes model_roles.
+				return ActionOpenModelsPicker{ModelType: entry.name}
 			}
 			return ActionOpenModelRoleForm{
 				ExistingName:            entry.name,

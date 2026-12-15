@@ -166,6 +166,19 @@ func (m *Models) ID() string {
 	return ModelsID
 }
 
+// SetInitialType selects the Large or Small radio tab and rebuilds the
+// model list for it. Used when the picker is opened from a specific
+// built-in role row (e.g. editing "small" in Model Roles).
+func (m *Models) SetInitialType(t config.SelectedModelType) error {
+	switch t {
+	case config.SelectedModelTypeSmall:
+		m.modelType = ModelTypeSmall
+	default:
+		m.modelType = ModelTypeLarge
+	}
+	return m.setProviderItems()
+}
+
 // HandleMsg implements Dialog.
 func (m *Models) HandleMsg(msg tea.Msg) Action {
 	switch msg := msg.(type) {

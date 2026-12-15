@@ -2488,6 +2488,12 @@ func (m *UI) dispatchDialogAction(action dialog.Action) tea.Cmd {
 			cmds = append(cmds, cmd)
 		}
 
+	case dialog.ActionOpenModelsPicker:
+		m.dialog.CloseDialog(dialog.CommandsID)
+		if cmd := m.openModelsDialog(msg.ModelType); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+
 	// Command dialog messages.
 	case dialog.ActionSpecApprove:
 		cmds = append(cmds, m.approveSpec(msg.Stage, msg.Digest))
@@ -5827,7 +5833,7 @@ func (m *UI) openQuitDialog() tea.Cmd {
 }
 
 // openModelsDialog opens the models dialog.
-func (m *UI) openModelsDialog() tea.Cmd {
+func (m *UI) openModelsDialog(initialType ...string) tea.Cmd {
 	if m.dialog.ContainsDialog(dialog.ModelsID) {
 		// Bring to front
 		m.dialog.BringToFront(dialog.ModelsID)
@@ -5838,6 +5844,12 @@ func (m *UI) openModelsDialog() tea.Cmd {
 	modelsDialog, err := dialog.NewModels(m.com, isOnboarding)
 	if err != nil {
 		return util.ReportError(err)
+	}
+
+	if len(initialType) > 0 && initialType[0] != "" {
+		if err := modelsDialog.SetInitialType(config.SelectedModelType(initialType[0])); err != nil {
+			slog.Debug("Could not preselect model type", "type", initialType[0], "error", err)
+		}
 	}
 
 	m.dialog.OpenDialog(modelsDialog)

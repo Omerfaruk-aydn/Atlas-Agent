@@ -23,7 +23,6 @@ func doReq(t *testing.T, req *http.Request) *http.Response {
 	t.Helper()
 	resp, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = resp.Body.Close() })
 	return resp
 }
 
@@ -65,6 +64,7 @@ func TestBrowserFlowDeliversCredentials(t *testing.T) {
 	require.Equal(t, "redirect", q.Get("mode"))
 
 	resp := getURL(t, callback+"?apiKey=KEY123&userId=u1&userName=Alice&keyName=edge&state="+url.QueryEscape(state))
+	defer resp.Body.Close()
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 
 	creds, err := session.Wait(context.Background())
@@ -84,6 +84,7 @@ func TestStateMismatchStillAccepted(t *testing.T) {
 	require.NoError(t, err)
 
 	resp := getURL(t, callbackURL(t, session)+"?apiKey=K2&state=not-our-state")
+	defer resp.Body.Close()
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 
 	creds, err := session.Wait(context.Background())
@@ -99,6 +100,7 @@ func TestPostJSONCallbackDelivers(t *testing.T) {
 
 	body := `{"apiKey":"POSTKEY","userId":"u9","userName":"Bob","keyName":"k","state":"s"}`
 	resp := postURL(t, callbackURL(t, session), "application/json", strings.NewReader(body))
+	defer resp.Body.Close()
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 
 	creds, err := session.Wait(context.Background())
@@ -123,6 +125,7 @@ func TestPostFormCallbackDelivers(t *testing.T) {
 	form.Set("state", "whatever")
 
 	resp := postFormURL(t, callbackURL(t, session), form)
+	defer resp.Body.Close()
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 
 	creds, err := session.Wait(context.Background())
@@ -144,6 +147,7 @@ func TestOptionsPreflight(t *testing.T) {
 	req.Header.Set("Access-Control-Request-Private-Network", "true")
 
 	resp := doReq(t, req)
+	defer resp.Body.Close()
 	require.Equal(t, http.StatusNoContent, resp.StatusCode)
 	require.Equal(t, "https://commandcode.ai", resp.Header.Get("Access-Control-Allow-Origin"))
 	require.Equal(t, "true", resp.Header.Get("Access-Control-Allow-Private-Network"))
@@ -157,5 +161,6 @@ func TestMissingKeyRejected(t *testing.T) {
 	defer session.Close()
 
 	resp := getURL(t, callbackURL(t, session))
+	defer resp.Body.Close()
 	require.Equal(t, http.StatusBadRequest, resp.StatusCode)
 }

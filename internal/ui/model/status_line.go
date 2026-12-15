@@ -90,7 +90,13 @@ func (m *UI) statusRightContent() string {
 			}
 			label = fmt.Sprintf("⇄ Swarm · %d %s", m.swarmWorkers, word)
 		}
-		dot := t.Status.ContextOK.Render("●")
+		glyph := "●"
+		if m.todoIsSpinning {
+			if frame := strings.TrimSpace(m.todoSpinner.View()); frame != "" {
+				glyph = frame
+			}
+		}
+		dot := t.Status.ContextOK.Render(glyph)
 		badge := t.Status.Mode.Render(label)
 		parts = append(parts, dot+" "+badge)
 	}

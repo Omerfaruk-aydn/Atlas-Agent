@@ -330,6 +330,7 @@ type UI struct {
 	gitStatus        gitStatus
 	swarmActive      bool
 	swarmWorkers     int
+	swarmPolling     bool
 	gitFetchInFlight bool
 	gitRefreshQueued bool
 	gitCheckedAt     time.Time
@@ -943,9 +944,29 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if cmd := m.handleSwarmSet(msg); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
+		// A manual /swarm start arms the background poll loop; stop clears
+		// polling in handleSwarmSet. This stays in Update so handleSwarmSet
+		// itself returns a single info command.
+		if msg.err == nil && !msg.stopping && m.swarmActive {
+			if poll := m.ensureSwarmPollCmd(); poll != nil {
+				cmds = append(cmds, poll)
+			}
+		}
 	case swarmStatusMsg:
 		if cmd := m.handleSwarmStatus(msg); cmd != nil {
 			cmds = append(cmds, cmd)
+		}
+		// A completed background poll frees the single loop slot; re-arm
+		// while active, otherwise make sure polling is fully stopped.
+		if msg.silent {
+			m.swarmPolling = false
+		}
+		if m.swarmActive {
+			if poll := m.ensureSwarmPollCmd(); poll != nil {
+				cmds = append(cmds, poll)
+			}
+		} else {
+			m.swarmPolling = false
 		}
 	case agentModelChangedMsg:
 		// The coordinator model changed (selection, thinking, reasoning):
@@ -1187,9 +1208,13 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "start":
 				m.swarmActive = true
 				m.swarmWorkers = 0
+				if poll := m.ensureSwarmPollCmd(); poll != nil {
+					cmds = append(cmds, poll)
+				}
 			case "stop_swarm":
 				m.swarmActive = false
 				m.swarmWorkers = 0
+				m.swarmPolling = false
 			}
 			// A new message is a run boundary — a user prompt starting
 			// a turn or the agent replying/dequeueing. Drop the
@@ -1210,13 +1235,14 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case pubsub.DeletedEvent:
 			m.chat.RemoveMessage(msg.Payload.ID)
 		}
-		// start the spinner if there is a new message
-		if hasInProgressTodo(m.session.Todos) && m.isAgentBusy() && !m.todoIsSpinning {
+		// start the spinner if there is a new message, or while a swarm is
+		// active so its status badge has a live pulse even without todos.
+		if (hasInProgressTodo(m.session.Todos) && m.isAgentBusy() || m.swarmActive) && !m.todoIsSpinning {
 			m.todoIsSpinning = true
 			cmds = append(cmds, m.todoSpinner.Tick)
 		}
-		// stop the spinner if the agent is not busy anymore
-		if m.todoIsSpinning && !m.isAgentBusy() {
+		// stop the spinner if the agent is not busy and no swarm is running.
+		if m.todoIsSpinning && !m.isAgentBusy() && !m.swarmActive {
 			m.todoIsSpinning = false
 		}
 		// there is a number of things that could change the pills here so we want to re-render
@@ -1675,7 +1701,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				cmds = append(cmds, cmd)
 			}
 		}
-		if m.state == uiChat && m.hasSession() && hasInProgressTodo(m.session.Todos) && m.todoIsSpinning {
+		if m.state == uiChat && m.hasSession() && m.todoIsSpinning && (hasInProgressTodo(m.session.Todos) || m.swarmActive) {
 			var cmd tea.Cmd
 			m.todoSpinner, cmd = m.todoSpinner.Update(msg)
 			if cmd != nil {

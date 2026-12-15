@@ -27,6 +27,9 @@ const (
 	swarmCommand           = "/swarm"
 	swarmControlToolName   = "swarm_control"
 	swarmBoardMessageLimit = 10
+	// swarmPollInterval is the quiet cadence at which an active swarm badge
+	// refreshes worker count/state without opening the board dialog.
+	swarmPollInterval = 3 * time.Second
 )
 
 var swarmStopWords = []string{"stop", "off", "clear", "none"}
@@ -41,6 +44,9 @@ type swarmSetMsg struct {
 type swarmStatusMsg struct {
 	status proto.SwarmStatus
 	err    error
+	// silent marks background poll results: they update the badge cache but
+	// never open the board dialog or surface transient info/error toasts.
+	silent bool
 }
 
 // parseSwarmCommand returns the argument after "/swarm" and whether the line
@@ -86,11 +92,30 @@ func (m *UI) handleShowSwarm(msg dialog.ActionShowSwarm) tea.Cmd {
 	return m.fetchSwarmStatusCmd(sessionID)
 }
 
-func (m *UI) fetchSwarmStatusCmd(sessionID string) tea.Cmd {
+func (m *UI) fetchSwarmStatusCmd(sessionID string, silent ...bool) tea.Cmd {
+	sil := len(silent) > 0 && silent[0]
 	ws := m.com.Workspace
 	return func() tea.Msg {
 		status, err := ws.AgentSwarm(context.Background(), sessionID)
-		return swarmStatusMsg{status: status, err: err}
+		return swarmStatusMsg{status: status, err: err, silent: sil}
+	}
+}
+
+// ensureSwarmPollCmd starts the single background poll loop for an active
+// swarm. The loop waits, fetches a silent status, and re-arms itself from the
+// swarmStatusMsg transition while the swarm stays active. swarmPolling
+// prevents parallel loops from manual status fetches plus model start events.
+func (m *UI) ensureSwarmPollCmd() tea.Cmd {
+	if m.swarmPolling || !m.swarmActive || !m.hasSession() {
+		return nil
+	}
+	m.swarmPolling = true
+	sessionID := m.session.ID
+	ws := m.com.Workspace
+	return func() tea.Msg {
+		time.Sleep(swarmPollInterval)
+		status, err := ws.AgentSwarm(context.Background(), sessionID)
+		return swarmStatusMsg{status: status, err: err, silent: true}
 	}
 }
 
@@ -147,6 +172,7 @@ func (m *UI) handleSwarmSet(msg swarmSetMsg) tea.Cmd {
 	if msg.stopping {
 		m.swarmActive = false
 		m.swarmWorkers = 0
+		m.swarmPolling = false
 		return util.ReportInfo(m.com.Text("Swarm stopped."))
 	}
 	m.swarmActive = true
@@ -156,6 +182,11 @@ func (m *UI) handleSwarmSet(msg swarmSetMsg) tea.Cmd {
 
 func (m *UI) handleSwarmStatus(msg swarmStatusMsg) tea.Cmd {
 	if msg.err != nil {
+		// Background polls fail quietly; the transition re-arms the loop
+		// while the cached swarm is still active.
+		if msg.silent {
+			return nil
+		}
 		return util.ReportError(msg.err)
 	}
 	s := msg.status

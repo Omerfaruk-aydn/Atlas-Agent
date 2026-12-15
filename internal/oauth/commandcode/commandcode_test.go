@@ -23,7 +23,7 @@ func doReq(t *testing.T, req *http.Request) *http.Response {
 	t.Helper()
 	resp, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)
-	require.NoError(t, resp.Body.Close())
+	t.Cleanup(func() { _ = resp.Body.Close() })
 	return resp
 }
 

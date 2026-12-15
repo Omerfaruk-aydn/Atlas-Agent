@@ -111,6 +111,21 @@ func TestProviderTestAllSucceedsWhenEveryoneIsHealthy(t *testing.T) {
 	cfg, err := config.Init(dataDir, dataDir, false)
 	require.NoError(t, err)
 	cfg.Config().Providers.Set("good", config.ProviderConfig{ID: "good", Type: catwalk.TypeOpenAICompat, BaseURL: ok.URL, APIKey: "k"})
+	// The embedded catalog may contribute keyless providers (e.g. OpenCode
+	// Zen free tier); this test is about the one healthy mock server, so
+	// disable every other enabled provider instead of probing the network.
+	var others []string
+	for id, p := range cfg.Config().Providers.Seq2() {
+		if id != "good" && !p.Disable {
+			others = append(others, id)
+		}
+	}
+	for _, id := range others {
+		if p, ok := cfg.Config().Providers.Get(id); ok {
+			p.Disable = true
+			cfg.Config().Providers.Set(id, p)
+		}
+	}
 
 	c := &cobra.Command{}
 	var out bytes.Buffer

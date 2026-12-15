@@ -677,6 +677,9 @@ Starting |Başlatılıyor: |Startet: |Démarrage de |Avvio di |جارٍ بدء
 Loaded Image|Görsel yüklendi|Bild geladen|Image chargée|Immagine caricata|تم تحميل الصورة
 Loaded Skill|Beceri yüklendi|Fertigkeit geladen|Compétence chargée|Abilità caricata|تم تحميل المهارة
 Rewrote Output|Çıktı yeniden yazıldı|Ausgabe neu geschrieben|Sortie réécrite|Output riscritto|أُعيدت كتابة المخرجات
+Thought|Düşünce|Gedanke|Réflexion|Pensiero|تفكير
+No model|Model yok|Kein Modell|Aucun modèle|Nessun modello|لا يوجد نموذج
+On|Açık|An|Activé|Attivo|مفعّل
 Thought for |Düşünme süresi: |Denkdauer: |Temps de réflexion : |Tempo di ragionamento: |مدة التفكير: 
 Thinking mode |Düşünme modu |Denkmodus |Mode de réflexion |Modalità ragionamento |وضع التفكير 
 Focus mode |Odak modu |Fokusmodus |Mode concentration |Modalità concentrazione |وضع التركيز 

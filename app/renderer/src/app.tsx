@@ -9,6 +9,7 @@ import { WebLayer } from "./features/panel/WebLayer";
 import { ThreadHeader } from "./features/thread/ThreadHeader";
 import { SettingsDialog } from "./features/settings/Settings";
 import { Sidebar } from "./features/sidebar/Sidebar";
+import { SectionPage, normalizePage } from "./features/sections/Pages";
 import { RewindDialog, Thread } from "./features/thread/Thread";
 import { t } from "./lib/i18n";
 import { useKeys, useShortcuts } from "./lib/shortcuts";
@@ -19,6 +20,7 @@ import { tokenMs, usePresence } from "./lib/motion";
 import { useApp } from "./stores/app";
 import { useBrowserUI } from "./stores/browserui";
 import { usePanelState } from "./stores/panel";
+import { useNav } from "./stores/nav";
 
 function TitleBar() {
   const workspace = useApp((s) => s.workspace);
@@ -129,6 +131,8 @@ export function App() {
   const phase = useApp((s) => s.phase);
   const currentId = useApp((s) => s.currentId);
   const sidebarOpen = useApp((s) => s.ui.sidebarOpen);
+  const navPage = useNav((s) => s.page);
+  const page = normalizePage(navPage);
   const panel = usePanelState();
   const want = panel.open && phase === "ready";
   // The panel stays mounted until it has finished leaving. While anything moves,
@@ -169,7 +173,9 @@ export function App() {
             <main className="card" inert={drawnOpen && panel.expanded}>
               <ConnectionBanner />
               {currentId && <ThreadHeader />}
-              <div className="card-content">{currentId ? <Conversation key={currentId} sessionId={currentId} /> : <Home />}</div>
+              <div className="card-content">
+                {page !== "chat" ? <SectionPage page={page} /> : currentId ? <Conversation key={currentId} sessionId={currentId} /> : <Home />}
+              </div>
             </main>
             <div className="panel-slot" inert={!drawnOpen}>
               {railOpen && <SidePanel />}

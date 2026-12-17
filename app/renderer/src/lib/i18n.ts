@@ -1191,6 +1191,20 @@ const en = {
   "swarm.verdict.findings": "findings",
   "swarm.verdict.invalid": "invalid",
   "swarm.idle": "idle {time}",
+  "nav.library": "Library",
+  "nav.projects": "Projects",
+  "nav.scheduled": "Scheduled",
+  "nav.automations": "Automations",
+  "nav.skills": "Skills",
+  "nav.memories": "Memories",
+  "nav.sites": "Sites",
+  "nav.pullRequests": "Pull requests",
+  "nav.activity": "Activity",
+  "nav.plugins": "Plugins & connectors",
+  "nav.pilot": "Atlas Pilot",
+  "nav.settings": "Settings",
+  "nav.sections": "Workspace",
+  "nav.chats": "Chats",
 } as const;
 
 export type Key = keyof typeof en;
@@ -2386,6 +2400,20 @@ const tr: Partial<Record<Key, string>> = {
   "swarm.verdict.findings": "bulgular",
   "swarm.verdict.invalid": "geçersiz",
   "swarm.idle": "{time} boşta",
+  "nav.library": "Kütüphane",
+  "nav.projects": "Projeler",
+  "nav.scheduled": "Zamanlanmış",
+  "nav.automations": "Otomasyonlar",
+  "nav.skills": "Beceriler",
+  "nav.memories": "Anılar",
+  "nav.sites": "Siteler",
+  "nav.pullRequests": "Pull request'ler",
+  "nav.activity": "Etkinlik",
+  "nav.plugins": "Eklentiler ve bağlayıcılar",
+  "nav.pilot": "Atlas Pilot",
+  "nav.settings": "Ayarlar",
+  "nav.sections": "Çalışma alanı",
+  "nav.chats": "Sohbetler",
 };
 
 const chosen = window.__atlasBoot?.ui?.lang;

@@ -409,3 +409,67 @@ export const IconPen = (p: Props) => (
     <path d="M8 2.25v4.9M5.5 13.75h5" />
   </Icon>
 );
+
+// Sidebar sections.
+export const IconLibrary = (p: Props) => (
+  <Icon {...p}>
+    <rect x="2.25" y="3" width="4.5" height="10" rx="1" />
+    <rect x="9.25" y="3" width="4.5" height="10" rx="1" />
+  </Icon>
+);
+export const IconCalendar = (p: Props) => (
+  <Icon {...p}>
+    <rect x="2.25" y="3.25" width="11.5" height="10.5" rx="1.5" />
+    <path d="M2.25 6.5h11.5M5.5 2v2.25M10.5 2v2.25" />
+  </Icon>
+);
+export const IconAutomation = (p: Props) => (
+  <Icon {...p}>
+    <path d="M8 2.25v3M8 10.75v3M2.25 8h3M10.75 8h3" />
+    <circle cx="8" cy="8" r="2.75" />
+  </Icon>
+);
+export const IconSkills = (p: Props) => (
+  <Icon {...p}>
+    <path d="m8 1.9 5.5 3.1v6.2L8 14.3l-5.5-3.1V5z" />
+    <path d="M2.5 5h11M8 1.9V14.3" />
+  </Icon>
+);
+export const IconMemory = (p: Props) => (
+  <Icon {...p}>
+    <path d="M6 2.5a2 2 0 0 0-2 2v.5a1.75 1.75 0 0 0-.5 3.45A1.8 1.8 0 0 0 4 11.5a2 2 0 0 0 2 2h.5v-11Z" />
+    <path d="M10 2.5a2 2 0 0 1 2 2v.5a1.75 1.75 0 0 1 .5 3.45A1.8 1.8 0 0 1 12 11.5a2 2 0 0 1-2 2h-.5v-11Z" />
+  </Icon>
+);
+export const IconSite = (p: Props) => (
+  <Icon {...p}>
+    <rect x="2" y="3" width="12" height="10" rx="1.5" />
+    <path d="M2 6h12M4.5 4.5h.01M6.5 4.5h.01" />
+  </Icon>
+);
+export const IconPullRequest = (p: Props) => (
+  <Icon {...p}>
+    <circle cx="4" cy="3.5" r="1.5" />
+    <circle cx="4" cy="12.5" r="1.5" />
+    <circle cx="12" cy="12.5" r="1.5" />
+    <path d="M4 5v6M12 5v6a1.5 1.5 0 0 1-1.5 1.5M12 5a1.5 1.5 0 0 0-1.5-1.5H8" />
+  </Icon>
+);
+export const IconActivity = (p: Props) => (
+  <Icon {...p}>
+    <path d="M1.75 8.5h3l1.5-5 3 10 1.5-5h3" />
+  </Icon>
+);
+export const IconPlugin = (p: Props) => (
+  <Icon {...p}>
+    <path d="M6.5 3.5a1.5 1.5 0 0 1 3 0V5h2.25c.55 0 1 .45 1 1v2h-1.5a1.5 1.5 0 0 0 0 3h1.5v2c0 .55-.45 1-1 1H9v-1.5a1.5 1.5 0 0 0-3 0V14H3.75c-.55 0-1-.45-1-1V6c0-.55.45-1 1-1H6.5Z" />
+  </Icon>
+);
+/** Atlas Pilot: an arrow angling upward through a small arc. */
+export const IconPilot = (p: Props) => (
+  <Icon {...p}>
+    <path d="M2.25 12.5 8 3.5l5.75 9" />
+    <path d="M5.4 9h5.2" />
+    <path d="M12.5 2.5 14 1" strokeWidth="1.3" />
+  </Icon>
+);

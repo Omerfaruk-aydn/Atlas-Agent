@@ -33,14 +33,23 @@ type appBackend struct {
 }
 
 func (b appBackend) ListSessions(ctx context.Context) ([]session.Session, error) {
+	if b.app == nil || b.app.Sessions == nil {
+		return nil, errors.New("sessions not initialized")
+	}
 	return b.app.Sessions.List(ctx)
 }
 
 func (b appBackend) GetSession(ctx context.Context, id string) (session.Session, error) {
+	if b.app == nil || b.app.Sessions == nil {
+		return session.Session{}, errors.New("sessions not initialized")
+	}
 	return b.app.Sessions.Get(ctx, id)
 }
 
 func (b appBackend) ListMessages(ctx context.Context, sessionID string) ([]message.Message, error) {
+	if b.app == nil || b.app.Messages == nil {
+		return nil, errors.New("messages not initialized")
+	}
 	return b.app.Messages.List(ctx, sessionID)
 }
 

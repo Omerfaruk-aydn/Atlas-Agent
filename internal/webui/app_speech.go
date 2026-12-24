@@ -10,12 +10,24 @@ import (
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/speech"
 )
 
-func speechOptions(r *http.Request) speech.DictationOptions {
-	return speech.DictationOptions{Language: r.URL.Query().Get("language")}
+// speechOptions merges the workspace's configured dictation options with an
+// explicit language query. A configured language wins; without one the query
+// (or the composer's interface language) decides.
+func (g *Gateway) speechOptions(r *http.Request, h *hub) speech.DictationOptions {
+	opts := speech.DictationOptions{}
+	ctx, cancel := context.WithTimeout(r.Context(), upstreamTimeout)
+	defer cancel()
+	if cfg, err := g.workspaceConfig(ctx, h); err == nil && cfg.Options != nil {
+		opts = cfg.Options.Voice
+	}
+	if opts.Language == "" {
+		opts.Language = r.URL.Query().Get("language")
+	}
+	return opts
 }
 
-func (g *Gateway) handleSpeechStatus(w http.ResponseWriter, r *http.Request, _ *hub) {
-	opts := speechOptions(r)
+func (g *Gateway) handleSpeechStatus(w http.ResponseWriter, r *http.Request, h *hub) {
+	opts := g.speechOptions(r, h)
 	if err := opts.Validate(); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -32,8 +44,8 @@ func (g *Gateway) handleSpeechStatus(w http.ResponseWriter, r *http.Request, _ *
 
 // handleSpeechTranscribe accepts bounded WAV audio for local recognition.
 // Temporary audio is removed on success, failure and request cancellation.
-func (g *Gateway) handleSpeechTranscribe(w http.ResponseWriter, r *http.Request, _ *hub) {
-	opts := speechOptions(r)
+func (g *Gateway) handleSpeechTranscribe(w http.ResponseWriter, r *http.Request, h *hub) {
+	opts := g.speechOptions(r, h)
 	if err := opts.Validate(); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

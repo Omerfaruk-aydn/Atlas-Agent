@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -14,9 +16,14 @@ import (
 	"time"
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-models/pkg/catwalk"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/modelcatalog"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/oauth"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/oauth/antigravity"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/oauth/claude"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/oauth/codex"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/oauth/copilot"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/oauth/grok"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/oauth/muse"
 )
 
 // A subscription account may call only part of its provider's catalog: it
@@ -52,19 +59,29 @@ type accountModelsCache struct {
 func fetchAccountModels(ctx context.Context, providerID, baseURL string, token oauth.Token, project string) (accountModels, error) {
 	access := token.AccessToken
 	if token.IsExpired() {
-		// Neither provider rotates the refresh token, so a temporary access
-		// token for this lookup does not disturb the stored credential.
-		refresh := antigravity.RefreshToken
-		if providerID == string(catwalk.InferenceProviderCopilot) {
-			refresh = copilot.RefreshToken
+		// Copilot and Antigravity do not rotate the refresh token, so a
+		// temporary access token for this lookup does not disturb the stored
+		// credential. Other providers may rotate, so their refresh stays on
+		// the normal request path and the catalog keeps its current list.
+		switch providerID {
+		case string(catwalk.InferenceProviderCopilot):
+			fresh, err := copilot.RefreshToken(ctx, token.RefreshToken)
+			if err != nil {
+				return accountModels{}, err
+			}
+			access = fresh.AccessToken
+		case string(catwalk.InferenceProviderAntigravity):
+			fresh, err := antigravity.RefreshToken(ctx, token.RefreshToken)
+			if err != nil {
+				return accountModels{}, err
+			}
+			access = fresh.AccessToken
+		default:
+			return accountModels{}, errors.New("OAuth token is expired")
 		}
-		fresh, err := refresh(ctx, token.RefreshToken)
-		if err != nil {
-			return accountModels{}, err
-		}
-		access = fresh.AccessToken
 	}
-	if providerID == string(catwalk.InferenceProviderCopilot) {
+	switch providerID {
+	case string(catwalk.InferenceProviderCopilot):
 		models, err := copilot.ListModels(ctx, nil, baseURL, access)
 		if err != nil {
 			return accountModels{}, err
@@ -74,20 +91,63 @@ func fetchAccountModels(ctx context.Context, providerID, baseURL string, token o
 			return accountModels{}, nil
 		}
 		return accountModels{Models: entitled.Models, AutoOnly: entitled.AutoOnly}, nil
-	}
-	account, err := antigravity.ListAccountModels(ctx, access, project)
-	if err != nil {
-		// The tier recorded at sign-in still narrows a free account.
-		slog.Warn("Could not list the account's models", "provider", providerID, "error", err)
-		if isAntigravityFreeTier(token.PlanType) {
-			return accountModels{Tier: token.PlanType}, nil
+	case string(catwalk.InferenceProviderAntigravity):
+		account, err := antigravity.ListAccountModels(ctx, access, project)
+		if err != nil {
+			// The tier recorded at sign-in still narrows a free account.
+			slog.Warn("Could not list the account's models", "provider", providerID, "error", err)
+			if isAntigravityFreeTier(token.PlanType) {
+				return accountModels{Tier: token.PlanType}, nil
+			}
+			return accountModels{}, err
 		}
-		return accountModels{}, err
+		if account.Tier == "" {
+			account.Tier = token.PlanType
+		}
+		return accountModels{Models: account.IDs, Tier: account.Tier}, nil
+	case string(catwalk.InferenceProviderClaude):
+		ids, err := claude.ListModels(ctx, baseURL, access)
+		if err != nil {
+			return accountModels{}, err
+		}
+		return accountModels{Models: ids}, nil
+	case string(catwalk.InferenceProviderChatGPT):
+		ids, err := codex.ListModels(ctx, baseURL, access, token.AccountID)
+		if err != nil {
+			return accountModels{}, err
+		}
+		return accountModels{Models: ids}, nil
+	case string(catwalk.InferenceProviderGrokWeb):
+		ids, err := grok.ListModels(ctx, baseURL, access)
+		if err != nil {
+			return accountModels{}, err
+		}
+		return accountModels{Models: ids}, nil
+	case string(catwalk.InferenceProviderMuse):
+		ids, err := muse.ListModels(ctx, baseURL, access)
+		if err != nil {
+			return accountModels{}, err
+		}
+		return accountModels{Models: ids}, nil
+	default:
+		return accountModels{}, fmt.Errorf("provider %s has no account model listing", providerID)
 	}
-	if account.Tier == "" {
-		account.Tier = token.PlanType
+}
+
+// supportsAccountModels reports whether the provider can ask the signed-in
+// account which models it may use.
+func supportsAccountModels(providerID string) bool {
+	switch providerID {
+	case string(catwalk.InferenceProviderCopilot),
+		string(catwalk.InferenceProviderAntigravity),
+		string(catwalk.InferenceProviderClaude),
+		string(catwalk.InferenceProviderChatGPT),
+		string(catwalk.InferenceProviderGrokWeb),
+		string(catwalk.InferenceProviderMuse):
+		return true
+	default:
+		return false
 	}
-	return accountModels{Models: account.IDs, Tier: account.Tier}, nil
 }
 
 // lookupAccountModels returns the cached answer for this account, asking
@@ -149,11 +209,11 @@ func (s *ConfigStore) lookupAccountModels(ctx context.Context, providerID, baseU
 // always kept.
 func (s *ConfigStore) restrictToAccount(ctx context.Context, provider *ProviderConfig, declared []catwalk.Model) {
 	id := provider.ID
-	if s == nil || s.accountModels == nil ||
-		(id != string(catwalk.InferenceProviderCopilot) && id != string(catwalk.InferenceProviderAntigravity)) {
+	if s == nil || s.accountModels == nil || !supportsAccountModels(id) {
 		return
 	}
 	catalog := provider.Models
+	discover := s.accountDiscovery && (provider.AutoDiscoverModels == nil || *provider.AutoDiscoverModels)
 	perAccount := map[string][]catwalk.Model{}
 	for _, cred := range provider.Credentials() {
 		if cred.OAuthToken == nil {
@@ -167,7 +227,7 @@ func (s *ConfigStore) restrictToAccount(ctx context.Context, provider *ProviderC
 		if !ok {
 			continue
 		}
-		allowed := allowedForAccount(id, catalog, account)
+		allowed := allowedForAccountWithDiscovery(id, catalog, account, discover)
 		if len(allowed) == 0 {
 			slog.Warn("The account's model list matched nothing in the catalog, keeping all models", "provider", id, "account", cred.Slot)
 			continue
@@ -209,17 +269,48 @@ func (s *ConfigStore) restrictToAccount(ctx context.Context, provider *ProviderC
 
 // allowedForAccount is the part of catalog one account may use.
 func allowedForAccount(providerID string, catalog []catwalk.Model, account accountModels) []catwalk.Model {
+	return allowedForAccountWithDiscovery(providerID, catalog, account, false)
+}
+
+// allowedForAccountWithDiscovery narrows the catalog to the account's plans.
+// With discovery on, model IDs the account may call that the catalog does not
+// know yet are synthesized with conservative metadata so a newly launched
+// model becomes usable before the curated catalog catches up.
+func allowedForAccountWithDiscovery(providerID string, catalog []catwalk.Model, account accountModels, discover bool) []catwalk.Model {
 	switch {
 	case account.AutoOnly:
 		return []catwalk.Model{copilotAutoModel()}
-	case providerID == string(catwalk.InferenceProviderCopilot):
-		if len(account.Models) == 0 {
-			return nil
-		}
-		return filterModels(catalog, func(m catwalk.Model) bool { return slices.Contains(account.Models, m.ID) })
+	case providerID == string(catwalk.InferenceProviderAntigravity):
+		return antigravityModelsWithDiscovery(providerID, catalog, account, discover)
 	default:
-		return antigravityModels(catalog, account)
+		return catalogModelsForAccount(providerID, catalog, account, discover)
 	}
+}
+
+// catalogModelsForAccount narrows the catalog to the model IDs an account
+// listed. With discovery on, listed models the catalog does not know yet
+// are synthesized with conservative metadata so a newly launched model is
+// usable before the curated catalog catches up.
+func catalogModelsForAccount(providerID string, catalog []catwalk.Model, account accountModels, discover bool) []catwalk.Model {
+	if len(account.Models) == 0 {
+		return nil
+	}
+	allowed := filterModels(catalog, func(m catwalk.Model) bool { return slices.Contains(account.Models, m.ID) })
+	if !discover {
+		return allowed
+	}
+	seen := make(map[string]bool, len(allowed))
+	for _, m := range allowed {
+		seen[m.ID] = true
+	}
+	for _, id := range account.Models {
+		if seen[id] || !modelcatalog.LooksLikeChatModel(id) {
+			continue
+		}
+		seen[id] = true
+		allowed = append(allowed, modelcatalog.DiscoveredModel(providerID, id))
+	}
+	return allowed
 }
 
 // catalogOrder sorts models into the order of catalog, which lists a
@@ -278,6 +369,10 @@ var antigravityFreeModels = []string{"gemini-4-hydrogen", "gemini-3.8-flash", "g
 // antigravityModels applies both the account's listed routes and, for a
 // free account, the published plan table.
 func antigravityModels(models []catwalk.Model, account accountModels) []catwalk.Model {
+	return antigravityModelsWithDiscovery(string(catwalk.InferenceProviderAntigravity), models, account, false)
+}
+
+func antigravityModelsWithDiscovery(providerID string, models []catwalk.Model, account accountModels, discover bool) []catwalk.Model {
 	listed := func(m catwalk.Model) bool {
 		return slices.ContainsFunc(account.Models, func(route string) bool {
 			if route == m.ID {
@@ -288,13 +383,55 @@ func antigravityModels(models []catwalk.Model, account accountModels) []catwalk.
 		})
 	}
 	out := models
+	var unknown []catwalk.Model
+	if discover && len(account.Models) > 0 {
+		catalogIDs := make(map[string]bool, len(models))
+		for _, m := range models {
+			catalogIDs[m.ID] = true
+		}
+		seen := map[string]bool{}
+		for _, route := range account.Models {
+			base := antigravityBaseRoute(route)
+			if base == "" || catalogIDs[base] || seen[base] || !modelcatalog.LooksLikeChatModel(base) {
+				continue
+			}
+			seen[base] = true
+			unknown = append(unknown, modelcatalog.DiscoveredModel(providerID, base))
+		}
+	}
 	if len(account.Models) > 0 {
 		if matched := filterModels(out, listed); len(matched) > 0 {
 			out = matched
+		} else if len(unknown) > 0 {
+			out = nil
+		}
+	}
+	if discover {
+		have := make(map[string]bool, len(out))
+		for _, m := range out {
+			have[m.ID] = true
+		}
+		for _, m := range unknown {
+			if have[m.ID] {
+				continue
+			}
+			have[m.ID] = true
+			out = append(out, m)
 		}
 	}
 	if isAntigravityFreeTier(account.Tier) {
 		out = filterModels(out, func(m catwalk.Model) bool { return slices.Contains(antigravityFreeModels, m.ID) })
 	}
 	return out
+}
+
+// antigravityBaseRoute strips the effort suffix the Antigravity backend
+// appends to Gemini 4 routes.
+func antigravityBaseRoute(route string) string {
+	for _, level := range []string{"-low", "-medium", "-high"} {
+		if base, ok := strings.CutSuffix(route, level); ok {
+			return base
+		}
+	}
+	return route
 }

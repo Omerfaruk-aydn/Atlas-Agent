@@ -116,6 +116,22 @@ func TestRestrictToAccount(t *testing.T) {
 // TestRestrictToAccountCombinesTheAccounts: a free main account next to a
 // Pro one still lists the Pro models, and each account's own list is kept
 // so requests go only to accounts whose plan has the model.
+func TestRestrictToAccountSupportsSubscriptionProviders(t *testing.T) {
+	t.Parallel()
+	for _, provider := range []string{"claude", "chatgpt", "grok-web", "muse"} {
+		t.Run(provider, func(t *testing.T) {
+			t.Parallel()
+			store, _ := accountStore(t, accountModels{Models: []string{"known-model", "brand-new-model"}}, nil)
+			store.accountDiscovery = true
+			providerCfg := accountProvider(provider, "known-model", "hidden-model")
+			store.restrictToAccount(t.Context(), &providerCfg, nil)
+			require.Equal(t, []string{"known-model", "brand-new-model"}, modelIDs(providerCfg.Models))
+			require.True(t, providerCfg.AccountModels)
+			require.Equal(t, []string{"known-model", "brand-new-model"}, providerCfg.AccountModelIDs[PrimaryAccountSlot])
+		})
+	}
+}
+
 func TestRestrictToAccountCombinesTheAccounts(t *testing.T) {
 	t.Parallel()
 	catalog := []string{"gemini-4-neon", "gemini-4-carbon", "gemini-4-hydrogen", "gpt-oss-120b"}

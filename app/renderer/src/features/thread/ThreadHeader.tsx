@@ -1,13 +1,15 @@
 // The row above a thread: the chat's title, its actions, the summary toggle,
-// and a `+` that opens the side panel when it is closed. The panel's tab strip
-// shares this row when the panel is open.
+// and a panel toggle that opens the side panel when it is closed. The panel's
+// tab strip shares this row when the panel is open.
 
 import { useState } from "react";
 import { t } from "../../lib/i18n";
-import { IconArchive, IconFolder, IconMore, IconPin, IconPlus, IconTrash } from "../../primitives/icons";
+import { useKeys } from "../../lib/shortcuts";
+import { IconArchive, IconFolder, IconMore, IconPanelRight, IconPin, IconTrash } from "../../primitives/icons";
 import { Menu, Modal, Tip } from "../../primitives/ui";
 import { useApp } from "../../stores/app";
 import { usePanel, usePanelState } from "../../stores/panel";
+import { ContextMeter } from "../composer/ContextMeter";
 import { SummaryButton } from "../panel/Summary";
 
 export function ThreadHeader() {
@@ -18,6 +20,7 @@ export function ThreadHeader() {
   const deleteSession = useApp((s) => s.deleteSession);
   const panelOpen = usePanelState().open;
   const setOpen = usePanel((s) => s.setOpen);
+  const railKeys = useKeys("rail");
   const [confirm, setConfirm] = useState(false);
   if (!session) return null;
   return (
@@ -26,6 +29,7 @@ export function ThreadHeader() {
       <h1 className="thread-head-title" title={session.title}>
         {session.title}
       </h1>
+      <ContextMeter sessionId={session.id} />
       <Menu
         side="bottom"
         align="end"
@@ -42,9 +46,9 @@ export function ThreadHeader() {
       />
       <SummaryButton />
       {!panelOpen && (
-        <Tip label={t("panel.open")}>
-          <button type="button" className="icon-button" aria-label={t("panel.open")} onClick={() => setOpen(true)}>
-            <IconPlus />
+        <Tip label={t("panel.open")} keys={railKeys}>
+          <button type="button" className="icon-button panel-toggle" aria-label={t("panel.open")} onClick={() => setOpen(true)}>
+            <IconPanelRight />
           </button>
         </Tip>
       )}

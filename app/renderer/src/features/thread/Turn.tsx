@@ -22,8 +22,9 @@ import { StepView } from "./Steps";
 const FOLD_MIN_TOOLS = 3;
 const FOLD_MIN_MS = 15_000;
 const STUCK_HEIGHT = 34;
-// The sent message used to stay pinned at the top while its answer scrolled.
-// It now scrolls away with its turn; flip this to bring the pinning back.
+// The sent message scrolls away with its turn; it does not pin to the
+// top or follow the reader down the thread. (PIN_USER_MESSAGE gates
+// the shrink-to-strip behavior in UserBubble.)
 const PIN_USER_MESSAGE = false;
 const EDITOR_MAX_HEIGHT = 320;
 
@@ -403,23 +404,44 @@ function TurnBase({ turn, index, active, last, waiting, unfoldAll }: TurnProps) 
   const failed = turn.finish?.reason === "error";
   const stopped = turn.finish?.reason === "canceled";
 
+  // Completion morph: when a live turn ends, its steps stay mounted-open
+  // for one beat (the "Worked for …" header fades in above them), then the
+  // Collapse closes them at the slow token instead of unmounting at once.
+  const [justFinished, setJustFinished] = useState(false);
+  const [holdOpen, setHoldOpen] = useState(false);
+  const wasActive = useRef(active);
+  useEffect(() => {
+    const was = wasActive.current;
+    wasActive.current = active;
+    if (!was || active) return;
+    setJustFinished(true);
+    setHoldOpen(true);
+    const foldAt = window.setTimeout(() => setHoldOpen(false), 280);
+    const doneAt = window.setTimeout(() => setJustFinished(false), 950);
+    return () => {
+      window.clearTimeout(foldAt);
+      window.clearTimeout(doneAt);
+    };
+  }, [active]);
+  const stepsOpen = open || holdOpen;
+
   if (turn.summary) return <Compaction turn={turn} running={active} />;
 
   const renderSteps = (steps: Step[]) =>
     steps.map((step, i) => <StepView key={step.id} step={step} active={active} last={i === steps.length - 1} waiting={waiting} showThinking={showThinking} />);
 
   return (
-    <section className="turn" data-turn={index}>
+    <section className="turn" data-turn={index} data-just-finished={justFinished || undefined}>
       {turn.user && userText(turn.user) && <UserBubble text={userText(turn.user)} files={userFiles(turn.user)} message={active || side ? undefined : turn.user} />}
       <div className="turn-body">
         {foldable ? (
           <>
-            <button type="button" className="worked" aria-expanded={open} onClick={() => setUnfolded(!open)}>
+            <button type="button" className="worked" aria-expanded={stepsOpen} onClick={() => setUnfolded(!stepsOpen)}>
               {worked >= 1000 && <span className="worked-time">{lang === "tr" ? `${duration(worked)} ${t("thread.worked")}` : `${t("thread.worked")} ${duration(worked)}`}</span>}
               <span className="worked-summary">{summarize(turn)}</span>
               <IconChevron className="chevron" />
             </button>
-            <Collapse open={open}>{open && <div className="worked-steps">{renderSteps(turn.steps.slice(0, finalAt))}</div>}</Collapse>
+            <Collapse open={stepsOpen}>{stepsOpen && <div className="worked-steps">{renderSteps(turn.steps.slice(0, finalAt))}</div>}</Collapse>
             {renderSteps(turn.steps.slice(finalAt))}
           </>
         ) : (

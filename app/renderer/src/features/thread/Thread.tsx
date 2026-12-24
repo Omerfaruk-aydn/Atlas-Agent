@@ -5,9 +5,10 @@
 // scrolls up. Turns are not size-contained: a guessed height, or a sticky
 // bubble changing size, makes the scroller jump and shake instead of moving.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { Message } from "../../api/types";
 import { t } from "../../lib/i18n";
+import { animateSpring, reducedMotion } from "../../lib/motion";
 import { onThread } from "../../lib/thread-bus";
 import { buildTurns, turnPreview, type Turn } from "../../lib/turns";
 import { IconArrowDown } from "../../primitives/icons";
@@ -30,6 +31,8 @@ const NO_MESSAGES: Message[] = [];
 
 function Scrubber({ turns, active, onJump }: { turns: Turn[]; active: number; onJump(index: number): void }) {
   const [hover, setHover] = useState<{ index: number; top: number } | null>(null);
+  const scrubbing = useRef(false);
+  const suppressClick = useRef(false);
   const shown = useMemo(() => {
     const all = turns.flatMap((turn, index) => (turn.user ? [{ index, ...turnPreview(turn) }] : []));
     if (all.length <= MAX_TICKS) return all;
@@ -40,20 +43,73 @@ function Scrubber({ turns, active, onJump }: { turns: Turn[]; active: number; on
   if (shown.length < 2) return null;
   const card = hover ? shown.find((x) => x.index === hover.index) : undefined;
 
+  const showTick = (nav: HTMLElement, tick: HTMLElement, index: number) => {
+    setHover({ index, top: Math.max(0, Math.min(tick.offsetTop - 12, nav.clientHeight - CARD_HEIGHT)) });
+  };
+  // Dragging previews the card under the pointer; releasing jumps there.
+  // The tick buttons keep their click behaviour for a plain press.
+  const scrubTo = (nav: HTMLElement, clientY: number) => {
+    const ticks = [...nav.querySelectorAll<HTMLElement>("[data-index]")];
+    let best: HTMLElement | undefined;
+    let bestDy = Infinity;
+    for (const tick of ticks) {
+      const box = tick.getBoundingClientRect();
+      const dy = Math.abs(box.top + box.height / 2 - clientY);
+      if (dy < bestDy) {
+        bestDy = dy;
+        best = tick;
+      }
+    }
+    if (best) showTick(nav, best, Number(best.dataset.index));
+  };
+  const onPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
+    scrubbing.current = true;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    scrubTo(e.currentTarget, e.clientY);
+  };
+  const onPointerMove = (e: ReactPointerEvent<HTMLElement>) => {
+    if (scrubbing.current) scrubTo(e.currentTarget, e.clientY);
+  };
+  const endScrub = (e: ReactPointerEvent<HTMLElement>) => {
+    if (!scrubbing.current) return;
+    scrubbing.current = false;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    suppressClick.current = true;
+    if (hover) onJump(hover.index);
+  };
+
   return (
-    <nav className="scrubber" aria-label={t("thread.turns")} onMouseLeave={() => setHover(null)}>
+    <nav
+      className="scrubber"
+      aria-label={t("thread.turns")}
+      onMouseLeave={() => setHover(null)}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={endScrub}
+      onPointerCancel={() => {
+        scrubbing.current = false;
+        setHover(null);
+      }}
+    >
       {shown.map(({ index, title }) => (
         <button
           key={index}
           type="button"
           className="tick"
+          data-index={index}
           data-active={index === active || undefined}
           aria-label={title.slice(0, 80)}
           onMouseEnter={(e) => {
             const nav = e.currentTarget.parentElement as HTMLElement;
-            setHover({ index, top: Math.max(0, Math.min(e.currentTarget.offsetTop - 12, nav.clientHeight - CARD_HEIGHT)) });
+            showTick(nav, e.currentTarget, index);
           }}
-          onClick={() => onJump(index)}
+          onClick={() => {
+            if (suppressClick.current) {
+              suppressClick.current = false;
+              return;
+            }
+            onJump(index);
+          }}
         />
       ))}
       {hover && card && (
@@ -132,6 +188,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
   const place = (top: number) => {
     const el = scroller.current;
     if (!el) return;
+    cancelScroll.current?.();
     adjusting.current = true;
     el.scrollTop = top;
     lastTop.current = el.scrollTop;
@@ -140,10 +197,73 @@ export function Thread({ sessionId }: { sessionId: string }) {
     });
   };
 
-  const toBottom = () => {
+  // Spring-driven scrolling: the chase keeps its velocity when the target
+  // moves (streaming growth), and a jump glides instead of teleporting.
+  // Any user gesture cancels it at once, so the reader always wins.
+  const cancelScroll = useRef<(() => void) | null>(null);
+  const springTo = (targetOf: (el: HTMLDivElement) => number, opts?: { maxDurationMs?: number; stiffness?: number; damping?: number }) => {
     const el = scroller.current;
-    if (el) place(el.scrollHeight);
+    if (!el) return;
+    if (reducedMotion()) {
+      place(targetOf(el));
+      return;
+    }
+    cancelScroll.current?.();
+    const target = Math.max(0, targetOf(el));
+    adjusting.current = true;
+    cancelScroll.current = animateSpring(
+      el.scrollTop,
+      target,
+      (value) => {
+        const max = Math.max(0, el.scrollHeight - el.clientHeight);
+        el.scrollTop = Math.min(Math.max(0, value), max);
+        lastTop.current = el.scrollTop;
+      },
+      { stiffness: 170, damping: 29, maxDurationMs: 650, ...opts, onDone: () => {
+        cancelScroll.current = null;
+        adjusting.current = false;
+      } },
+    );
   };
+
+  const toBottom = (animate = false) => {
+    const el = scroller.current;
+    if (!el) return;
+    if (animate && !reducedMotion()) {
+      springTo((node) => node.scrollHeight - node.clientHeight, { stiffness: 230, damping: 31, maxDurationMs: 420 });
+    } else {
+      place(el.scrollHeight);
+    }
+  };
+
+  const animateToElement = (target: HTMLElement) => {
+    const el = scroller.current;
+    if (!el) return;
+    const top = target.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+    if (reducedMotion()) {
+      place(top);
+      return;
+    }
+    springTo(() => top, { stiffness: 150, damping: 27, maxDurationMs: 650 });
+  };
+
+  // A wheel or touch gesture takes the scroller back mid-flight.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const stop = () => {
+      cancelScroll.current?.();
+      cancelScroll.current = null;
+      adjusting.current = false;
+    };
+    el.addEventListener("wheel", stop, { passive: true });
+    el.addEventListener("touchstart", stop, { passive: true });
+    return () => {
+      el.removeEventListener("wheel", stop);
+      el.removeEventListener("touchstart", stop);
+      stop();
+    };
+  }, []);
 
   useLayoutEffect(() => {
     pinned.current = true;
@@ -154,7 +274,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
   useEffect(() => {
     if (!content.current) return;
     const observer = new ResizeObserver(() => {
-      if (pinned.current && performance.now() >= holdUntil.current) toBottom();
+      if (pinned.current && performance.now() >= holdUntil.current) toBottom(true);
     });
     observer.observe(content.current);
     return () => observer.disconnect();
@@ -169,18 +289,19 @@ export function Thread({ sessionId }: { sessionId: string }) {
       place(next);
     }
     if (pendingJump.current !== null) {
-      const target = el?.querySelector(`[data-turn="${pendingJump.current}"]`);
+      const index = pendingJump.current;
       pendingJump.current = null;
-      target?.scrollIntoView({ block: "start" });
+      const target = el?.querySelector<HTMLElement>(`[data-turn="${index}"]`);
+      if (target) animateToElement(target);
     }
   }, [first]);
 
   const jump = (index: number) => {
     pinned.current = false;
     setAway(true);
-    const target = scroller.current?.querySelector(`[data-turn="${index}"]`);
+    const target = scroller.current?.querySelector<HTMLElement>(`[data-turn="${index}"]`);
     if (target) {
-      target.scrollIntoView({ block: "start" });
+      animateToElement(target);
       setActiveTurn(index);
       return;
     }
@@ -257,23 +378,25 @@ export function Thread({ sessionId }: { sessionId: string }) {
           {compacting && <CompactionRunning />}
         </div>
       </div>
-      {away && (
-        <button
-          type="button"
-          className="to-bottom"
-          aria-label={t("thread.toBottom")}
-          title={t("thread.toBottom")}
-          onClick={() => {
-            pinned.current = true;
-            holdUntil.current = 0;
-            setAway(false);
-            setActiveTurn(-1);
-            toBottom();
-          }}
-        >
-          <IconArrowDown />
-        </button>
-      )}
+      <button
+        type="button"
+        className="to-bottom"
+        data-away={away || undefined}
+        aria-hidden={!away}
+        tabIndex={away ? 0 : -1}
+        aria-label={t("thread.toBottom")}
+        title={t("thread.toBottom")}
+        onClick={() => {
+          if (!away) return;
+          pinned.current = true;
+          holdUntil.current = 0;
+          setAway(false);
+          setActiveTurn(-1);
+          toBottom(true);
+        }}
+      >
+        <IconArrowDown />
+      </button>
     </div>
   );
 }

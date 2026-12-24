@@ -23,21 +23,38 @@ interface HastNode {
   children?: HastNode[];
 }
 
-function wrapWords(node: HastNode) {
+const LIVE_WORDS = 40;
+
+function countWords(node: HastNode): number {
+  if (!node.children || node.tagName === "code" || node.tagName === "pre") return 0;
+  let total = 0;
+  for (const child of node.children) {
+    total += child.type === "text" ? (child.value ?? "").split(/\s+/).filter(Boolean).length : countWords(child);
+  }
+  return total;
+}
+
+/** Wrap only the last LIVE_WORDS words in animated spans; older words stay
+ *  plain text, so a long streaming block carries at most a screenful of
+ *  animating nodes instead of one span per word in the whole answer. */
+function wrapWords(node: HastNode, state?: { seen: number; from: number }) {
   if (!node.children || node.tagName === "code" || node.tagName === "pre") return;
+  const walk = state ?? { seen: 0, from: Math.max(0, countWords(node) - LIVE_WORDS) };
   node.children = node.children.flatMap((child) => {
     if (child.type !== "text") {
-      wrapWords(child);
+      wrapWords(child, walk);
       return [child];
     }
     return (child.value ?? "")
       .split(/(\s+)/)
       .filter(Boolean)
-      .map((word) =>
-        /^\s+$/.test(word)
-          ? { type: "text", value: word }
-          : { type: "element", tagName: "span", properties: { className: ["w"] }, children: [{ type: "text", value: word }] },
-      );
+      .map((word) => {
+        if (/^\s+$/.test(word)) return { type: "text", value: word };
+        const live = walk.seen++ >= walk.from;
+        return live
+          ? { type: "element", tagName: "span", properties: { className: ["w"] }, children: [{ type: "text", value: word }] }
+          : { type: "text", value: word };
+      });
   });
 }
 
@@ -243,8 +260,20 @@ function splitBlocks(text: string): string[] {
 export function Markdown({ text, streaming }: { text: string; streaming: boolean }) {
   const shown = useSmoothedText(text, streaming);
   const blocks = useMemo(() => splitBlocks(shown), [shown]);
+  // While tokens flow the text itself is motion enough; only when the
+  // stream stalls for a beat does a quiet caret mark "still writing".
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    if (!streaming) {
+      setPaused(false);
+      return;
+    }
+    setPaused(false);
+    const timer = window.setTimeout(() => setPaused(true), 400);
+    return () => window.clearTimeout(timer);
+  }, [shown, streaming]);
   return (
-    <div className="markdown">
+    <div className="markdown" data-streaming={streaming || undefined} data-paused={streaming && paused || undefined}>
       {blocks.map((raw, i) => (
         <Block key={i} raw={streaming && i === blocks.length - 1 ? remend(raw) : raw} live={streaming} />
       ))}

@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/event"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/runledger"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/session"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/session/rewind"
 	"github.com/spf13/cobra"
@@ -15,6 +16,8 @@ import (
 
 var (
 	sessionBranchAt           string
+	sessionBranchTurn         int
+	sessionBranchStep         int
 	sessionBranchModel        string
 	sessionBranchPrompt       string
 	sessionBranchRestoreFiles bool
@@ -23,10 +26,11 @@ var (
 )
 
 var sessionBranchCmd = &cobra.Command{
-	Use:   "branch <id> --at <step>",
+	Use:   "branch <id> (--at <step> | --turn <n> [--step <n>])",
 	Short: "Fork a new session from any step of an existing one",
 	Long: "Create a new session holding a copy of the source session's messages up to and including a step " +
-		"(see 'session timeline' for step numbers, or pass a message ID). The source session is never " +
+		"(see 'session timeline' for step numbers, pass a message ID, or resolve a model step from the durable " +
+		"run ledger with --turn N [--step S]). The source session is never " +
 		"modified. Unlike 'session rewind' the step can be any message whose tool calls are all answered, " +
 		"and files on disk are left alone unless --restore-files is given.\n\n" +
 		"--model and --prompt shape how the branch continues. --prompt is the message to send next; if the " +
@@ -39,13 +43,14 @@ var sessionBranchCmd = &cobra.Command{
 
 func init() {
 	f := sessionBranchCmd.Flags()
-	f.StringVar(&sessionBranchAt, "at", "", "step number or message ID the branch ends at (required)")
+	f.StringVar(&sessionBranchAt, "at", "", "step number or message ID the branch ends at (required unless --turn is given)")
+	f.IntVar(&sessionBranchTurn, "turn", 0, "resolve the branch point from the run ledger: turn number")
+	f.IntVar(&sessionBranchStep, "step", 0, "run ledger step number inside --turn; 0 uses the last recorded step")
 	f.StringVar(&sessionBranchModel, "model", "", "model to continue the branch with (provider/model accepted)")
 	f.StringVar(&sessionBranchPrompt, "prompt", "", "message to send next on the branch")
 	f.BoolVar(&sessionBranchRestoreFiles, "restore-files", false, "also restore files on disk to their state at that step")
 	f.BoolVar(&sessionBranchDryRun, "dry-run", false, "show what would happen without creating a session or touching files")
 	f.BoolVar(&sessionBranchRun, "run", false, "send --prompt on the new branch right away (needs --prompt)")
-	_ = sessionBranchCmd.MarkFlagRequired("at")
 	sessionCmd.AddCommand(sessionBranchCmd)
 }
 
@@ -58,6 +63,15 @@ func runSessionBranch(cmd *cobra.Command, args []string) error {
 	if sessionBranchRun && sessionBranchDryRun {
 		return fmt.Errorf("--run and --dry-run cannot be combined")
 	}
+	if sessionBranchStep > 0 && sessionBranchTurn <= 0 {
+		return fmt.Errorf("--step requires --turn")
+	}
+	if sessionBranchAt == "" && sessionBranchTurn <= 0 {
+		return fmt.Errorf("--at or --turn is required")
+	}
+	if sessionBranchAt != "" && sessionBranchTurn > 0 {
+		return fmt.Errorf("--at and --turn cannot be combined")
+	}
 
 	ctx, svc, cleanup, err := sessionSetup(cmd)
 	if err != nil {
@@ -69,11 +83,23 @@ func runSessionBranch(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	branchAt := sessionBranchAt
+	if sessionBranchTurn > 0 {
+		events, err := runledger.Load(svc.cfg.Config().Options.DataDirectory, sess.ID, 0)
+		if err != nil {
+			return err
+		}
+		messageID, _, err := runledger.ResolveStepMessage(events, sessionBranchTurn, sessionBranchStep)
+		if err != nil {
+			return err
+		}
+		branchAt = messageID
+	}
 
 	brancher := rewind.NewBrancher(svc.sessions, svc.messages, svc.history)
 	res, err := brancher.Branch(ctx, rewind.BranchOptions{
 		SourceID:        sess.ID,
-		MessageID:       sessionBranchAt,
+		MessageID:       branchAt,
 		ReplaceLastUser: sessionBranchPrompt != "",
 		RestoreFiles:    sessionBranchRestoreFiles,
 		DryRun:          sessionBranchDryRun,

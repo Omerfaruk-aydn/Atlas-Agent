@@ -93,6 +93,9 @@ func (c *modelChain) Route(m *Model) {
 // Configured rate-limit fallbacks remain available, but the phase model
 // becomes primary.
 func (c *modelChain) RoutePhase(model Model) {
+	// A step routed by the fast/strong router must not shadow the phase
+	// model once the phase router has selected one.
+	c.routed = nil
 	c.models[0] = model
 	c.active = 0
 }

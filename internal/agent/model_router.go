@@ -260,6 +260,15 @@ func (c *coordinator) buildRouter(ctx context.Context) *routerRuntime {
 		fastCfg, ok = cfg.ResolveRole(string(config.SelectedModelTypeSmall))
 	}
 	if !ok {
+		// No configured fast/small model: use the automatic
+		// free/cheap pick (or the large model), never give up routing.
+		largeCfg, largeOK := cfg.Models[config.SelectedModelTypeLarge]
+		if largeOK {
+			fastCfg, _ = resolveSmallSelection(cfg, largeCfg)
+			ok = fastCfg.Model != ""
+		}
+	}
+	if !ok {
 		slog.Warn("Model router is enabled but no fast model could be resolved; routing is off", "role", opts.FastRoleName())
 		return nil
 	}

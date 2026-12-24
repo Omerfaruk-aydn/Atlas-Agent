@@ -38,17 +38,9 @@ The bounded ledger is supplied again each turn and to conversation compaction.
 
 ## Embedded interface guidance
 
-Three builtins are available: `ui-ux-pro-max`, `apple-design`, and `tui-design`.
-Use the first for web/mobile design; use Apple-inspired guidance selectively and
-terminal guidance for TUI work. The original supplied reference documents and CSVs
-remain archived under the builtins with provenance. Their license was not supplied;
-do not infer third-party redistribution rights from their presence in this checkout.
-
-`design_search` is an offline read-only native tool. It provides lexical candidates
-from 11 domains and 13 stacks without Python, downloads or dependency installation.
-Limited Turkish keyword aliases are supported; English queries provide broader
-coverage. `design_system: true` retrieves candidates across seven domains for the
-agent to synthesize, rather than automatically deciding the product's design.
+`apple-design` is the remaining embedded interface skill; use Apple-inspired
+guidance selectively. Its license was not supplied; do not infer third-party
+redistribution rights from its presence in this checkout.
 
 Follow brief → design system → implementation → rendered verification. Preserve the
 existing framework, tokens and components. Where useful, save `design-system/MASTER.md`

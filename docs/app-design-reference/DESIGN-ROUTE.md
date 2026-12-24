@@ -984,7 +984,7 @@ Kategori kaynağı: `internal/permission/category.go` + araç adı önekleri.
 | shell | bash, job_output, job_kill | Çalıştırıyor → Çalıştırdı | Running → Ran | `console` |
 | test | test_run, lint_run, coverage_report, mutation_test | Test ediyor → Test etti | Testing → Tested | `flask` |
 | git | git_*, github_pr_view, pr_describe | Git: … | Git: … | `branch` |
-| web-search | web_search, design_search | Web'de arıyor → Web'de aradı | Searching the web → Searched | `outline-globe` |
+| web-search | web_search | Web'de arıyor → Web'de aradı | Searching the web → Searched | `outline-globe` |
 | fetch | fetch, api_probe, site_monitor | Sayfayı okuyor → Sayfayı okudu | Reading page → Read page | `window-cursor` |
 | browser | browser, tool_pipeline_browser | Tarayıcıda → Tarayıcıda gezindi | Browsing → Browsed | `outline-browser-annotate` |
 | computer | computer, isolated_desktop, android, local_app, app_loop, screen_mark | Bilgisayarda çalışıyor → Bilgisayarda çalıştı | Using the computer → Used | `monitor` |

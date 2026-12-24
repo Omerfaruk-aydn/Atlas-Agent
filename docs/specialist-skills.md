@@ -39,7 +39,7 @@ name: documents
 description: Produces reference-backed editable documents.
 model: documents
 inherit_model: true
-preferred_skills: [office-documents, artifact-templates]
+preferred_skills: [office-documents]
 ---
 Follow the assignment, preserve sources and report actual validation.
 ```
@@ -60,15 +60,10 @@ to current user requirements and scoped project instructions.
 
 ## Portable domain procedures
 
-Sixteen Atlas-authored skills cover design systems, visual QA, motion, native and
-browser automation, editable documents/PDF, presentations, data analysis,
-reference-backed templates, MCP integration, team operations, security evidence,
-patch risk, technical diagrams, research and animated mascots.
-
-The embedded artifact template catalog supplies all twenty reviewed structural
-categories with required sources and format-specific checks. These are original
-Atlas recipes, not copies of cached template artwork. User references retain
-precedence. Read `atlas://skills/artifact-templates/TEMPLATES.md` through view.
+Fourteen Atlas-authored skills cover design systems, visual QA, motion, native and
+browser automation, editable documents/PDF, presentations, data analysis, MCP
+integration, team operations, security evidence, patch risk, technical diagrams
+and research.
 
 Figma, Slack, Calendar and live Excel operations require actual compatible
 connected tools and account access. Local Office authoring/rendering uses verified

@@ -39,14 +39,12 @@ JSON remains authoritative for output shape; examples do not replace its schema.
 
 ## UI/UX references
 
-The supplied Downloads/apple-design and Downloads/ui-ux-pro-max folders were
-compared with existing embedded assets. Source text and the 24 CSV resources are
-preserved with provenance. Native offline design_search queries the data without
-requiring Python scripts or treating supplied instructions as system authority.
+The supplied Downloads/apple-design folder was compared with existing embedded
+assets and its practical heuristics remain as the apple-design skill.
 
-The UI task module explicitly routes web/mobile design to ui-ux-pro-max, suitable
-Apple interaction work to apple-design and terminal interfaces to tui-design.
-The active skills require a real brief, coherent tokens, state/interaction matrix,
+The UI task module routes suitable Apple interaction work to apple-design.
+Terminal interfaces get the generic TUI guidance in the task protocol. The
+active skills require a real brief, coherent tokens, state/interaction matrix,
 keyboard/focus, narrow/wide inspection and failure recovery. Apple craft adds
 interruptible direct manipulation, cancellation, motion/accessibility preferences
 and legible material fallbacks. It is not a universal glass/animation preset.

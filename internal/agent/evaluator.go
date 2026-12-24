@@ -16,6 +16,7 @@ import (
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-llm"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/engineering"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/harnessmetrics"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/speccore"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/workplan"
 )
 
@@ -139,6 +140,9 @@ type evaluatorLedger struct {
 	changed    bool // files changed since the last verdict
 	lastFailed bool
 	findings   string
+	// corpusSaved is set once this request's failure case is saved, so the
+	// completion gate does not duplicate a case an earlier stage already kept.
+	corpusSaved bool
 
 	// seq orders edits and commands; lastEdit is the seq of the latest
 	// code change, so a check run before it no longer proves anything.
@@ -225,6 +229,14 @@ type editRecord struct {
 // evaluatorMaxEdits bounds the edits remembered per request.
 const evaluatorMaxEdits = 200
 
+// requirementVerdict is the independent reviewer's status for one checklist
+// requirement, bound into the completion decision and checkpoint.
+type requirementVerdict struct {
+	RequirementID string
+	Status        string
+	Note          string
+}
+
 // evaluatorDecision is what the gate concluded for one finished turn.
 // Continue holds the next instruction when the work goes back to the
 // agent; Unresolved holds findings left once the round limit is reached.
@@ -237,6 +249,12 @@ type evaluatorDecision struct {
 	// Review is the status of the independent review this turn required;
 	// empty when none was required (nothing changed).
 	Review reviewStatus
+	// Requirements is the reviewer's per-requirement verdict from the
+	// traceability checklist, when a living spec or plan scoped this turn.
+	Requirements []requirementVerdict
+	// Stages is the ordered completion pipeline report bound into the
+	// completion checkpoint (stage names, outcomes, reasons, durations).
+	Stages []engineering.CompletionStage
 	// stopHook marks a Continue that a Stop hook requested, so the next
 	// turn counts against hooks.MaxStopContinuations.
 	stopHook bool
@@ -679,129 +697,237 @@ func parseEvaluatorVerdict(reply string) (pass bool, findings string, ok bool) {
 	return false, "", false
 }
 
-// evaluateTurn runs the gate for a turn that ended normally. It returns
-// the zero decision when the turn needs no review or the review passes.
+// evaluateTurn runs the ordered completion pipeline for a turn that ended
+// normally and returns its decision with the stage report attached. Every
+// gate is a named stage of one pipeline, so ordering, short-circuiting and
+// failure policy stay in one place and the report is persisted with the
+// completion checkpoint.
 func (a *sessionAgent) evaluateTurn(ctx context.Context, sessionID, report string) (decision evaluatorDecision) {
-	var observation *gateObservation
-	defer func() {
-		if observation != nil {
-			observation.decision(decision, true)
-		}
-	}()
 	if !a.completionGateActive() {
 		return evaluatorDecision{}
 	}
+	var observation *gateObservation
 	ledger := a.evaluatorLedgerFor(sessionID)
 	ledger.mu.Lock()
 	a.saveHarnessLearning(sessionID, ledger)
-	if decision, stop := a.workersGate(sessionID, ledger); stop {
-		ledger.mu.Unlock()
-		return decision
-	}
-	if decision, stop := a.swarmCompletionGate(ctx, sessionID, ledger); stop {
-		ledger.mu.Unlock()
-		return decision
-	}
-	if !ledger.changed && !ledger.lastFailed && ledger.projectError == "" {
-		ledger.mu.Unlock()
-		return evaluatorDecision{}
-	}
-	if decision, stop := a.deterministicChecks(ctx, sessionID, ledger); stop {
-		ledger.mu.Unlock()
-		return decision
-	}
-	if ledger.changed {
-		if decision, stop := a.reviewDiff(sessionID, ledger); stop {
+
+	stages := []completionStage{
+		{Name: "workers", Run: func() (evaluatorDecision, bool) {
+			return a.workersGate(sessionID, ledger)
+		}},
+		{Name: "swarm_completion", Run: func() (evaluatorDecision, bool) {
+			return a.swarmCompletionGate(ctx, sessionID, ledger)
+		}},
+		{
+			Name: "change_detection",
+			Skip: func() string {
+				if !ledger.changed && !ledger.lastFailed && ledger.projectError == "" {
+					return "no_changes_for_gate"
+				}
+				return ""
+			},
+			StopOnSkip: true,
+		},
+		{Name: "deterministic_checks", Run: func() (evaluatorDecision, bool) {
+			return a.deterministicChecks(ctx, sessionID, ledger)
+		}},
+		{
+			Name: "diff_guard",
+			Skip: func() string {
+				if !ledger.changed {
+					return "no_changes"
+				}
+				return ""
+			},
+			Run: func() (evaluatorDecision, bool) {
+				return a.reviewDiff(sessionID, ledger)
+			},
+		},
+		{Name: "contract", Run: func() (evaluatorDecision, bool) {
+			d, stop := a.checkContractStage(ctx, sessionID, ledger, true)
+			if stop && d.Unresolved != "" {
+				a.saveFailureCase(ctx, sessionID, ledger, "contract", d.Unresolved)
+			}
+			return d, stop
+		}},
+		{Name: "product", Run: func() (evaluatorDecision, bool) {
+			d, stop := a.checkProduct(ctx, sessionID, ledger)
+			if stop && d.Unresolved != "" {
+				a.saveFailureCase(ctx, sessionID, ledger, "product", d.Unresolved)
+			}
+			return d, stop
+		}},
+		{Name: "red_green", Run: func() (evaluatorDecision, bool) {
+			return a.checkRedGreen(ctx, sessionID, ledger)
+		}},
+		{Name: "mutation", Run: func() (evaluatorDecision, bool) {
+			return a.mutationCheck(ctx, sessionID, ledger)
+		}},
+		{Name: "contract_review", Run: func() (evaluatorDecision, bool) {
+			return a.contractReviewAfterQuality(ctx, sessionID, ledger)
+		}},
+		{Name: "evaluator", Run: func() (evaluatorDecision, bool) {
+			if !a.evaluatorActive() || !a.harnessOptions().GateEnabled("evaluator") {
+				a.sessionTrace(sessionID).record(harnessmetrics.TraceEvent{Kind: "gate", Name: "evaluator", Outcome: "skipped", Reason: "no_configured_reviewer_or_ablation"})
+				if d, stop := a.confirmChecklist(sessionID, ledger); stop {
+					return d, true
+				}
+				ledger.changed = false
+				return evaluatorDecision{Review: reviewWaived}, true
+			}
+			ctx, observation = startGate(ctx, "evaluator")
+			review := ledger.review(report)
+			review += changeEvidence(ctx, a.ledgerRoot(ledger), ledger.files)
+			checklist, requiredRequirementIDs := a.evaluatorRequirementChecklist(sessionID, ledger.files)
+			if checklist != "" {
+				review += "\n\n" + checklist
+			}
+			images := slices.Clone(ledger.images)
+			// The review runs without holding the ledger lock; every return
+			// path re-acquires it so the pipeline's single unlock stays
+			// balanced.
 			ledger.mu.Unlock()
-			return decision
-		}
+			reply, err := a.runEvaluator(ctx, sessionID, review, images)
+			if err != nil {
+				slog.Warn("Evaluator review failed; ending the turn unverified", "session_id", sessionID, "error", err)
+				ledger.mu.Lock()
+				return evaluatorDecision{Review: reviewUnavailable, Unverified: "Independent review could not run (" + string(reviewUnavailable) + "): " + err.Error()}, true
+			}
+			parsed, parseErr := decodeReview(reply)
+			if parseErr == nil {
+				parseErr = checkRequirementCoverage(parsed, requiredRequirementIDs)
+			}
+			if parseErr != nil && a.harnessOptions().EvaluatorRepairEnabled() {
+				slog.Warn("Evaluator report format invalid; requesting one repair", "session_id", sessionID)
+				a.sessionTrace(sessionID).record(harnessmetrics.TraceEvent{Kind: "review_format_repair", Name: "evaluator", Reason: "invalid_report"})
+				repair := "\n\nYour previous reply did not match the required JSON schema or omitted a checklist requirement: " + clipPlanText(parseErr.Error(), 240) + ". Re-evaluate the same evidence and return exactly the JSON object requested."
+				reply, err = a.runEvaluator(ctx, sessionID, review+repair, images)
+				if err == nil {
+					parsed, parseErr = decodeReview(reply)
+					if parseErr == nil {
+						parseErr = checkRequirementCoverage(parsed, requiredRequirementIDs)
+					}
+				}
+			}
+			if err != nil || parseErr != nil {
+				slog.Warn("Evaluator reply had no usable verdict; ending the turn unverified", "session_id", sessionID)
+				ledger.mu.Lock()
+				return evaluatorDecision{Review: reviewInvalidReport, Unverified: "Independent review returned no usable verdict (" + string(reviewInvalidReport) + ")"}, true
+			}
+			pass, findings := parsed.Verdict == "pass", parsed.findingsText()
+			verdicts := requirementVerdictsFromReview(parsed.Requirements)
+			ledger.mu.Lock()
+			ledger.changed = false
+			ledger.lastFailed = !pass
+			ledger.findings = findings
+			if pass {
+				a.recordHarness(harnessmetrics.EvaluatorPass, sessionID, nil)
+				slog.Info("Evaluator accepted the turn", "session_id", sessionID, "rounds", ledger.rounds)
+				return evaluatorDecision{Review: reviewPassed, Requirements: verdicts}, true
+			}
+			a.recordHarness(harnessmetrics.EvaluatorFail, sessionID, nil)
+			limit := a.evaluatorRounds.Get()
+			if limit <= 0 {
+				limit = 2
+			}
+			if ledger.rounds >= limit {
+				slog.Warn("Evaluator findings remain after the round limit", "session_id", sessionID, "rounds", ledger.rounds)
+				ledger.lastFailed = false
+				a.saveFailureCase(ctx, sessionID, ledger, "evaluator", findings)
+				return evaluatorDecision{Review: reviewFailed, Unresolved: findings, Requirements: verdicts}, true
+			}
+			ledger.rounds++
+			slog.Info("Evaluator sent the turn back", "session_id", sessionID, "round", ledger.rounds)
+			return evaluatorDecision{Review: reviewFailed, Continue: evaluatorContinuationPrompt(findings, ledger.rounds, limit), Requirements: verdicts}, true
+		}},
 	}
-	if decision, stop := a.checkContractStage(ctx, sessionID, ledger, true); stop {
-		if decision.Unresolved != "" {
-			a.saveFailureCase(ctx, sessionID, ledger, "contract", decision.Unresolved)
-		}
-		ledger.mu.Unlock()
-		return decision
-	}
-	if decision, stop := a.checkProduct(ctx, sessionID, ledger); stop {
-		if decision.Unresolved != "" {
-			a.saveFailureCase(ctx, sessionID, ledger, "product", decision.Unresolved)
-		}
-		ledger.mu.Unlock()
-		return decision
-	}
-	if decision, stop := a.checkRedGreen(ctx, sessionID, ledger); stop {
-		ledger.mu.Unlock()
-		return decision
-	}
-	if decision, stop := a.mutationCheck(ctx, sessionID, ledger); stop {
-		ledger.mu.Unlock()
-		return decision
-	}
-	if decision, stop := a.contractReviewAfterQuality(ctx, sessionID, ledger); stop {
-		ledger.mu.Unlock()
-		return decision
-	}
-	if !a.evaluatorActive() || !a.harnessOptions().GateEnabled("evaluator") {
-		a.sessionTrace(sessionID).record(harnessmetrics.TraceEvent{Kind: "gate", Name: "evaluator", Outcome: "skipped", Reason: "no_configured_reviewer_or_ablation"})
-		if decision, stop := a.confirmChecklist(sessionID, ledger); stop {
-			ledger.mu.Unlock()
-			return decision
-		}
-		ledger.changed = false
-		ledger.mu.Unlock()
-		return evaluatorDecision{Review: reviewWaived}
-	}
-	ctx, observation = startGate(ctx, "evaluator")
-	review := ledger.review(report)
-	review += changeEvidence(ctx, a.ledgerRoot(ledger), ledger.files)
-	images := slices.Clone(ledger.images)
+
+	result, reports, stopped := runCompletionStages(stages)
 	ledger.mu.Unlock()
+	if observation != nil {
+		observation.decision(result, true)
+	}
+	result.Stages = reports
+	if !stopped {
+		return evaluatorDecision{Stages: reports}
+	}
+	return result
+}
 
-	reply, err := a.runEvaluator(ctx, sessionID, review, images)
+// requirementVerdictsFromReview converts the structured reviewer checklist
+// into the decision's bound requirement verdicts.
+func requirementVerdictsFromReview(entries []reviewRequirement) []requirementVerdict {
+	if len(entries) == 0 {
+		return nil
+	}
+	out := make([]requirementVerdict, 0, len(entries))
+	for _, entry := range entries {
+		out = append(out, requirementVerdict{
+			RequirementID: strings.TrimSpace(entry.RequirementID),
+			Status:        entry.Status,
+			Note:          strings.TrimSpace(entry.Note),
+		})
+	}
+	return out
+}
+
+// evaluatorRequirementChecklist builds the traceability checklist the
+// independent reviewer must answer for every requirement in scope. It
+// follows living specifications and the active plan through the same spine
+// used by the completion gate. The caller holds ledger.mu, so changed files
+// come from the ledger directly.
+func (a *sessionAgent) evaluatorRequirementChecklist(sessionID string, changed []string) (string, []string) {
+	root := a.projectRoot(sessionID)
+	refs, err := speccore.RequirementRefs(root, changed)
 	if err != nil {
-		slog.Warn("Evaluator review failed; ending the turn unverified", "session_id", sessionID, "error", err)
-		return evaluatorDecision{Review: reviewUnavailable, Unverified: "Independent review could not run (" + string(reviewUnavailable) + "): " + err.Error()}
+		slog.Warn("Could not build the requirement checklist", "session_id", sessionID, "error", err)
+		return "", nil
 	}
-	parsed, parseErr := decodeReview(reply)
-	if parseErr != nil && a.harnessOptions().EvaluatorRepairEnabled() {
-		slog.Warn("Evaluator report format invalid; requesting one repair", "session_id", sessionID)
-		a.sessionTrace(sessionID).record(harnessmetrics.TraceEvent{Kind: "review_format_repair", Name: "evaluator", Reason: "invalid_report"})
-		reply, err = a.runEvaluator(ctx, sessionID, review+"\n\nYour previous reply did not match the required JSON schema. Re-evaluate the same evidence and return exactly the JSON object requested.", images)
-		if err == nil {
-			parsed, parseErr = decodeReview(reply)
+	if len(refs) == 0 {
+		return "", nil
+	}
+	ids := make([]string, 0, len(refs))
+	var b strings.Builder
+	b.WriteString("Requirement traceability checklist (independently verify every requirement against the code and evidence, then include one requirements entry per requirement_id in submit_review with status met, missing or partial):\n")
+	for _, ref := range refs {
+		if len(ids) >= 100 {
+			break
 		}
+		ids = append(ids, ref.ID)
+		fmt.Fprintf(&b, "- %s", ref.ID)
+		var meta []string
+		if ref.SpecID != "" {
+			meta = append(meta, "spec "+ref.SpecID)
+		}
+		if ref.Source != "" {
+			meta = append(meta, ref.Source)
+		}
+		if len(ref.Items) > 0 {
+			meta = append(meta, "plan items "+strings.Join(ref.Items, ", "))
+		}
+		if len(meta) > 0 {
+			b.WriteString(" [" + strings.Join(meta, "; ") + "]")
+		}
+		if ref.Title != "" {
+			b.WriteString(" " + clipPlanText(ref.Title, 120))
+		}
+		b.WriteString(": " + clipPlanText(ref.Text, 360))
+		if len(ref.Acceptance) > 0 {
+			var criteria []string
+			for i, criterion := range ref.Acceptance {
+				if i >= 3 {
+					break
+				}
+				criteria = append(criteria, clipPlanText(criterion, 140))
+			}
+			b.WriteString(" Acceptance: " + strings.Join(criteria, "; ") + ".")
+		}
+		if len(ref.Paths) > 0 {
+			b.WriteString(" Paths: " + strings.Join(ref.Paths, ", ") + ".")
+		}
+		b.WriteString("\n")
 	}
-	if err != nil || parseErr != nil {
-		slog.Warn("Evaluator reply had no usable verdict; ending the turn unverified", "session_id", sessionID)
-		return evaluatorDecision{Review: reviewInvalidReport, Unverified: "Independent review returned no usable verdict (" + string(reviewInvalidReport) + ")"}
-	}
-	pass, findings := parsed.Verdict == "pass", parsed.findingsText()
-
-	ledger.mu.Lock()
-	defer ledger.mu.Unlock()
-	ledger.changed = false
-	ledger.lastFailed = !pass
-	ledger.findings = findings
-	if pass {
-		a.recordHarness(harnessmetrics.EvaluatorPass, sessionID, nil)
-		slog.Info("Evaluator accepted the turn", "session_id", sessionID, "rounds", ledger.rounds)
-		return evaluatorDecision{Review: reviewPassed}
-	}
-	a.recordHarness(harnessmetrics.EvaluatorFail, sessionID, nil)
-	limit := a.evaluatorRounds.Get()
-	if limit <= 0 {
-		limit = 2
-	}
-	if ledger.rounds >= limit {
-		slog.Warn("Evaluator findings remain after the round limit", "session_id", sessionID, "rounds", ledger.rounds)
-		ledger.lastFailed = false
-		a.saveFailureCase(ctx, sessionID, ledger, "evaluator", findings)
-		return evaluatorDecision{Review: reviewFailed, Unresolved: findings}
-	}
-	ledger.rounds++
-	slog.Info("Evaluator sent the turn back", "session_id", sessionID, "round", ledger.rounds)
-	return evaluatorDecision{Review: reviewFailed, Continue: evaluatorContinuationPrompt(findings, ledger.rounds, limit)}
+	return b.String(), ids
 }
 
 func evaluatorContinuationPrompt(findings string, round, limit int) string {

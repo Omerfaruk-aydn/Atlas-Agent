@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -59,4 +60,34 @@ func TestContextInspectorListsInstructionSourcesWithoutDoubleCounting(t *testing
 	require.Equal(t, "instruction-source", manifest.Entries[1].Kind)
 	require.NotEmpty(t, manifest.Entries[1].ParentID)
 	require.Equal(t, manifest.Entries[0].EstimatedTokens, manifest.EstimatedTokens)
+}
+
+func TestContextInspectorRecordsRawSystemAndToolPayload(t *testing.T) {
+	t.Parallel()
+	store := engineering.NewStore(t.TempDir())
+	a := &sessionAgent{engineering: store}
+	var pins []string
+	input := []fantasy.Message{
+		fantasy.NewSystemMessage("You are Atlas."),
+		fantasy.NewSystemMessage("Project rules apply."),
+		fantasy.NewUserMessage("hi"),
+	}
+	tool := fantasy.NewAgentTool("echo", "Echo text.", func(_ context.Context, in struct {
+		Text string `json:"text"`
+	}, _ fantasy.ToolCall) (fantasy.ToolResponse, error) {
+		return fantasy.NewTextResponse(in.Text), nil
+	})
+	_, err := a.inspectContext(t.Context(), "session", "provider/model", 2, input, []fantasy.AgentTool{tool}, 0, &pins)
+	require.NoError(t, err)
+	payload, err := store.ReadContextPayload(t.Context(), "session")
+	require.NoError(t, err)
+	require.Equal(t, "session", payload.SessionID)
+	require.Equal(t, 2, payload.Step)
+	require.Len(t, payload.System, 2)
+	require.Equal(t, "You are Atlas.", payload.System[0].Text)
+	require.Equal(t, "Project rules apply.", payload.System[1].Text)
+	require.Len(t, payload.Tools, 1)
+	require.Equal(t, "echo", payload.Tools[0].Name)
+	require.Equal(t, "Echo text.", payload.Tools[0].Description)
+	require.Contains(t, string(payload.Tools[0].InputSchema), `"text"`)
 }

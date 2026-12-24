@@ -146,6 +146,79 @@ const okClock = new THREE.Clock(); // atlas:ignore-3d
 	require.NotContains(t, joined, "scene.ts:8:")
 }
 
+func TestThreeJSCraftFindingsFlagsFlatLegacyMaterialsAndTextureEncoding(t *testing.T) {
+	c := fileChange{
+		path:   "src/scene.js",
+		exists: true,
+		after: `import * as THREE from 'three';
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const wall = new THREE.MeshPhongMaterial({ color: 0xaaaaaa });
+const rock = new THREE.MeshLambertMaterial({ color: 0x888888 });
+const tex = new THREE.Texture();
+tex.encoding = 3001;
+light.castShadow = true;
+`,
+	}
+	joined := strings.Join(threejsCraftFindings(c), "\n")
+	require.Contains(t, joined, "MeshPhongMaterial")
+	require.Contains(t, joined, "MeshLambertMaterial")
+	require.Contains(t, joined, "texture.encoding")
+	require.Contains(t, joined, "MeshPhysicalMaterial")
+}
+
+func TestThreeJSCraftFindingsFlagsBudgetOverrideFakeVerifyAndLightSpam(t *testing.T) {
+	c := fileChange{
+		path:   "src/alley.js",
+		exists: true,
+		after: `import * as THREE from 'three';
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+scene.environment = env;
+installAtlas3D({ budget: { calls: 900, triangles: 1200000 }, checks: {
+  sameSeedSameWorld: () => mulberry32(417)() === mulberry32(417)(),
+  effectsPlaced: () => fx.verify(scene, ['emissive']),
+}});
+const l1 = new THREE.PointLight(0xffffff, 1);
+const l2 = new THREE.PointLight(0xffffff, 1);
+const l3 = new THREE.PointLight(0xffffff, 1);
+const l4 = new THREE.PointLight(0xffffff, 1);
+const l5 = new THREE.PointLight(0xffffff, 1);
+const l6 = new THREE.PointLight(0xffffff, 1);
+const l7 = new THREE.PointLight(0xffffff, 1);
+const l8 = new THREE.PointLight(0xffffff, 1);
+const l9 = new THREE.SpotLight(0xffffff, 1);
+`,
+	}
+	joined := strings.Join(threejsCraftFindings(c), "\n")
+	require.Contains(t, joined, "hard cap")
+	require.Contains(t, joined, "compares two PRNG")
+	require.Contains(t, joined, "pass `{ camera }`")
+	require.Contains(t, joined, "point/spot lights")
+}
+
+func TestThreeJSCraftFindingsFlagsHighMetalnessWithoutEnvironment(t *testing.T) {
+	c := fileChange{
+		path:   "src/coin.js",
+		exists: true,
+		after: `import * as THREE from 'three';
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const sun = new THREE.DirectionalLight(0xffffff, 3);
+const gold = new THREE.MeshStandardMaterial({ color: 0xffcc33, metalness: 0.95, roughness: 0.2 });
+`,
+	}
+	joined := strings.Join(threejsCraftFindings(c), "\n")
+	require.Contains(t, joined, "environment map")
+	ok := fileChange{
+		path:   "src/coin.js",
+		exists: true,
+		after: `import * as THREE from 'three';
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+scene.environment = skyPMREM.update({});
+const gold = new THREE.MeshStandardMaterial({ color: 0xffcc33, metalness: 0.95, roughness: 0.2 });
+`,
+	}
+	require.NotContains(t, strings.Join(threejsCraftFindings(ok), "\n"), "environment map")
+}
+
 func encodeTestPNG(t *testing.T, fn func(x, y int) color.NRGBA) string {
 	t.Helper()
 	img := image.NewNRGBA(image.Rect(0, 0, 32, 32))

@@ -10,18 +10,49 @@ import (
 // remains historical evidence; only a current complete checkpoint authorizes
 // delivery or treating the whole task as finished.
 type CompletionCheckpoint struct {
-	Verdict            string   `json:"verdict"`
-	Reasons            []string `json:"reasons,omitempty"`
-	Review             string   `json:"review,omitempty"`
-	ContractGaps       []string `json:"contract_gaps,omitempty"`
-	Generation         uint64   `json:"generation"`
-	Revision           uint64   `json:"revision"`
-	Root               string   `json:"root"`
-	RecordsFingerprint string   `json:"records_fingerprint"`
-	SourceFingerprint  string   `json:"source_fingerprint"`
-	TasksFingerprint   string   `json:"tasks_fingerprint"`
-	WorkFingerprint    string   `json:"work_fingerprint"`
-	BoardRevision      uint64   `json:"board_revision"`
+	Verdict      string   `json:"verdict"`
+	Reasons      []string `json:"reasons,omitempty"`
+	Review       string   `json:"review,omitempty"`
+	ContractGaps []string `json:"contract_gaps,omitempty"`
+	// Spine is the requirement traceability matrix bound to the decision:
+	// requirement ID, plan items, evidence, test commands, changed files and
+	// the independent review's verdict for that requirement.
+	Spine              []RequirementTrace `json:"spine,omitempty"`
+	Stages             []CompletionStage  `json:"stages,omitempty"`
+	Generation         uint64             `json:"generation"`
+	Revision           uint64             `json:"revision"`
+	Root               string             `json:"root"`
+	RecordsFingerprint string             `json:"records_fingerprint"`
+	SourceFingerprint  string             `json:"source_fingerprint"`
+	TasksFingerprint   string             `json:"tasks_fingerprint"`
+	WorkFingerprint    string             `json:"work_fingerprint"`
+	BoardRevision      uint64             `json:"board_revision"`
+}
+
+// RequirementTrace is one row of the persisted requirement traceability
+// matrix. The verdict is the reviewer's status for the requirement (met,
+// missing, partial) or empty when the review did not report one.
+type RequirementTrace struct {
+	SpecID        string   `json:"spec_id,omitempty"`
+	RequirementID string   `json:"requirement_id"`
+	Title         string   `json:"title,omitempty"`
+	Source        string   `json:"source,omitempty"`
+	Status        string   `json:"status,omitempty"`
+	Items         []string `json:"items,omitempty"`
+	Evidence      []string `json:"evidence,omitempty"`
+	Tests         []string `json:"tests,omitempty"`
+	FilesChanged  []string `json:"files_changed,omitempty"`
+	Verdict       string   `json:"verdict,omitempty"`
+	Note          string   `json:"note,omitempty"`
+	Gaps          []string `json:"gaps,omitempty"`
+}
+
+// CompletionStage is one executed stage of the unified completion pipeline.
+type CompletionStage struct {
+	Name       string `json:"name"`
+	Outcome    string `json:"outcome"`
+	Reason     string `json:"reason,omitempty"`
+	DurationMS int64  `json:"duration_ms,omitempty"`
 }
 
 // WorkContractFingerprint binds a review to requested work rather than

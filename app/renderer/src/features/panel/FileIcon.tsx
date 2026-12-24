@@ -1,39 +1,94 @@
-// A small badge for the kind of a file, by its extension.
+// A small badge for the kind of a file, by its extension: a rounded square
+// with the kind's colour and short letters, or the atom for a React file.
 
 import { IconDriveFile } from "../../primitives/icons";
 
-const KINDS: Record<string, { label: string; hue: number }> = {
-  js: { label: "JS", hue: 52 },
-  cjs: { label: "JS", hue: 52 },
-  mjs: { label: "JS", hue: 52 },
-  jsx: { label: "JSX", hue: 195 },
-  ts: { label: "TS", hue: 215 },
-  tsx: { label: "TSX", hue: 195 },
-  json: { label: "{}", hue: 150 },
-  css: { label: "CSS", hue: 280 },
-  scss: { label: "CSS", hue: 320 },
-  html: { label: "HTM", hue: 18 },
-  md: { label: "MD", hue: 210 },
-  go: { label: "GO", hue: 190 },
-  py: { label: "PY", hue: 215 },
-  rs: { label: "RS", hue: 25 },
-  yml: { label: "YML", hue: 0 },
-  yaml: { label: "YML", hue: 0 },
-  toml: { label: "TML", hue: 30 },
-  sh: { label: "SH", hue: 120 },
-  ps1: { label: "PS", hue: 220 },
-  sql: { label: "SQL", hue: 200 },
-  svg: { label: "SVG", hue: 35 },
-  png: { label: "IMG", hue: 160 },
-  jpg: { label: "IMG", hue: 160 },
+const KINDS: Record<string, { label: string; color: string }> = {
+  js: { label: "JS", color: "#e5c07b" },
+  cjs: { label: "JS", color: "#e5c07b" },
+  mjs: { label: "JS", color: "#e5c07b" },
+  ts: { label: "TS", color: "#6ea8fe" },
+  mts: { label: "TS", color: "#6ea8fe" },
+  cts: { label: "TS", color: "#6ea8fe" },
+  json: { label: "{}", color: "#98e0a8" },
+  jsonc: { label: "{}", color: "#98e0a8" },
+  css: { label: "CSS", color: "#c59be0" },
+  scss: { label: "CSS", color: "#e58cb0" },
+  less: { label: "CSS", color: "#7ea2ff" },
+  html: { label: "<>", color: "#f0883e" },
+  htm: { label: "<>", color: "#f0883e" },
+  xml: { label: "XML", color: "#f0883e" },
+  md: { label: "MD", color: "#7ea2ff" },
+  mdx: { label: "MD", color: "#7ea2ff" },
+  go: { label: "GO", color: "#62c7d6" },
+  py: { label: "PY", color: "#f2c94c" },
+  rb: { label: "RB", color: "#f17471" },
+  rs: { label: "RS", color: "#f0a068" },
+  yml: { label: "YML", color: "#f17471" },
+  yaml: { label: "YML", color: "#f17471" },
+  toml: { label: "TML", color: "#f0a068" },
+  sh: { label: "SH", color: "#98e0a8" },
+  bash: { label: "SH", color: "#98e0a8" },
+  zsh: { label: "SH", color: "#98e0a8" },
+  ps1: { label: "PS", color: "#7ea2ff" },
+  sql: { label: "SQL", color: "#62c7d6" },
+  svg: { label: "SVG", color: "#f0a068" },
+  png: { label: "IMG", color: "#98e0a8" },
+  jpg: { label: "IMG", color: "#98e0a8" },
+  jpeg: { label: "IMG", color: "#98e0a8" },
+  gif: { label: "IMG", color: "#98e0a8" },
+  webp: { label: "IMG", color: "#98e0a8" },
+  ico: { label: "IMG", color: "#98e0a8" },
+  c: { label: "C", color: "#6ea8fe" },
+  h: { label: "H", color: "#c59be0" },
+  cpp: { label: "C++", color: "#6ea8fe" },
+  cs: { label: "C#", color: "#8dd6a0" },
+  java: { label: "JAVA", color: "#f0883e" },
+  kt: { label: "KT", color: "#c59be0" },
+  php: { label: "PHP", color: "#8b9df9" },
+  lua: { label: "LUA", color: "#6ea8fe" },
+  txt: { label: "TXT", color: "#a0a0a0" },
+  lock: { label: "LCK", color: "#a0a0a0" },
 };
 
-export function FileIcon({ name }: { name: string }) {
-  const ext = name.includes(".") ? (name.split(".").pop() ?? "").toLowerCase() : "";
-  const kind = KINDS[ext];
-  if (!kind) return <IconDriveFile className="file-icon file-icon-plain" />;
+const NAMES: Record<string, { label: string; color: string }> = {
+  dockerfile: { label: "DKR", color: "#6ea8fe" },
+  makefile: { label: "MK", color: "#e5c07b" },
+  ".gitignore": { label: "GIT", color: "#f0a068" },
+  ".gitattributes": { label: "GIT", color: "#f0a068" },
+};
+
+function Atom() {
   return (
-    <span className="file-icon" style={{ ["--hue" as string]: kind.hue }} aria-hidden="true">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#58c4dc" strokeWidth="2" aria-hidden="true">
+      <circle cx="12" cy="12" r="2.4" fill="#58c4dc" stroke="none" />
+      <ellipse cx="12" cy="12" rx="9.5" ry="4" />
+      <ellipse cx="12" cy="12" rx="9.5" ry="4" transform="rotate(60 12 12)" />
+      <ellipse cx="12" cy="12" rx="9.5" ry="4" transform="rotate(120 12 12)" />
+    </svg>
+  );
+}
+
+export function FileIcon({ name, className }: { name: string; className?: string }) {
+  const lower = name.toLowerCase();
+  const ext = lower.includes(".") ? (lower.split(".").pop() ?? "") : "";
+  if (ext === "tsx" || ext === "jsx") {
+    return (
+      <span className={`file-icon file-icon-atom${className ? ` ${className}` : ""}`} aria-hidden="true">
+        <Atom />
+      </span>
+    );
+  }
+  const kind = KINDS[ext] ?? NAMES[lower];
+  if (!kind) {
+    return (
+      <span className={`file-icon file-icon-plain${className ? ` ${className}` : ""}`} aria-hidden="true">
+        <IconDriveFile />
+      </span>
+    );
+  }
+  return (
+    <span className={`file-icon${className ? ` ${className}` : ""}`} style={{ ["--glyph" as string]: kind.color }} aria-hidden="true">
       {kind.label}
     </span>
   );

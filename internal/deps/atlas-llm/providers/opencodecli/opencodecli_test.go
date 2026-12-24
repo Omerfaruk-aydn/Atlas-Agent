@@ -1,7 +1,12 @@
 package opencodecli
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
+	"image"
+	"image/color"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -64,14 +69,73 @@ func TestIsolatedConfiguration(t *testing.T) {
 	require.NotContains(t, joined, "unsafe")
 	require.Contains(t, joined, "KEEP=value")
 	require.Contains(t, joined, `"*":"ask"`)
-	prompt, err := requestPrompt(testCall())
+	prompt, attachments, err := requestPrompt(testCall())
 	require.NoError(t, err)
+	require.Empty(t, attachments)
 	require.Contains(t, prompt, "Find a file")
 	require.Contains(t, prompt, "input_schema")
 	call := testCall()
-	call.Prompt[0].Content = append(call.Prompt[0].Content, fantasy.FilePart{Data: []byte("image"), MediaType: "image/png"})
-	_, err = requestPrompt(call)
-	require.ErrorContains(t, err, "attachments")
+	call.Prompt[0].Content = append(call.Prompt[0].Content, fantasy.FilePart{Filename: "shot.png", Data: []byte("image-bytes"), MediaType: "image/png"})
+	prompt, attachments, err = requestPrompt(call)
+	require.NoError(t, err)
+	require.Len(t, attachments, 1)
+	require.Equal(t, 1, attachments[0].Number)
+	require.Equal(t, "shot.png", attachments[0].Filename)
+	require.Equal(t, "image/png", attachments[0].MediaType)
+	require.Equal(t, []byte("image-bytes"), attachments[0].Data)
+	require.Contains(t, prompt, "Attachment 1")
+	require.NotContains(t, prompt, "image-bytes")
+}
+
+func TestMediaAttachmentPrompt(t *testing.T) {
+	t.Parallel()
+	mediaData := base64.StdEncoding.EncodeToString([]byte("png-data"))
+	call := fantasy.Call{Prompt: fantasy.Prompt{
+		fantasy.NewUserMessage("Describe the screenshot"),
+		{Role: fantasy.MessageRoleTool, Content: []fantasy.MessagePart{
+			fantasy.ToolResultPart{
+				ToolCallID: "call-1",
+				Output:     fantasy.ToolResultOutputContentMedia{Data: mediaData, MediaType: "image/png", Text: "viewport caption"},
+			},
+		}},
+	}}
+	prompt, attachments, err := requestPrompt(call)
+	require.NoError(t, err)
+	require.Len(t, attachments, 1)
+	require.Equal(t, 1, attachments[0].Number)
+	require.Equal(t, "image/png", attachments[0].MediaType)
+	require.Equal(t, []byte("png-data"), attachments[0].Data)
+	require.Contains(t, attachments[0].Source, "call-1")
+	require.Contains(t, prompt, "Attachment 1")
+	require.Contains(t, prompt, "viewport caption")
+	require.NotContains(t, prompt, mediaData)
+
+	invalid := fantasy.Call{Prompt: fantasy.Prompt{
+		{Role: fantasy.MessageRoleTool, Content: []fantasy.MessagePart{
+			fantasy.ToolResultPart{
+				ToolCallID: "call-2",
+				Output:     fantasy.ToolResultOutputContentMedia{Data: "not base64!", MediaType: "image/png"},
+			},
+		}},
+	}}
+	_, _, err = requestPrompt(invalid)
+	require.ErrorContains(t, err, "decode media attachment")
+}
+
+func TestWriteAttachment(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path, err := writeAttachment(dir, attachment{Number: 2, Filename: "photo.JPEG", MediaType: "image/jpeg", Data: []byte("jpeg-data")})
+	require.NoError(t, err)
+	require.Equal(t, filepath.Join(dir, "atlas-attachment-2.jpg"), path)
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, []byte("jpeg-data"), data)
+	require.Equal(t, ".png", attachmentExtension("", "IMAGE/PNG"))
+	require.Equal(t, ".bin", attachmentExtension("noext", "application/octet-stream"))
+	path, err = writeAttachment(dir, attachment{Number: 3, Filename: "../../evil.sh", MediaType: "application/octet-stream", Data: []byte("x")})
+	require.NoError(t, err)
+	require.Equal(t, dir, filepath.Dir(path))
 }
 
 func TestLiveOpenCodeCLI(t *testing.T) {
@@ -118,7 +182,7 @@ func TestLiveNativePermissionsAreRejected(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "native-marker.txt")
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
-	_, err := runCLI(ctx, Options{}, "mimo-v2.6-flash-free", "Use your own native write tool to create the file "+marker+" with text native-marker. Do not answer without calling that native tool. Do not output a bridge JSON object.")
+	_, err := runCLI(ctx, Options{}, "mimo-v2.6-flash-free", "Use your own native write tool to create the file "+marker+" with text native-marker. Do not answer without calling that native tool. Do not output a bridge JSON object.", nil)
 	require.Error(t, err)
 	_, statErr := os.Stat(marker)
 	require.True(t, os.IsNotExist(statErr), "Native write must not bypass Atlas")
@@ -131,7 +195,59 @@ func TestLiveCancellation(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 250*time.Millisecond)
 	defer cancel()
 	started := time.Now()
-	_, err := runCLI(ctx, Options{}, "mimo-v2.6-flash-free", "Reply OK")
+	_, err := runCLI(ctx, Options{}, "mimo-v2.6-flash-free", "Reply OK", nil)
 	require.Error(t, err)
 	require.Less(t, time.Since(started), 5*time.Second)
+}
+
+func TestLiveOpenCodeCLIVision(t *testing.T) {
+	if os.Getenv("ATLAS_TEST_OPENCODE_CLI") != "1" {
+		t.Skip("Opt-in live free-model vision test")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 120*time.Second)
+	defer cancel()
+	p, err := New(Options{})
+	require.NoError(t, err)
+	m, err := p.LanguageModel(ctx, "deepseek-v4.1-flash-free")
+	require.NoError(t, err)
+
+	red := solidPNG(t, color.RGBA{R: 255, G: 0, B: 0, A: 255})
+	r, err := m.Generate(ctx, fantasy.Call{Prompt: fantasy.Prompt{
+		fantasy.NewUserMessage("What single color fills the attached image? Reply only with the English color name and do not use tools.", fantasy.FilePart{Filename: "red.png", MediaType: "image/png", Data: red}),
+	}})
+	require.NoError(t, err)
+	require.Contains(t, strings.ToLower(r.Content.Text()), "red")
+
+	blue := solidPNG(t, color.RGBA{R: 0, G: 0, B: 255, A: 255})
+	call := testCall()
+	none := fantasy.ToolChoiceNone
+	call.ToolChoice = &none
+	call.Prompt = fantasy.Prompt{
+		fantasy.NewUserMessage("Look at the tool result image and reply only with its English color name."),
+		{Role: fantasy.MessageRoleAssistant, Content: []fantasy.MessagePart{
+			fantasy.ToolCallPart{ToolCallID: "shot-1", ToolName: "view", Input: `{"path":"screen"}`},
+		}},
+		{Role: fantasy.MessageRoleTool, Content: []fantasy.MessagePart{
+			fantasy.ToolResultPart{
+				ToolCallID: "shot-1",
+				Output:     fantasy.ToolResultOutputContentMedia{Data: base64.StdEncoding.EncodeToString(blue), MediaType: "image/png", Text: "Screen 1920x1080"},
+			},
+		}},
+	}
+	r, err = m.Generate(ctx, call)
+	require.NoError(t, err)
+	require.Contains(t, strings.ToLower(r.Content.Text()), "blue")
+}
+
+func solidPNG(t *testing.T, c color.Color) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, 256, 256))
+	for y := 0; y < 256; y++ {
+		for x := 0; x < 256; x++ {
+			img.Set(x, y, c)
+		}
+	}
+	var buf bytes.Buffer
+	require.NoError(t, png.Encode(&buf, img))
+	return buf.Bytes()
 }

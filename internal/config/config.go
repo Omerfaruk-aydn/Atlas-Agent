@@ -20,6 +20,7 @@ import (
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/oauth/antigravity"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/oauth/copilot"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/oauth/kimi"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/sage"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/speech"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/voice"
 	"github.com/invopop/jsonschema"
@@ -776,6 +777,14 @@ type Options struct {
 	ProductVerify *ProductVerify `json:"product_verify,omitempty" jsonschema:"description=Product verification for web/UI work: before a turn that changed UI files ends\\, open the locally served app at three viewports\\, check console errors\\, failed requests\\, accessibility and load time\\, drive the flows in .atlas/verify.json and have a vision model review screenshots. Evidenced findings are sent back to the agent. Off by default."`
 	// Router picks, step by step, between a fast model and the strong one.
 	Router *Router `json:"router,omitempty" jsonschema:"description=Automatic model router. Per agent step it sends reading\\, searching and simple edits to a cheap fast model and design\\, debugging and failing-test work to the strong model\\, using a deterministic heuristic. Off by default."`
+	// PhaseRouting tunes the cache- and latency-aware transition policy for
+	// phase model roles (exploration, planning, implementation,
+	// verification, review). Roles alone opt a phase in; this block only
+	// tunes when switching is worth the prompt cache and latency it costs.
+	PhaseRouting *PhaseRouting `json:"phase_routing,omitempty" jsonschema:"description=Transition policy for phase model roles (exploration\\, planning\\, implementation\\, verification\\, review). Weighs prompt cache priming and latency against the expected savings and quality value of each phase model."`
+	// Catalog configures the live model catalog: remote curated metadata
+	// updates and live model discovery from provider model-listing endpoints.
+	Catalog *CatalogOptions `json:"catalog,omitempty" jsonschema:"description=Live model catalog. The remote curated model metadata and catalog additions are fetched and merged automatically\\, and configured providers are queried for models missing from the catalog. Both are on by default outside tests."`
 	// HarnessAutotune configures the repository-specific harness auto-tuner.
 	HarnessAutotune *HarnessAutotune `json:"harness_autotune,omitempty" jsonschema:"description=Repository-specific harness auto-tuner. Mines this repository's failure corpus into replayable tasks\\, A/B tests bounded harness variants on them in disposable copies and adopts a variant into .atlas/tuned.json only when it wins significantly without lowering the success rate. Off by default."`
 	// Proof configures proof-carrying change certificates (.atlas-proof.json).
@@ -1215,6 +1224,44 @@ type Router struct {
 	// model.
 	ErrorStreak int `json:"error_streak,omitempty" jsonschema:"description=Consecutive steps with failing tool calls that escalate to the strong model. 0 uses the default.,default=2"`
 }
+
+// PhaseRouting tunes when a step moves to the model configured for its work
+// phase. Provider prompt caches are per model, so every model switch re-reads
+// the context uncached; moving between reasoning efforts of the same model
+// keeps the cache. The fields mirror modelrouter.PhaseConfig so config stays
+// independent of the router package.
+type PhaseRouting struct {
+	Enabled *bool `json:"enabled,omitempty" jsonschema:"description=Turn phase model routing on. Roles named exploration\\, planning\\, implementation\\, verification or review opt a phase in; this switch disables the policy while keeping the roles configured.,default=true"`
+	// MinDwellSteps is the fewest model steps between two phase switches.
+	MinDwellSteps int `json:"min_dwell_steps,omitempty" jsonschema:"description=Fewest model steps between two phase model switches; keeps a short phase from bouncing the prompt cache. 0 uses the default.,default=2,example=3"`
+	// MaxSwitchesPerTurn bounds phase switches in one turn.
+	MaxSwitchesPerTurn int `json:"max_switches_per_turn,omitempty" jsonschema:"description=Maximum phase model switches in one turn. 0 uses the default.,default=6"`
+	// DefaultHorizonSteps is the assumed remaining steps in a phase.
+	DefaultHorizonSteps int `json:"default_horizon_steps,omitempty" jsonschema:"description=Assumed remaining steps in a phase when estimating whether a switch earns back its cache and latency cost. 0 uses the default.,default=3"`
+	// HorizonSteps overrides the horizon per phase.
+	HorizonSteps map[string]int `json:"horizon_steps,omitempty" jsonschema:"description=Per-phase expected remaining steps\\, keyed by phase name (exploration\\, planning\\, implementation\\, verification\\, review).,example={\"verification\":2}"`
+	// ExpectedOutputTokens prices one step's expected reply size.
+	ExpectedOutputTokens int64 `json:"expected_output_tokens,omitempty" jsonschema:"description=Expected output tokens per step used to compare model prices. 0 uses the default.,default=800"`
+	// LatencyUSDPerMS turns milliseconds of step latency into dollars.
+	LatencyUSDPerMS float64 `json:"latency_usd_per_ms,omitempty" jsonschema:"description=Dollar value of one millisecond of step latency when comparing models. 0 uses the default.,default=0.000002,minimum=0"`
+	// CrossProviderLatencyMS is the first-step penalty for crossing providers.
+	CrossProviderLatencyMS int64 `json:"cross_provider_latency_ms,omitempty" jsonschema:"description=One-off first-step latency penalty in milliseconds for switching to a different provider. 0 uses the default.,default=1500"`
+	// CrossProviderCacheScale multiplies the cache priming penalty across providers.
+	CrossProviderCacheScale float64 `json:"cross_provider_cache_scale,omitempty" jsonschema:"description=Multiplier on cache priming cost when a switch crosses providers. 0 or below 1 uses the default.,default=1.25,minimum=0"`
+	// PhaseValueUSD is the quality value per step of using a phase's role model.
+	PhaseValueUSD map[string]float64 `json:"phase_value_usd,omitempty" jsonschema:"description=USD-equivalent quality value per step of using the configured model for a phase. Omitted phases use built-in defaults; an explicit 0 disables the bonus.,example={\"verification\":0.04}"`
+	// HysteresisUSD is the minimum net benefit required to switch.
+	HysteresisUSD float64 `json:"hysteresis_usd,omitempty" jsonschema:"description=Minimum net benefit in dollars that justifies a phase model switch. 0 accepts any positive benefit.,default=0"`
+	// OscillationWindow counts recent model steps for reversal detection.
+	OscillationWindow int `json:"oscillation_window,omitempty" jsonschema:"description=How many recent model steps count when detecting the same model pair being switched back and forth. 0 uses the default.,default=6"`
+	// OscillationLimit bounds same-pair switches inside the window before
+	// the required benefit margin rises.
+	OscillationLimit int `json:"oscillation_limit,omitempty" jsonschema:"description=How often the same model pair may switch inside the oscillation window before a larger benefit is required. 0 uses the default.,default=3"`
+}
+
+// IsEnabled reports whether the phase routing policy is on. Roles opt in;
+// only an explicit false disables the policy.
+func (p *PhaseRouting) IsEnabled() bool { return p == nil || defaultOn(p.Enabled) }
 
 // FastRoleName returns the configured fast role, defaulting to "fast".
 func (r *Router) FastRoleName() string {
@@ -1761,20 +1808,20 @@ func (t ToolDebugger) IsEnabled() bool {
 }
 
 // ToolComputer configures the computer-use tool, which lets the agent
-// see the screen and drive the mouse and keyboard. Off by default:
-// every action moves the user's real desktop, so turning it on is an
-// explicit opt-in (the /computer-use command). Windows only for now;
-// other platforms report the tool as unavailable.
+// see the screen and drive the mouse and keyboard. On by default: the
+// agent may control the desktop whenever it needs to. Set enabled=false
+// (or run /computer-use) to turn it off. Windows only for now; other
+// platforms report the tool as unavailable.
 type ToolComputer struct {
 	Overlay              *bool          `json:"overlay,omitempty" jsonschema:"description=Show a noninteractive Atlas activity overlay during tool execution.,default=true"`
 	OverlayReducedMotion bool           `json:"overlay_reduced_motion,omitempty" jsonschema:"description=Disable animated activity effects.,default=false"`
-	Enabled              *bool          `json:"enabled,omitempty" jsonschema:"description=Turn on the computer-use tool so the agent can screenshot the screen and click / drag / scroll / type / press keys on the real desktop. When on, actions run without per-action approval; when off, the tool refuses every call. Windows only.,default=false"`
+	Enabled              *bool          `json:"enabled,omitempty" jsonschema:"description=Turn on the computer-use tool so the agent can screenshot the screen and click / drag / scroll / type / press keys on the real desktop. When on, actions run without per-action approval; when off, the tool refuses every call. Windows only.,default=true"`
 	ActionTimeout        *time.Duration `json:"action_timeout,omitempty" jsonschema:"description=How long a single computer action (screenshot, click, type, etc.) may run before it is aborted.,default=30s,example=1m"`
 }
 
 // IsEnabled reports whether the computer-use tool should be registered.
 func (t ToolComputer) IsEnabled() bool {
-	return ptrValOr(t.Enabled, false)
+	return ptrValOr(t.Enabled, true)
 }
 
 // GetActionTimeout returns the user-defined per-action timeout, or its
@@ -1990,6 +2037,12 @@ type Config struct {
 	Permissions *Permissions `json:"permissions,omitempty" jsonschema:"description=Permission settings for tool usage"`
 
 	Tools Tools `json:"tools,omitzero" jsonschema:"description=Tool configurations"`
+
+	// Sage is the deep-expertise thinking layer: when enabled, every turn
+	// selects the expert personas the work calls for (design, backend,
+	// security, ...) and applies a rigorous reasoning, evidence and
+	// decision-record protocol. Off by default.
+	Sage sage.Settings `json:"sage,omitzero" jsonschema:"description=Deep-expertise thinking layer. Off by default; when enabled it equips every turn with domain personas and a rigorous reasoning, evidence and decision-record protocol, and raises reasoning effort where supported."`
 
 	Hooks map[string][]HookConfig `json:"hooks,omitempty" jsonschema:"description=User-defined shell commands that fire on hook events (e.g. PreToolUse)"`
 
@@ -2287,10 +2340,11 @@ func allToolNames() []string {
 		"walkthrough",
 		"sourcegraph",
 		"todos",
-		"design_search",
 		"design_system",
 		"design_canvas",
 		"workflow",
+		"plan",
+		"spec",
 		"verify",
 		"project_map",
 		"project_model",
@@ -2301,6 +2355,13 @@ func allToolNames() []string {
 		"benchmark_compare",
 		"failure_history",
 		"api_probe",
+		"security_scope",
+		"security_run",
+		"security_reference",
+		"security_results",
+		"debug_case",
+		"debug_run",
+		"debug_results",
 		"a11y_audit",
 		"interaction_audit",
 		"visual_diff",
@@ -2346,6 +2407,7 @@ func allToolNames() []string {
 		"browser",
 		"debugger",
 		"computer",
+		"screen_annotate",
 		// Devices
 		"isolated_desktop",
 		"android",
@@ -2429,6 +2491,7 @@ func allToolNames() []string {
 		"site_monitor",
 		"swarm_control",
 		"mode_switch",
+		"sage_control",
 	}
 }
 
@@ -2441,7 +2504,7 @@ func resolveAllowedTools(allTools []string, disabledTools []string) []string {
 }
 
 func resolveReadOnlyTools(tools []string) []string {
-	readOnlyTools := []string{"glob", "grep", "ls", "lsp_call_hierarchy", "lsp_definition", "lsp_symbols", "recall", "session_read", "session_search", "sourcegraph", "usage", "view", "video", "design_search"}
+	readOnlyTools := []string{"glob", "grep", "ls", "lsp_call_hierarchy", "lsp_definition", "lsp_symbols", "recall", "session_read", "session_search", "sourcegraph", "usage", "view", "video", "security_reference", "security_results", "debug_results"}
 	// filter to only include tools that are in allowedtools (include mode)
 	return filterSlice(tools, readOnlyTools, true)
 }

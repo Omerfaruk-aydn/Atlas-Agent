@@ -142,6 +142,11 @@ func Providers(cfg *Config) ([]catwalk.Provider, error) {
 				catwalkURL := fmt.Sprintf("%s/v2/providers", cmp.Or(os.Getenv("CATWALK_URL"), defaultCatwalkURL))
 				catwalkErr = fmt.Errorf("Atlas-Agent was unable to fetch an updated list of providers from %s. The embedded provider catalog bundled in this release is used as a fallback. You can also update providers manually. For more info see Atlas-Agent update-providers --help.\n\nCause: %w", catwalkURL, err)
 			}
+			// Apply the live model catalog overlay (remote curated catalog and
+			// local overrides) on top of the embedded/catwalk catalog. The
+			// embedded catalog stays the floor: unknown providers and models
+			// missing from an overlay are never dropped by it.
+			items = applyLiveCatalog(ctx, cfg, items)
 			providers.Append(items...)
 		}
 

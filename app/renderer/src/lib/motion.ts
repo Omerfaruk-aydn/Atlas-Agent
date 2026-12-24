@@ -18,6 +18,99 @@ export function tokenMs(name: string, fallback: number): number {
 }
 
 /**
+ * Interruptible spring motion. A spring keeps velocity, so retargeting it
+ * mid-flight (a new streaming chunk arriving while the thread is still
+ * chasing the tail) changes destination without restarting from zero —
+ * the feel cubic-bezier keyframe animations cannot have. Integration is
+ * semi-implicit Euler at a fixed substep, so the path is deterministic.
+ */
+export interface SpringOptions {
+  stiffness?: number;
+  damping?: number;
+  mass?: number;
+  /** Hard ceiling on the settle time, in ms. The value snaps at the end. */
+  maxDurationMs?: number;
+  /** Called once when the spring settles (not on cancel). */
+  onDone?: () => void;
+}
+
+interface SpringState {
+  x: number;
+  v: number;
+}
+
+function springStep(state: SpringState, target: number, dt: number, opts: Required<Pick<SpringOptions, "stiffness" | "damping" | "mass">>): void {
+  const force = -opts.stiffness * (state.x - target) - opts.damping * state.v;
+  state.v += (force / opts.mass) * dt;
+  state.x += state.v * dt;
+}
+
+const SPRING_SUBSTEP = 1 / 240;
+
+/**
+ * Precomputed spring samples from `from` to `to`, for WAAPI keyframes:
+ * sample i is the value i/120 s in, ending exactly on `to` once settled
+ * (position and velocity both negligible) or at the duration ceiling.
+ */
+export function springKeyframes(from: number, to: number, options: SpringOptions = {}): { values: number[]; duration: number } {
+  const opts = { stiffness: 210, damping: 30, mass: 1, ...options };
+  const maxDuration = options.maxDurationMs ?? 700;
+  const state: SpringState = { x: from, v: 0 };
+  const values = [from];
+  let steps = 0;
+  const stepMs = 1000 / 120;
+  while (steps * stepMs < maxDuration) {
+    for (let t = 0; t < stepMs / 1000; t += SPRING_SUBSTEP) springStep(state, to, SPRING_SUBSTEP, opts);
+    steps += 1;
+    values.push(state.x);
+    if (Math.abs(state.x - to) < 0.05 && Math.abs(state.v) < 0.5) break;
+  }
+  values.push(to);
+  return { values, duration: Math.min(steps * stepMs, maxDuration) };
+}
+
+/**
+ * Drives a scalar with a spring, calling `onUpdate` every frame. Returns a
+ * cancel function; retarget by cancelling and starting from the last value.
+ * With reduced motion the caller should simply set the final value.
+ */
+export function animateSpring(
+  from: number,
+  to: number,
+  onUpdate: (value: number) => void,
+  options: SpringOptions = {},
+): () => void {
+  const opts = { stiffness: 210, damping: 30, mass: 1, ...options };
+  const maxDuration = options.maxDurationMs ?? 700;
+  const state: SpringState = { x: from, v: 0 };
+  let raf = 0;
+  let last = 0;
+  let elapsed = 0;
+  let cancelled = false;
+  const tick = (now: number) => {
+    if (cancelled) return;
+    raf = requestAnimationFrame(tick);
+    const dt = last ? Math.min((now - last) / 1000, 0.05) : 1 / 60;
+    last = now;
+    elapsed += dt * 1000;
+    for (let t = 0; t < dt; t += SPRING_SUBSTEP) springStep(state, to, Math.min(SPRING_SUBSTEP, dt - t), opts);
+    if (elapsed >= maxDuration || (Math.abs(state.x - to) < 0.05 && Math.abs(state.v) < 0.5)) {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+      onUpdate(to);
+      options.onDone?.();
+      return;
+    }
+    onUpdate(state.x);
+  };
+  raf = requestAnimationFrame(tick);
+  return () => {
+    cancelled = true;
+    cancelAnimationFrame(raf);
+  };
+}
+
+/**
  * Marks the page while its window is hidden or minimized, so CSS can pause
  * every animation instead of spending battery on something nobody sees.
  */

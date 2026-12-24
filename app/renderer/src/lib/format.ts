@@ -7,10 +7,11 @@ export function toMs(ts: number | undefined): number {
 }
 
 const compactNumber = new Intl.NumberFormat(lang, { notation: "compact", maximumFractionDigits: 1 });
+const compactNumberFine = new Intl.NumberFormat(lang, { notation: "compact", maximumFractionDigits: 2 });
 
-/** "116.3K" / "116,3 B". */
-export function compact(n: number): string {
-  return compactNumber.format(n);
+/** "116.3K" / "116,3 B". `fine` keeps a second decimal when useful ("1.03M"). */
+export function compact(n: number, fine = false): string {
+  return (fine ? compactNumberFine : compactNumber).format(n);
 }
 
 /** A small amount keeps the digits that say anything. */

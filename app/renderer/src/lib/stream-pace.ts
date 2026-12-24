@@ -6,12 +6,13 @@
 import { useEffect, useRef, useState } from "react";
 import { reducedMotion } from "./motion";
 
-/** Characters to reveal in a step of about 30 ms, given how far behind the cursor is. */
-export function stepSize(pending: number): number {
+/** Characters to reveal in a step of `dtMs`, given how far behind the cursor is. */
+export function stepSize(pending: number, dtMs = 30): number {
   if (pending <= 0) return 0;
   // Close behind: a few characters, a calm typing pace. Far behind: catch up
-  // in about a second however much arrived.
-  return Math.max(2, Math.ceil(pending / 28));
+  // in about a second however much arrived. Scaled by the real frame time,
+  // so a 120 Hz display advances half as much per frame at the same pace.
+  return Math.max(2, Math.ceil((pending / 28) * (dtMs / 30)));
 }
 
 /** Moves a cut point forward to the end of the word, unless that would split a token that must stay whole. */
@@ -35,20 +36,20 @@ export function wordEnd(text: string, from: number, limit: number): number {
 }
 
 /** The next cut: `shown` characters are on screen, the text is `text`. */
-export function nextCut(text: string, shown: number): number {
+export function nextCut(text: string, shown: number, dtMs = 30): number {
   const pending = text.length - shown;
   if (pending <= 0) return text.length;
-  const target = shown + stepSize(pending);
+  const target = shown + stepSize(pending, dtMs);
   return wordEnd(text, target, target);
 }
-
-const FRAME_MS = 30;
 
 /**
  * The text to draw. While `live`, it trails the real text and catches up; when
  * the stream ends (or motion is reduced, or the window is hidden) it is the
  * whole text at once.
  */
+const REVEAL_STEP_MS = 1000 / 30;
+
 export function useSmoothedText(text: string, live: boolean): string {
   const [shown, setShown] = useState(live ? 0 : text.length);
   const target = useRef(text);
@@ -63,13 +64,24 @@ export function useSmoothedText(text: string, live: boolean): string {
     }
     let raf = 0;
     let last = 0;
+    let pendingMs = 0;
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
-      if (now - last < FRAME_MS) return;
+      // Read the real dt so the pace is the same on any display, but only
+      // re-render the markdown at ~30 Hz: each update re-parses the block, and
+      // a 60+ Hz parser loop is what makes long answers stutter.
+      const dt = last ? Math.min(now - last, 50) : REVEAL_STEP_MS;
       last = now;
       const full = target.current;
-      if (cursor.current >= full.length) return;
-      cursor.current = nextCut(full, cursor.current);
+      if (cursor.current >= full.length) {
+        pendingMs = 0;
+        return;
+      }
+      pendingMs += dt;
+      if (pendingMs < REVEAL_STEP_MS) return;
+      const step = pendingMs;
+      pendingMs = 0;
+      cursor.current = nextCut(full, cursor.current, step);
       setShown(cursor.current);
     };
     raf = requestAnimationFrame(tick);

@@ -2,8 +2,6 @@
 // because the gateway's port, and with it this page's origin, changes on every
 // start.
 
-type ModelTarget = { provider: string; model: string; reasoning_effort?: string; think?: boolean };
-
 export interface UIPrefs {
   sidebarOpen: boolean;
   sidebarW: number;
@@ -16,14 +14,16 @@ export interface UIPrefs {
   foldTurns: boolean;
   showThinking: boolean;
   notifyDone: boolean;
-  notifyWait: boolean;
+  notifyPermission: boolean;
+  notifyQuestion: boolean;
+  notifySound: boolean;
+  /** Minimum run length, in seconds, before a finished background run notifies. */
+  notifyDoneMinSeconds: number;
   lang: "system" | "tr" | "en";
   onboarded: boolean;
   /** Keys the person changed, by shortcut id. */
   shortcuts: Record<string, string[]>;
   recentModels: string[];
-  autoModel: boolean;
-  autoModelTargets: { large?: ModelTarget; small?: ModelTarget };
 }
 
 export const defaultUI: UIPrefs = {
@@ -36,16 +36,29 @@ export const defaultUI: UIPrefs = {
   foldTurns: true,
   showThinking: true,
   notifyDone: true,
-  notifyWait: true,
+  notifyPermission: true,
+  notifyQuestion: true,
+  notifySound: true,
+  notifyDoneMinSeconds: 30,
   lang: "system",
   onboarded: false,
   shortcuts: {},
   recentModels: [],
-  autoModel: false,
-  autoModelTargets: {},
 };
 
 export function loadUI(): UIPrefs {
-  const saved = (window.__atlasBoot?.ui ?? {}) as Partial<UIPrefs>;
-  return { ...defaultUI, ...saved };
+  type Saved = Partial<UIPrefs> & { notifyWait?: boolean };
+  const saved = (window.__atlasBoot?.ui ?? {}) as Saved;
+  const merged: UIPrefs = { ...defaultUI, ...saved };
+  // Older builds kept a single "needs you" switch. Carry it forward when
+  // neither granular switch has been saved yet.
+  if (saved.notifyPermission === undefined && saved.notifyQuestion === undefined && typeof saved.notifyWait === "boolean") {
+    merged.notifyPermission = saved.notifyWait;
+    merged.notifyQuestion = saved.notifyWait;
+  }
+  if (!Number.isFinite(merged.notifyDoneMinSeconds) || merged.notifyDoneMinSeconds < 0) {
+    merged.notifyDoneMinSeconds = defaultUI.notifyDoneMinSeconds;
+  }
+  delete (merged as Saved).notifyWait;
+  return merged;
 }

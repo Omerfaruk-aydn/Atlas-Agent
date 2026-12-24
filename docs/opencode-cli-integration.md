@@ -52,16 +52,20 @@ do not create a separate visible console window.
 
 - CLI text events arrive as completed parts. Atlas's stream interface works,
   but this transport does not provide token-by-token display.
-- Image/file attachments, media tool results and provider-native tools are
-  explicitly rejected. Use a direct API model for those requests. They are
-  never silently dropped or converted into unviewable base64 prose.
+- Image/file attachments and media tool results are staged as temporary
+  files and passed to the CLI's `--file` flag, while the JSON prompt carries
+  numbered placeholders. They are never embedded as base64 prose or silently
+  dropped. Provider-native tools remain rejected; use a direct API model for
+  those requests.
 - OpenCode controls sampling/output limits. Atlas emits a warning for sampling
   overrides it cannot apply. Selected reasoning effort is forwarded as a CLI
   variant; supported variants are defined by OpenCode for each model.
 - Tested live on 2026-10-06 with OpenCode 1.18.34 and MiMo V2.6 Flash Free:
   text answer, Atlas tool request, a full agent loop with a real tool result,
-  blocked native write and cancellation. Other free models use the same route
-  but were not all tested live. Availability remains subject to OpenCode.
+  blocked native write and cancellation. Vision input (user file attachment
+  and media tool result) was verified live on OpenCode 2.0.32 with DeepSeek
+  V4.1 Flash Free. Other free models use the same route but were not all
+  tested live. Availability remains subject to OpenCode.
 
 References: [OpenCode run command](https://opencode.ai/docs/cli/),
 [configuration](https://opencode.ai/docs/config/), and

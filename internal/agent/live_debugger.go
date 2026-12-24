@@ -528,7 +528,11 @@ func relPath(dir, path string) string {
 func (d *liveDebuggerDeps) formatStart(res *debugger.StartResult) string {
 	inv := res.Investigation
 	var b strings.Builder
-	fmt.Fprintf(&b, "Investigation %s started: %s (%s).\n", inv.ID, inv.Target, inv.Language.AdapterName())
+	adapter := res.Adapter
+	if adapter == "" {
+		adapter = inv.Language.AdapterName()
+	}
+	fmt.Fprintf(&b, "Investigation %s started: %s (%s).\n", inv.ID, inv.Target, adapter)
 	switch res.State {
 	case debugger.StateStopped:
 		b.WriteString("The program is paused at its entry point. Place probes, then continue.\n")

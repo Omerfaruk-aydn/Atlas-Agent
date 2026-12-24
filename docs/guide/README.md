@@ -25,6 +25,8 @@ Everything that used to live in one long README, split by topic. Start with the
 | [Context and cost](cost.md) | Why delegation is cheaper, and the controls that bound the bill |
 | [Permissions and safety](safety.md) | What asks first, what is refused, and how to change it |
 | [Sessions, worktrees and teams](sessions.md) | Parallel work without collisions |
+| [Living specifications](../living-specs.md) | Durable specs: requirements, decisions, review, approval, evidence-gated verification, drift and plan traceability |
+| [Daemon and background jobs](../daemon.md) | Durable multi-project job supervisor: priorities, leases, budgets, recovery, CLI and control API |
 
 ## Making it yours
 

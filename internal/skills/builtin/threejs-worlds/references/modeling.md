@@ -2,9 +2,10 @@
 
 The goal is a model that holds up in a close-up from every side, like the
 output of a dedicated 3D model generator: correct proportions, rich but
-purposeful detail, believable materials and no geometric errors. Use
-`assets/model-kit.js` (view it and copy it verbatim) for builders, surfaces,
-materials, studio, camera views and model checks.
+purposeful detail, believable materials and no geometric errors. Write the
+small builders, surface helpers, studio setup, camera views and model checks
+yourself from section 4-6; each is 10-30 lines on top of three r187 geometry
+classes.
 
 ## 1. The pipeline (do every step; do not jump to detail)
 
@@ -31,16 +32,19 @@ materials, studio, camera views and model checks.
    a visible mechanism (ring, hinge, bolt head), every opening has a lip or a
    frame, every edge that meets another part has a gap, trim or seam. Prefer a
    few meaningful details over scattered noise.
-6. **Tertiary detail through surfaces, not triangles:** `kit.surface()` gives
-   albedo variation, roughness variation and a normal map (stone, metal,
-   brushed, wood, fabric, plastic, concrete). Small repeated hardware
-   (bolts, vents, slats) goes through `kit.array()` as one merged geometry.
-7. **Materials** from `kit.material()` presets, one material object per role
+6. **Tertiary detail through surfaces, not triangles:** `surface(kind, seed)`
+   gives albedo variation, roughness variation and a normal map (stone, metal,
+   brushed, wood, fabric, plastic, concrete; implementation as in
+   `references/effects.md` section 2). Small repeated hardware
+   (bolts, vents, slats) goes through `array()` as one merged geometry.
+7. **Materials** from `material(preset, textures)` roles (paint clearcoat,
+   metal, brushed, chrome, rubber, plastic, ceramic, glass transmission, wood,
+   fabric sheen, stone, concrete, emissive), one material object per role
    (never share a material that you then switch to `vertexColors`). Contrast
    roughness and metalness between neighbouring parts, not hue alone.
-8. **Light and present** with `kit.studio()` (environment, key, fill, rim,
-   floor with contact shadows) for a single model, or the scene's lights for a
-   world. AgX or ACES tone mapping.
+8. **Light and present** with `studio()` (baked PMREM environment, key, fill,
+   rim, floor with contact shadows) for a single model, or the scene's lights
+   for a world. AgX or ACES tone mapping.
 9. **Verify** (section 6), critique, fix, recapture. At least one full
    improvement round after the first complete version.
 
@@ -59,7 +63,7 @@ const plan = {
 ```
 
 Build from the plan, then assert the model's size against `plan.size`
-(`kit.checks(model, { expectSize })`).
+(`modelChecks(model, { expectSize: plan.size })`, section 6).
 
 ## 3. Real proportions (meters)
 
@@ -84,19 +88,19 @@ Build from the plan, then assert the model's size against `plan.size`
 Place a known object next to the subject in one verification view when scale
 is in doubt.
 
-## 4. Builders (model kit)
+## 4. Builders (small helpers you write)
 
-| Need | Builder |
+| Need | Helper to write |
 |---|---|
-| Any box larger than a few cm | `kit.bevelBox(w, h, d, bevel)` (bevel 1-5 percent of the smallest side) |
-| Rotational part (base, bottle, wheel hub, column, dome, lamp shade) | `kit.lathe([[r, y], ...], segments, fillet)` |
-| Flat outline with thickness (panel, fin, sign, roof, blade) | `kit.panel(shape, depth, bevel)`; `kit.roundedRect` for the outline |
-| Tube, cable, rail, handle, pipe, frame | `kit.tube(points, radius)` |
-| Ring, tyre, rim, gasket | `kit.ring(radius, tube)` |
-| Repeated small parts (bolts, slats, vents, keys) | `kit.array(geometry, { count, step })` |
-| Same-material parts into one draw call | `kit.merge([...])` |
-| Texture that must not stretch | `kit.boxUV(geometry, metersPerTile)` |
-| Grounding without post-processing | `kit.bakeAO(geometry)` with its own `vertexColors` material |
+| Any box larger than a few cm | `bevelBox(w, h, d, bevel)` -> `RoundedBoxGeometry(w, h, d, 2, bevel)` (bevel 1-5 percent of the smallest side) or a bevelled extrude |
+| Rotational part (base, bottle, wheel hub, column, dome, lamp shade) | `lathe([[r, y], ...], segments, fillet)` -> `LatheGeometry` with a smooth profile, 64-128 segments for hero parts, smoothed fillet points |
+| Flat outline with thickness (panel, fin, sign, roof, blade) | `panel(points, depth, bevel)` -> `ExtrudeGeometry` with `bevelEnabled: true`; `roundedRect(w, h, r)` builds the outline shape |
+| Tube, cable, rail, handle, pipe, frame | `tube(points, radius)` -> `TubeGeometry(new CatmullRomCurve3(points), 24-48, radius, 12-24)` |
+| Ring, tyre, rim, gasket | `ring(radius, tubeRadius)` -> `TorusGeometry` (or lathe profile for a tyre cross-section) |
+| Repeated small parts (bolts, slats, vents, keys) | `array(geometry, { count, step, axis })` -> merged copies (`mergeGeometries`) or `InstancedMesh` |
+| Same-material parts into one draw call | `merge([...geometries])` with `mergeGeometries` from `three/addons/utils/BufferGeometryUtils.js` |
+| Texture that must not stretch | `boxUV(geometry, metersPerTile)`: rewrite `uv` from vertex positions projected per face normal, divided by `metersPerTile` |
+| Grounding without post-processing | `bakeAO(geometry)`: per-vertex darkening toward `min.y` / crevices in a `color` attribute; use a cloned `vertexColors` material |
 
 Shape language: hard-surface objects get consistent bevel sizes (small on
 small parts), chamfers where parts meet, and panel gaps of 1-3 mm; organic
@@ -105,9 +109,10 @@ gets base/body/crown with setbacks and ledges.
 
 ## 5. Surfaces and materials
 
-- `kit.surface({ kind, color, seed, repeat, roughness, bump })` returns
-  `{ map, roughnessMap, normalMap }`; spread it into the material:
-  `kit.material('brushed', { ...kit.surface({ kind: 'brushed', color: 0xc9a46a }) })`.
+- `surface(kind, seed, { color, repeat, roughness, bump })` returns
+  `{ map, roughnessMap, normalMap }` (seeded canvas + Sobel normal as in
+  `references/effects.md` section 2); spread it into the material:
+  `material('brushed', { ...surface('brushed', 7, { color: 0xc9a46a }) })`.
 - Presets: paint (clearcoat), metal, brushed, chrome, rubber, plastic,
   ceramic, glass (transmission), tinted glass, wood, fabric (sheen), stone,
   concrete, emissive. Metals need an environment map.
@@ -118,13 +123,17 @@ gets base/body/crown with setbacks and ledges.
 
 ## 6. Verification for models
 
-1. `installAtlas3D({ ..., checks: kit.checks(model, { expectSize: plan.size, minTriangles }) })`.
+1. Pass `modelChecks(model, { expectSize: plan.size, minTriangles })` into
+   your inline `installAtlas3D({ ..., checks })` (see `references/qa.md`).
    Model checks: every part connected to the ground or another part (nothing
-   floating), nothing sunk below the ground, no part enclosed by other parts
-   so that it is never seen, no degenerate triangles, size within 15 percent of
-   the plan, a minimum triangle count for hero detail.
-2. `const views = kit.views(model, camera)`; in `setState` call
-   `views.apply(s.view)`; capture `threeQuarter`, `front`, `side`, `top`,
+   floating; sample bounding boxes / vertex contact), nothing sunk below the
+   ground, no part enclosed by other parts so that it is never seen, no
+   degenerate triangles, size within 15 percent of the plan, a minimum
+   triangle count for hero detail.
+2. `const views = modelViews(model, camera)` computes a `Box3` + sphere of the
+   model and frames a set of camera positions/lookAt targets for
+   `threeQuarter`, `front`, `side`, `top`, `back`, `closeUp`; in `setState`
+   call `views.apply(s.view)`; capture all six views.
    `back` and `closeUp`. Each view is framed automatically from the bounds.
 3. Critique every view: silhouette readable, proportions match the plan, all
    three detail levels present on the hero, bevel highlights on edges, no
@@ -144,9 +153,10 @@ under 5k triangles, instanced.
   `side: DoubleSide` hides the bug, it does not fix it.
 - `Math.pow` of a negative base gives NaN and the mesh disappears: clamp first.
 - `BoxGeometry` UVs are 0..1 on every face regardless of size: use
-  `kit.boxUV` for textured boxes.
+  `boxUV` for textured boxes.
 - Coplanar faces z-fight: offset 1-2 mm or `polygonOffset`.
-- Floating or sunk parts: `kit.ground(model)`, `model_connected` check.
+- Floating or sunk parts: `ground(model)` shifts the model so `Box3.min.y = 0`;
+  add a `model_connected` check.
 - A material switched to `vertexColors` that other meshes share turns them
   black or grey (the QA hook reports it).
 - Smooth shading across hard edges: split the hard edge into separate parts

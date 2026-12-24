@@ -56,8 +56,22 @@ const seed = Number(new URLSearchParams(location.search).get('seed')) || 1337;
   sand) instead of tiled textures.
 - Scatter trees and rocks with Poisson-disk sampling (Bridson), density from
   a mask; 2-3 instanced variants each with seeded scale 0.8-1.25 and rotation.
-- Water: a plane with a slightly darker, desaturated colour, roughness 0.1,
-  environment reflections, fog over distance.
+- Night street / alley: keep far-city towers as readable dark silhouettes
+  against a slightly lighter sky; bake window dots dim into one texture
+  (`emissiveIntensity` <= 1) and do not let far windows bloom into floating
+  white cards. Reserve emissive + bloom for nearby lamps, signs, vending
+  displays and windows. Break tall walls the hero camera sees with a base
+  course, panel seams, pipes, posters, inset doors/windows and a few props;
+  a single 8 m textured box reads as a flat backdrop.
+- Water: for hero water write the planar reflection + dual-phase flow-map
+  ripples + foam effect from `references/effects.md` section 5 instead of a
+  flat plane. For a pond use `ellipse: true, edgeFade: 0.14, opacity: 0.8` so
+  it blends into the shore and caustics/sand show through; for a harbour use
+  `ellipse: false`. Add caustics (`ellipse: true`) on the submerged bed,
+  soft impact ripples around rocks and a foam wake behind moving
+  waterfowl/boats. Cheap background water
+  stays a low-roughness plane with environment reflections and fog. Never stack
+  two opaque water planes.
 
 ## 6. Tile worlds
 
@@ -84,7 +98,10 @@ camera follows the sun and stays fitted to the scene bounds.
 
 ## 8. UI over the scene
 
-Small, legible controls in a consistent style (pause / 1x / 4x, seed input,
-restart, counters). Use a semi-opaque panel with system-ui or a single web font,
-8 px spacing grid, no overlap with the subject. Keyboard reachable, and the
+Only add on-screen controls when the user asked for UI. Otherwise drive
+states through URL parameters (`?view=`, `?t=`, `?tod=`, `?seed=`,
+`?static=1`) and keep the canvas clean. When UI is requested, keep it small
+and legible (pause / 1x / 4x, seed input, restart, counters): a semi-opaque
+panel with system-ui or a single web font, 8 px spacing grid, no overlap with
+the subject, hidden or minimal in hero captures. Keyboard reachable, and the
 canvas still receives orbit and zoom input.

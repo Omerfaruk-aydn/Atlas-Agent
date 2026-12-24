@@ -1,7 +1,10 @@
 # Polish checklist (three r187), highest impact first
 
 Values are starting points from the official examples and established
-practice; tune them in the real view, never from memory alone.
+practice; tune them in the real view, never from memory alone. Exact r187
+API names, shadow/post/perf rules and common traps are in
+`references/rendering.md`; material patch snippets are in
+`references/shaders.md`.
 
 ## 1. Colour management
 
@@ -28,11 +31,11 @@ practice; tune them in the real view, never from memory alone.
 
 ## 3. Light
 
-- Environment first:
-  `scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture`
-  (`three/addons/environments/RoomEnvironment.js`). Outdoors you can bake the
-  `Sky` into PMREM; rebake only when the sun moves noticeably, never per frame.
-  Strength via `scene.environmentIntensity` 0.3-1.0.
+- Environment first: `PMREMGenerator.fromScene()` baked from your own sky
+  dome for outdoor scenes (never `RoomEnvironment` there — it reflects a
+  grey indoor box; use it only for indoor/studio props). Rebake only when
+  the sun moves noticeably (~every 6th frame during a blend), never every
+  frame. Strength via `scene.environmentIntensity` 0.3-1.0.
 - Key: one `DirectionalLight`, warm (`0xfff1e0` noon, `0xffb072` near the
   horizon), intensity 2.5-3.5.
 - Fill: `HemisphereLight(0xbfd9ff, 0x5a4a3a, 0.4-0.8)`; key:fill about 3:1-4:1.
@@ -145,6 +148,23 @@ practice; tune them in the real view, never from memory alone.
   simulation clock so `?t=` reproduces a frame.
 - Vehicles follow lanes at varied speed; head and tail lights emissive only at
   night.
+
+## 11b. Named effects and close-up detail
+
+Polish words do not render; named effects with a placement do. Before the
+finishing pass read `references/effects.md` and `references/elements.md`.
+Start with the surfaces the close-up camera will see: procedural wood grain
+and bark, per-tile shingle variation, brick offset/mortar, peeling paint over
+timber, vertex-splat moss on up-facing rock, alpha-cutout ferns and fronds,
+displacement cracks carved into cliff geometry, interior-mapped rooms behind
+windows, and decals wrapped onto curved hero surfaces. Then add the optical
+layer where it belongs: atmospheric scattering sky, PCSS soft shadows, GTAO
+and contact shadows, emissive lights with thresholded bloom, volumetric
+shafts, cloud shadows, planar reflection with flow-map ripples and foam,
+caustics on submerged sand, bioluminescent ripple filaments, GPU mist, impact
+ripples and foam wakes. Build them inline from `references/effects.md` and
+tag each with `userData.atlasFx`; prove hero effects with a frustum-aware tag
+check (`references/qa.md` section 1b).
 
 ## 12. Performance budget
 

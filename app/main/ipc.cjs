@@ -48,6 +48,176 @@ async function gitStatus(project) {
   };
 }
 
+// ---- Review: changed files and their two sides -----------------------------
+
+const GIT_READ_TIMEOUT_MS = 8000;
+const MAX_REVIEW_FILE_BYTES = 1024 * 1024;
+const MAX_UNTRACKED_COUNT_BYTES = 512 * 1024;
+
+function gitBuffer(cwd, args) {
+  return new Promise((resolve) => {
+    execFile("git", ["-C", cwd, "--no-optional-locks", ...args], { timeout: GIT_READ_TIMEOUT_MS, windowsHide: true, maxBuffer: 24 << 20, encoding: "buffer" }, (err, stdout) =>
+      resolve(err ? null : stdout),
+    );
+  });
+}
+
+function decodeText(buf) {
+  if (!buf) return { text: "", binary: false };
+  const head = buf.subarray(0, Math.min(buf.length, 8000));
+  if (head.includes(0)) return { text: "", binary: true };
+  return { text: buf.toString("utf8"), binary: false };
+}
+
+function countLines(buf) {
+  let n = 0;
+  for (let i = 0; i < buf.length; i++) if (buf[i] === 10) n++;
+  if (buf.length > 0 && buf[buf.length - 1] !== 10) n++;
+  return n;
+}
+
+/** Parses `git diff --numstat -z` output: `add\tdel\tpath\0` (renames carry two extra tokens). */
+function parseNumstatZ(out) {
+  const tokens = out.split("\0");
+  const files = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (!token) continue;
+    const match = /^(-|\d+)\t(-|\d+)\t(.*)$/s.exec(token);
+    if (!match) continue;
+    let path = match[3];
+    let origPath;
+    if (path === "" && i + 2 < tokens.length) {
+      origPath = tokens[++i];
+      path = tokens[++i];
+    }
+    if (!path) continue;
+    files.push({
+      path,
+      origPath,
+      additions: match[1] === "-" ? 0 : Number(match[1]),
+      removals: match[2] === "-" ? 0 : Number(match[2]),
+      binary: match[1] === "-" && match[2] === "-",
+    });
+  }
+  return files;
+}
+
+/** Working tree status letters by path, from `git status --porcelain=v1 -z`. */
+function parseStatusZ(out) {
+  const tokens = out.split("\0");
+  const map = new Map();
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (token.length < 4) continue;
+    const code = token.slice(0, 2);
+    const path = token.slice(3);
+    let origPath;
+    if (code[0] === "R" || code[0] === "C") {
+      origPath = tokens[++i];
+    }
+    map.set(path, { code, origPath });
+  }
+  return map;
+}
+
+function statusOf(code) {
+  if (code === "??" || code[0] === "A") return "added";
+  if (code.includes("D")) return "deleted";
+  if (code[0] === "R" || code[0] === "C") return "renamed";
+  return "modified";
+}
+
+/** Uncommitted changes in a project: tracked changes against HEAD plus untracked files. */
+async function gitWorkingChanges(project) {
+  const inside = await git(project, ["rev-parse", "--is-inside-work-tree"]);
+  if ((inside ?? "").trim() !== "true") return { ok: false, noRepo: true };
+  const branch = ((await git(project, ["rev-parse", "--abbrev-ref", "HEAD"])) ?? "").trim();
+  const statusOut = await git(project, ["-c", "core.quotepath=false", "status", "--porcelain=v1", "-z", "--untracked-files=all"]);
+  const statusMap = parseStatusZ(statusOut ?? "");
+  const hasHead = (await git(project, ["rev-parse", "--verify", "-q", "HEAD"])) !== null;
+  const numstat = hasHead ? parseNumstatZ((await git(project, ["-c", "core.quotepath=false", "diff", "--numstat", "-z", "--no-renames", "HEAD", "--"])) ?? "") : [];
+  const files = new Map();
+  for (const f of numstat) {
+    const st = statusMap.get(f.path);
+    files.set(f.path, {
+      path: f.path,
+      status: statusOf(st?.code ?? (f.binary ? " M" : " M")),
+      additions: f.additions,
+      removals: f.removals,
+      binary: f.binary || undefined,
+    });
+  }
+  // Tracked paths git status knows about that the diff did not list (mode-only changes, unborn HEAD).
+  for (const [path, info] of statusMap) {
+    if (files.has(path)) continue;
+    if (info.code === "??") continue;
+    files.set(path, { path, status: statusOf(info.code), additions: 0, removals: 0 });
+  }
+  // Untracked files are new: each is its whole current content.
+  const untracked = ((await git(project, ["-c", "core.quotepath=false", "ls-files", "--others", "--exclude-standard", "-z"])) ?? "").split("\0").filter(Boolean);
+  for (const rel of untracked) {
+    if (files.has(rel)) continue;
+    let additions = 0;
+    let binary = false;
+    try {
+      const full = path.join(project, ...rel.split("/"));
+      const stat = fs.statSync(full);
+      if (stat.isFile() && stat.size <= MAX_UNTRACKED_COUNT_BYTES) {
+        const buf = fs.readFileSync(full);
+        if (buf.subarray(0, Math.min(buf.length, 8000)).includes(0)) binary = true;
+        else additions = countLines(buf);
+      }
+    } catch {
+      // The file vanished between listing and reading; it stays listed with no counts.
+    }
+    files.set(rel, { path: rel, status: "added", additions, removals: 0, binary: binary || undefined });
+  }
+  return { ok: true, branch, files: [...files.values()] };
+}
+
+/** Reads one file's two sides for the review diff. Path is workspace-relative with forward slashes. */
+async function gitReviewFile(project, mode, relPath, status) {
+  if (!isDir(project) || typeof relPath !== "string" || relPath === "") return { ok: false, error: "missing file" };
+  const norm = relPath.replaceAll("\\", "/");
+  if (norm.startsWith("/") || /^[a-zA-Z]:/.test(norm) || norm.split("/").some((part) => part === ".." || part === "")) {
+    return { ok: false, error: "path is outside the project" };
+  }
+  const full = path.join(project, ...norm.split("/"));
+  const root = path.resolve(project);
+  if (!path.resolve(full).startsWith(root + path.sep) && path.resolve(full) !== root) return { ok: false, error: "path is outside the project" };
+  let oldBuf = Buffer.alloc(0);
+  let newBuf = Buffer.alloc(0);
+  let missingNew = false;
+  if (status !== "added") {
+    oldBuf = (await gitBuffer(project, ["show", `HEAD:${norm}`])) ?? Buffer.alloc(0);
+  }
+  if (status !== "deleted") {
+    try {
+      const stat = fs.statSync(full);
+      if (stat.isFile() && stat.size <= MAX_REVIEW_FILE_BYTES * 2) newBuf = fs.readFileSync(full);
+      else if (stat.isFile()) return { ok: true, oldContent: "", newContent: "", binary: false, tooLarge: true, size: stat.size + oldBuf.length };
+    } catch {
+      missingNew = true;
+    }
+  }
+  if (missingNew && status !== "deleted") {
+    newBuf = Buffer.alloc(0);
+  }
+  const oldText = decodeText(oldBuf);
+  const newText = decodeText(newBuf);
+  const binary = oldText.binary || newText.binary;
+  const tooLarge = oldBuf.length + newBuf.length > MAX_REVIEW_FILE_BYTES;
+  if (binary || tooLarge) return { ok: true, oldContent: "", newContent: "", binary, tooLarge, size: oldBuf.length + newBuf.length };
+  return { ok: true, oldContent: oldText.text, newContent: newText.text, binary: false, tooLarge: false };
+}
+
+async function gitInitialize(project) {
+  if (!isDir(project)) return { ok: false, error: "not a folder" };
+  const out = await git(project, ["init"]);
+  return { ok: out !== null };
+}
+
 const favicons = new Map();
 
 /** Pages may not reach the web, so favicons come through here, size-limited. */
@@ -76,6 +246,7 @@ async function favicon(host) {
 
 /** @param {{origin: () => string, version: () => string, moveToProject: (win: BrowserWindow, p: string) => BrowserWindow}} ctx */
 const MAX_SAVE_CHARS = 8 * 1024 * 1024;
+const MAX_IMPORT_FILE_BYTES = 32 * 1024 * 1024;
 
 function register(ctx) {
   const trusted = (event) => {
@@ -113,6 +284,8 @@ function register(ctx) {
     platform: process.platform,
     packaged: app.isPackaged,
     electron: process.versions.electron,
+    userData: app.getPath("userData"),
+    logs: path.join(app.getPath("userData"), "startup.log"),
   }));
   handle("atlas:theme-set", (_e, theme) => {
     if (prefs.setTheme(theme)) nativeTheme.themeSource = theme;
@@ -122,11 +295,16 @@ function register(ctx) {
   });
   handle("atlas:ui-set", (_e, key, value) => prefs.setUI(key, value));
   handle("atlas:git-status", (_e, project) => gitStatus(project));
+  handle("atlas:git-review", (_e, project, source) => (source === "git" || source == null ? gitWorkingChanges(project) : Promise.resolve({ ok: false, error: "unknown review source" })));
+  handle("atlas:git-file", (_e, project, source, relPath, status) =>
+    source === "git" || source == null ? gitReviewFile(project, source, relPath, status) : Promise.resolve({ ok: false, error: "unknown review source" }),
+  );
+  handle("atlas:git-init", (_e, project) => gitInitialize(project));
   handle("atlas:favicon", (_e, host) => favicon(host));
   handle("atlas:notify", (event, note) => {
     if (!Notification.isSupported() || typeof note !== "object" || note === null) return;
     const win = BrowserWindow.fromWebContents(event.sender);
-    const shown = new Notification({ title: String(note.title).slice(0, 120), body: String(note.body).slice(0, 240), silent: false });
+    const shown = new Notification({ title: String(note.title).slice(0, 120), body: String(note.body).slice(0, 240), silent: note.silent === true });
     shown.on("click", () => {
       if (!win || win.isDestroyed()) return;
       if (win.isMinimized()) win.restore();
@@ -147,6 +325,32 @@ function register(ctx) {
     const win = BrowserWindow.fromWebContents(event.sender);
     const result = await dialog.showOpenDialog(win, { properties: ["openDirectory", "createDirectory"] });
     return result.canceled ? "" : (result.filePaths[0] ?? "");
+  });
+  // Reads a text file the person chose (a chat export to import). The file is
+  // never written and its size is bounded before it is read into memory.
+  handle("atlas:pick-file", async (event, options) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const opts = typeof options === "object" && options !== null ? options : {};
+    const title = typeof opts.title === "string" ? opts.title.slice(0, 120) : "Choose a file";
+    const extensions = Array.isArray(opts.extensions)
+      ? opts.extensions.filter((x) => typeof x === "string" && /^[a-z0-9]+$/i.test(x)).slice(0, 10)
+      : [];
+    const result = await dialog.showOpenDialog(win, {
+      title,
+      properties: ["openFile"],
+      filters: extensions.length > 0 ? [{ name: extensions.join(", ").toUpperCase(), extensions }] : undefined,
+    });
+    if (result.canceled || !result.filePaths[0]) return null;
+    const file = result.filePaths[0];
+    try {
+      const stat = await fs.promises.stat(file);
+      if (!stat.isFile()) return null;
+      if (stat.size > MAX_IMPORT_FILE_BYTES) return { error: "too-big" };
+      const content = await fs.promises.readFile(file, "utf8");
+      return { name: path.basename(file), content };
+    } catch {
+      return { error: "unreadable" };
+    }
   });
   handle("atlas:open-project", (event, project) => {
     if (!isDir(project)) return false;

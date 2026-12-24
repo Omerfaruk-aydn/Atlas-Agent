@@ -9,6 +9,18 @@ import type {
   Catalog,
   ConnectionSave,
   ConnectionView,
+  DebugCase,
+  DebugCaseSummary,
+  DebugEvidence,
+  DebugFix,
+  DebugHypothesis,
+  DebugInvestigation,
+  DebugOverview,
+  DebugRootCause,
+  DebugRun,
+  DebugRunOutcome,
+  DebugRunSummary,
+  DebugTopic,
   DirectoryListing,
   FileContent,
   HistoryFile,
@@ -23,6 +35,33 @@ import type {
   RemoteStartOptions,
   RemoteStatus,
   Session,
+  SecurityCoverage,
+  SecurityGraph,
+  SecurityDeliveryResult,
+  SecurityFindingView,
+  SecurityIntegrationConfig,
+  SecurityNotificationTarget,
+  SecurityOOBConfig,
+  SecurityOverview,
+  SecurityPlan,
+  SecurityProgram,
+  SecurityProgramState,
+  SecurityRetestResult,
+  SecurityRun,
+  SecurityScope,
+  SecurityScriptInfo,
+  SecurityScriptList,
+  SecurityTemplate,
+  SecurityTriageRecord,
+  SecurityTriageUpdate,
+  SecurityTopic,
+  SecurityTrafficLog,
+  SecurityTrafficLogSummary,
+  SecurityValidationOutcome,
+  SageOverview,
+  SagePersona,
+  SagePersonaInput,
+  SageSettingsPatch,
   Settings,
   SlashCommand,
   SwarmMember,
@@ -248,6 +287,107 @@ export const api = {
     sel: { type: "large" | "small"; provider: string; model: string; reasoning_effort?: string; think?: boolean; scope: "global" | "workspace" },
   ) => request<Catalog>("POST", ws(id, "/models"), sel),
   settings: (id: string) => request<Settings>("GET", ws(id, "/settings")),
+  sage: (id: string, sessionID = "") =>
+    request<SageOverview>("GET", ws(id, `/sage${sessionID ? `?session_id=${encodeURIComponent(sessionID)}` : ""}`)),
+  updateSage: (id: string, patch: SageSettingsPatch) => request<SageOverview>("POST", ws(id, "/sage"), patch),
+  saveSagePersona: (id: string, input: SagePersonaInput) => request<SagePersona>("POST", ws(id, "/sage/personas"), input),
+  deleteSagePersona: (id: string, name: string, scope = "") =>
+    request<void>("DELETE", ws(id, `/sage/personas/${encodeURIComponent(name)}${scope ? `?scope=${encodeURIComponent(scope)}` : ""}`)),
+  security: (id: string) => request<SecurityOverview>("GET", ws(id, "/security")),
+  saveSecurityScope: (id: string, scope: SecurityScope) => request<SecurityScope>("PUT", ws(id, "/security/scope"), scope),
+  startSecurityRun: (id: string, body: Record<string, unknown>) => request<SecurityRun>("POST", ws(id, "/security/run"), body),
+  securityRun: (id: string, rid: string) => request<SecurityRun>("GET", ws(id, `/security/runs/${encodeURIComponent(rid)}`)),
+  securityReference: (id: string, query = "") =>
+    request<SecurityTopic[]>("GET", ws(id, `/security/reference?q=${encodeURIComponent(query)}&limit=20`)),
+  securityTopic: (id: string, topic: string) =>
+    request<SecurityTopic>("GET", ws(id, `/security/reference/${encodeURIComponent(topic)}`)),
+  securityGraph: (id: string) => request<SecurityGraph>("GET", ws(id, "/security/graph")),
+  securityCoverage: (id: string) => request<SecurityCoverage>("GET", ws(id, "/security/coverage")),
+  securityTemplates: (id: string) => request<SecurityTemplate[]>("GET", ws(id, "/security/templates")),
+  securityPlans: (id: string) => request<SecurityPlan[]>("GET", ws(id, "/security/plans?limit=20")),
+  createSecurityPlan: (id: string, body: Record<string, unknown>) =>
+    request<SecurityPlan>("POST", ws(id, "/security/plans"), body),
+  runSecurityPlan: (id: string, pid: string) =>
+    request<SecurityPlan>("POST", ws(id, `/security/plans/${encodeURIComponent(pid)}/run`), {}),
+  securityPlan: (id: string, pid: string) =>
+    request<SecurityPlan>("GET", ws(id, `/security/plans/${encodeURIComponent(pid)}`)),
+  cancelSecurityPlan: (id: string, pid: string) =>
+    request<{ plan_id: string; status: string }>("POST", ws(id, `/security/plans/${encodeURIComponent(pid)}/cancel`), {}),
+  securityReportUrl: (id: string, rid: string, format: string) =>
+    ws(id, `/security/runs/${encodeURIComponent(rid)}/report?format=${encodeURIComponent(format)}`),
+  securityIntegrations: (id: string) => request<SecurityIntegrationConfig>("GET", ws(id, "/security/integrations")),
+  saveSecurityNotification: (id: string, body: Partial<SecurityNotificationTarget>) =>
+    request<SecurityIntegrationConfig>("POST", ws(id, "/security/notifications"), body),
+  deleteSecurityNotification: (id: string, nid: string) =>
+    request<SecurityIntegrationConfig>("DELETE", ws(id, `/security/notifications/${encodeURIComponent(nid)}`)),
+  setSecurityNotificationEnabled: (id: string, nid: string, enabled: boolean) =>
+    request<SecurityIntegrationConfig>("POST", ws(id, `/security/notifications/${encodeURIComponent(nid)}/${enabled ? "enable" : "disable"}`), {}),
+  testSecurityNotification: (id: string, nid: string) =>
+    request<SecurityDeliveryResult>("POST", ws(id, `/security/notifications/${encodeURIComponent(nid)}/test`), {}),
+  saveSecurityOOB: (id: string, body: SecurityOOBConfig) =>
+    request<SecurityOOBConfig>("PUT", ws(id, "/security/oob"), body),
+  securityRunFindings: (id: string, rid: string) =>
+    request<SecurityFindingView[]>("GET", ws(id, `/security/runs/${encodeURIComponent(rid)}/findings`)),
+  securityProgram: (id: string) => request<SecurityProgramState>("GET", ws(id, "/security/program")),
+  saveSecurityProgram: (id: string, program: SecurityProgram, sync = false) =>
+    request<SecurityProgramState>("PUT", ws(id, `/security/program${sync ? "?sync=1" : ""}`), program),
+  syncSecurityProgram: (id: string) =>
+    request<{ program: SecurityProgram; scope: SecurityScope }>("POST", ws(id, "/security/program/sync"), {}),
+  securityTriage: (id: string) => request<SecurityTriageRecord[]>("GET", ws(id, "/security/triage")),
+  updateSecurityTriage: (id: string, runID: string, findingID: string, update: SecurityTriageUpdate) =>
+    request<SecurityTriageRecord>("PUT", ws(id, `/security/runs/${encodeURIComponent(runID)}/findings/${encodeURIComponent(findingID)}/triage`), update),
+  validateSecurityFinding: (id: string, runID: string, findingID: string, body: Record<string, unknown>) =>
+    request<SecurityValidationOutcome>("POST", ws(id, `/security/runs/${encodeURIComponent(runID)}/findings/${encodeURIComponent(findingID)}/validate`), body),
+  retestSecurityRun: (id: string, runID: string, body: Record<string, unknown>) =>
+    request<SecurityRetestResult>("POST", ws(id, `/security/runs/${encodeURIComponent(runID)}/retest`), body),
+  securityScripts: (id: string) => request<SecurityScriptList>("GET", ws(id, "/security/scripts")),
+  saveSecurityScript: (id: string, name: string, content: string) =>
+    request<SecurityScriptInfo>("PUT", ws(id, `/security/scripts/${encodeURIComponent(name)}`), { content }),
+  deleteSecurityScript: (id: string, name: string) =>
+    request<{ removed: string; scripts: SecurityScriptInfo[] }>("DELETE", ws(id, `/security/scripts/${encodeURIComponent(name)}`)),
+  securityTrafficLogs: (id: string) => request<SecurityTrafficLogSummary[]>("GET", ws(id, "/security/traffic?limit=20")),
+  securityTrafficLog: (id: string, tid: string) =>
+    request<SecurityTrafficLog>("GET", ws(id, `/security/traffic/${encodeURIComponent(tid)}`)),
+  deleteSecurityTrafficLog: (id: string, tid: string) =>
+    request<{ removed: string }>("DELETE", ws(id, `/security/traffic/${encodeURIComponent(tid)}`)),
+  debugOverview: (id: string) => request<DebugOverview>("GET", ws(id, "/debug")),
+  debugCases: (id: string, query = "") => request<DebugCaseSummary[]>("GET", ws(id, `/debug/cases${query ? `?${query}` : ""}`)),
+  createDebugCase: (id: string, body: Record<string, unknown>) => request<DebugCase>("POST", ws(id, "/debug/cases"), body),
+  debugCase: (id: string, cid: string) => request<DebugCase>("GET", ws(id, `/debug/cases/${encodeURIComponent(cid)}`)),
+  updateDebugCase: (id: string, cid: string, body: Record<string, unknown>) =>
+    request<DebugCase>("PUT", ws(id, `/debug/cases/${encodeURIComponent(cid)}`), body),
+  deleteDebugCase: (id: string, cid: string) =>
+    request<{ removed: string }>("DELETE", ws(id, `/debug/cases/${encodeURIComponent(cid)}`)),
+  addDebugNote: (id: string, cid: string, text: string) =>
+    request<DebugCase>("POST", ws(id, `/debug/cases/${encodeURIComponent(cid)}/notes`), { text }),
+  addDebugEvidence: (id: string, cid: string, body: Record<string, unknown>) =>
+    request<{ case: DebugCase; evidence: DebugEvidence }>("POST", ws(id, `/debug/cases/${encodeURIComponent(cid)}/evidence`), body),
+  addDebugHypothesis: (id: string, cid: string, body: Record<string, unknown>) =>
+    request<{ case: DebugCase; hypothesis: DebugHypothesis }>("POST", ws(id, `/debug/cases/${encodeURIComponent(cid)}/hypotheses`), body),
+  decideDebugHypothesis: (id: string, cid: string, hid: string, body: Record<string, unknown>) =>
+    request<{ case: DebugCase; hypothesis: DebugHypothesis }>(
+      "PUT",
+      ws(id, `/debug/cases/${encodeURIComponent(cid)}/hypotheses/${encodeURIComponent(hid)}`),
+      body,
+    ),
+  setDebugRootCause: (id: string, cid: string, body: Record<string, unknown>) =>
+    request<{ case: DebugCase; root_cause: DebugRootCause }>("PUT", ws(id, `/debug/cases/${encodeURIComponent(cid)}/root-cause`), body),
+  setDebugFix: (id: string, cid: string, body: Record<string, unknown>) =>
+    request<{ case: DebugCase; fix: DebugFix }>("PUT", ws(id, `/debug/cases/${encodeURIComponent(cid)}/fix`), body),
+  runDebug: (id: string, cid: string, body: Record<string, unknown>) =>
+    request<DebugRunOutcome>("POST", ws(id, cid ? `/debug/cases/${encodeURIComponent(cid)}/runs` : "/debug/runs"), body),
+  debugRuns: (id: string, caseID = "") =>
+    request<DebugRunSummary[]>("GET", ws(id, `/debug/runs?limit=30${caseID ? `&case_id=${encodeURIComponent(caseID)}` : ""}`)),
+  debugRun: (id: string, rid: string) => request<DebugRun>("GET", ws(id, `/debug/runs/${encodeURIComponent(rid)}`)),
+  debugReportUrl: (id: string, cid: string, format: string) =>
+    ws(id, `/debug/cases/${encodeURIComponent(cid)}/report?format=${encodeURIComponent(format)}`),
+  debugSimilar: (id: string, cid: string) =>
+    request<DebugCaseSummary[]>("GET", ws(id, `/debug/cases/${encodeURIComponent(cid)}/similar`)),
+  debugReference: (id: string, query = "") =>
+    request<DebugTopic[]>("GET", ws(id, `/debug/reference?limit=30&q=${encodeURIComponent(query)}`)),
+  debugTopic: (id: string, topic: string) =>
+    request<DebugTopic>("GET", ws(id, `/debug/reference/${encodeURIComponent(topic)}`)),
+  debugDap: (id: string) => request<DebugInvestigation[]>("GET", ws(id, "/debug/dap")),
   startAccountLogin: (id: string, provider: string) => request<AccountLogin>("POST", accountLoginPath(id, provider), {}),
   accountLogin: (id: string, provider: string) => request<AccountLogin>("GET", accountLoginPath(id, provider)),
   cancelAccountLogin: (id: string, provider: string) => request<void>("DELETE", accountLoginPath(id, provider)),

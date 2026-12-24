@@ -322,7 +322,6 @@ func (a *sessionAgent) diffFindings(ledger *evaluatorLedger) (weakened, leftover
 		if opts.DiffHygieneEnabled() && !workplan.IsPlanFile(c.path) {
 			leftovers = append(leftovers, hygieneFindings(c)...)
 			leftovers = append(leftovers, craftsmanshipFindings(c)...)
-			leftovers = append(leftovers, threejsCraftFindings(c)...)
 		}
 	}
 	if ledger.lastEdit > 0 && len(ledger.commands) > 0 && opts.CheckGuardEnabled() {

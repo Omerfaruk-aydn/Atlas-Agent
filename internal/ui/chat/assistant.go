@@ -687,19 +687,20 @@ func (a *AssistantMessageItem) thinkingSummary(source string, width int) string 
 }
 
 func (a *AssistantMessageItem) renderThinking(thinking string, width int) string {
-	// Finished + collapsed: one-line summary instead of the raw tail.
-	// Active thinking and expanded views keep the full box.
+	// Finished + collapsed: a single "Thought <duration>" line with no
+	// preview text and no expand hint. Active thinking and expanded views
+	// keep the full box.
 	if a.thinkingViewMode == thinkingCollapsed && !a.message.IsThinking() {
-		if summary := a.thinkingSummary(thinking, max(10, width-24)); summary != "" {
-			head := a.sty.Messages.ThinkingFooterTitle.Render(a.sty.Text("Thought"))
-			dur := ""
-			if d := a.message.ThinkingDuration(); d.String() != "0s" {
-				dur = " " + a.sty.Messages.ThinkingFooterDuration.Render(d.String()) + " ·"
-			}
-			line := head + dur + " " + a.sty.Messages.ThinkingTruncationHint.Render(summary+"  [space]")
-			a.thinkingBoxHeight = 1
-			return a.sty.Messages.ThinkingBox.Width(width).Render(line)
+		if strings.TrimSpace(thinking) == "" {
+			return ""
 		}
+		head := a.sty.Messages.ThinkingFooterTitle.Render(a.sty.Text("Thought"))
+		line := head
+		if d := a.message.ThinkingDuration(); d.String() != "0s" {
+			line += " " + a.sty.Messages.ThinkingFooterDuration.Render(d.String())
+		}
+		a.thinkingBoxHeight = 1
+		return line
 	}
 	renderer := common.QuietMarkdownRenderer(a.sty, width)
 	rendered := a.streamingThinking.Render(thinking, width, renderer)

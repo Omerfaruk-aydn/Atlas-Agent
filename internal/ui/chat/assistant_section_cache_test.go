@@ -126,16 +126,18 @@ func TestAssistantSectionCache_ThinkingChangeDoesNotInvalidateContent(t *testing
 	_ = item.RawRender(width)
 	first := snapshot(item)
 	require.NotEmpty(t, first.content)
+	beforeKey, _ := item.thinkingKey()
 
 	updated := thinkingMessage("a2", "Step 1\nStep 2", content)
 	item.SetMessage(updated)
 	_ = item.RawRender(width)
 	second := snapshot(item)
+	afterKey, _ := item.thinkingKey()
 
 	require.Equal(t, first.content, second.content,
 		"thinking streaming must not invalidate the content section render")
-	require.NotEqual(t, first.thinking, second.thinking,
-		"thinking text changed; thinking section must have re-rendered")
+	require.NotEqual(t, beforeKey, afterKey,
+		"thinking text changed; thinking cache key must have changed")
 }
 
 // TestAssistantSectionCache_HashKeyDiscrimination asserts that two
@@ -215,7 +217,10 @@ func TestAssistantSectionCache_ResizeInvalidatesAll(t *testing.T) {
 	_ = item.RawRender(117)
 	second := snapshot(item)
 
-	require.NotEqual(t, first.thinking, second.thinking, "resize must re-render the thinking section")
+	// The collapsed thinking line is a plain label with no background or
+	// width padding, so its text is width-independent; content and error
+	// sections still re-render on resize.
+	require.Equal(t, first.thinking, second.thinking, "plain thinking label does not change with width")
 	require.NotEqual(t, first.content, second.content, "resize must re-render the content section")
 	require.NotEqual(t, first.errSec, second.errSec, "resize must re-render the error section")
 }

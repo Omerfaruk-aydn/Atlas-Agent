@@ -817,7 +817,7 @@ func TestConfig_setupAgentsWithNoDisabledTools(t *testing.T) {
 
 	taskAgent, ok := cfg.Agents[AgentTask]
 	require.True(t, ok)
-	assert.Equal(t, []string{"lsp_symbols", "lsp_definition", "lsp_call_hierarchy", "glob", "grep", "ls", "session_read", "recall", "session_search", "sourcegraph", "design_search", "usage", "view", "video"}, taskAgent.AllowedTools)
+	assert.Equal(t, []string{"lsp_symbols", "lsp_definition", "lsp_call_hierarchy", "glob", "grep", "ls", "session_read", "recall", "session_search", "sourcegraph", "security_reference", "security_results", "debug_results", "usage", "view", "video"}, taskAgent.AllowedTools)
 }
 
 func TestConfig_setupAgentsRoutesAgentModelsWhenSet(t *testing.T) {
@@ -876,11 +876,11 @@ func TestConfig_setupAgentsWithDisabledTools(t *testing.T) {
 	coderAgent, ok := cfg.Agents[AgentCoder]
 	require.True(t, ok)
 
-	assert.Equal(t, []string{"agent", "agent_result", "bash", "goal", "atlas_info", "atlas_config", "atlas_logs", "job_output", "job_kill", "exit_plan_mode", "enter_plan_mode", "image_compare", "image_generate", "pdf_render", "multiedit", "lsp_diagnostics", "lsp_references", "lsp_restart", "lsp_symbols", "lsp_definition", "lsp_call_hierarchy", "lsp_rename", "lsp_rename_file", "lsp_replace_symbol", "lsp_edit_plan", "fetch", "agentic_fetch", "orchestrate", "debate", "delegate", "script", "vibe", "facts", "inspect_file", "glob", "ls", "mailbox", "memory", "question", "request_permission", "session_read", "recall", "session_search", "issues", "knowledge", "skill_manage", "walkthrough", "sourcegraph", "todos", "design_search", "design_system", "design_canvas", "workflow", "verify", "project_map", "project_model", "tool_search", "code_query", "bug_reproduce", "repro_minimize", "benchmark_compare", "failure_history", "api_probe", "a11y_audit", "interaction_audit", "visual_diff", "context_select", "test_select", "contract_diff", "requirement_trace", "migration_rehearse", "rehearse", "mutation_test", "worktree", "ui_verify", "stress_journey", "undo_feature", "handover", "time_lab", "dataset_forge", "assumption_check", "data_boundary", "cli_bridge", "scenario", "usage", "view", "video", "write", "list_mcp_resources", "read_mcp_resource", "slack", "discord", "github", "notion", "google_workspace", "outlook", "browser", "debugger", "computer", "isolated_desktop", "android", "remote_node", "screen_mark", "remote_support", "app_loop", "integrations", "local_app", "blender", "install_security_audit", "verify_3d", "assets_3d", "design_sync", "skill_recorder", "incident_autopsy", "invariant_forge", "harness_tune", "supply_chain", "proof", "arbitrage_status", "debug_investigate", "debug_ask", "agent_jobs", "task_board", "source_memory", "attempt", "tool_pipeline", "team_send", "team_read", "dead_code", "type_hierarchy", "import_graph", "impact_analysis", "code_metrics", "todo_scan", "api_surface", "anti_pattern_scan", "security_scan", "security_verify", "generate_docstring", "generate_tests", "semantic_code_search", "metric_export", "env_var_audit", "scan_secrets", "test_run", "coverage_report", "lint_run", "dep_audit", "docker_build_explain", "k8s_manifest_lint", "terraform_lint", "ci_cd_pipeline_debugger", "cloud_resource_costs", "log_tail", "git_status", "git_log", "git_blame", "git_diff", "git_branches", "changelog_gen", "pr_describe", "pre_commit_guard", "git_conventional_commit", "git_conflict_resolver", "audit_trail", "git_commit_split", "github_pr_view", "doc_index", "call_owner", "call_status", "call_history", "call_transcript", "site_monitor", "swarm_control", "mode_switch"}, coderAgent.AllowedTools)
+	assert.Equal(t, []string{"agent", "agent_result", "bash", "goal", "atlas_info", "atlas_config", "atlas_logs", "job_output", "job_kill", "exit_plan_mode", "enter_plan_mode", "image_compare", "image_generate", "pdf_render", "multiedit", "lsp_diagnostics", "lsp_references", "lsp_restart", "lsp_symbols", "lsp_definition", "lsp_call_hierarchy", "lsp_rename", "lsp_rename_file", "lsp_replace_symbol", "lsp_edit_plan", "fetch", "agentic_fetch", "orchestrate", "debate", "delegate", "script", "vibe", "facts", "inspect_file", "glob", "ls", "mailbox", "memory", "question", "request_permission", "session_read", "recall", "session_search", "issues", "knowledge", "skill_manage", "walkthrough", "sourcegraph", "todos", "design_system", "design_canvas", "workflow", "plan", "spec", "verify", "project_map", "project_model", "tool_search", "code_query", "bug_reproduce", "repro_minimize", "benchmark_compare", "failure_history", "api_probe", "security_scope", "security_run", "security_reference", "security_results", "debug_case", "debug_run", "debug_results", "a11y_audit", "interaction_audit", "visual_diff", "context_select", "test_select", "contract_diff", "requirement_trace", "migration_rehearse", "rehearse", "mutation_test", "worktree", "ui_verify", "stress_journey", "undo_feature", "handover", "time_lab", "dataset_forge", "assumption_check", "data_boundary", "cli_bridge", "scenario", "usage", "view", "video", "write", "list_mcp_resources", "read_mcp_resource", "slack", "discord", "github", "notion", "google_workspace", "outlook", "browser", "debugger", "computer", "screen_annotate", "isolated_desktop", "android", "remote_node", "screen_mark", "remote_support", "app_loop", "integrations", "local_app", "blender", "install_security_audit", "verify_3d", "assets_3d", "design_sync", "skill_recorder", "incident_autopsy", "invariant_forge", "harness_tune", "supply_chain", "proof", "arbitrage_status", "debug_investigate", "debug_ask", "agent_jobs", "task_board", "source_memory", "attempt", "tool_pipeline", "team_send", "team_read", "dead_code", "type_hierarchy", "import_graph", "impact_analysis", "code_metrics", "todo_scan", "api_surface", "anti_pattern_scan", "security_scan", "security_verify", "generate_docstring", "generate_tests", "semantic_code_search", "metric_export", "env_var_audit", "scan_secrets", "test_run", "coverage_report", "lint_run", "dep_audit", "docker_build_explain", "k8s_manifest_lint", "terraform_lint", "ci_cd_pipeline_debugger", "cloud_resource_costs", "log_tail", "git_status", "git_log", "git_blame", "git_diff", "git_branches", "changelog_gen", "pr_describe", "pre_commit_guard", "git_conventional_commit", "git_conflict_resolver", "audit_trail", "git_commit_split", "github_pr_view", "doc_index", "call_owner", "call_status", "call_history", "call_transcript", "site_monitor", "swarm_control", "mode_switch", "sage_control"}, coderAgent.AllowedTools)
 
 	taskAgent, ok := cfg.Agents[AgentTask]
 	require.True(t, ok)
-	assert.Equal(t, []string{"lsp_symbols", "lsp_definition", "lsp_call_hierarchy", "glob", "ls", "session_read", "recall", "session_search", "sourcegraph", "design_search", "usage", "view", "video"}, taskAgent.AllowedTools)
+	assert.Equal(t, []string{"lsp_symbols", "lsp_definition", "lsp_call_hierarchy", "glob", "ls", "session_read", "recall", "session_search", "sourcegraph", "security_reference", "security_results", "debug_results", "usage", "view", "video"}, taskAgent.AllowedTools)
 }
 
 func TestConfig_setupAgentsWithEveryReadOnlyToolDisabled(t *testing.T) {
@@ -897,7 +897,9 @@ func TestConfig_setupAgentsWithEveryReadOnlyToolDisabled(t *testing.T) {
 				"session_read",
 				"session_search",
 				"sourcegraph",
-				"design_search",
+				"security_reference",
+				"security_results",
+				"debug_results",
 				"usage",
 				"view",
 				"video",
@@ -908,7 +910,7 @@ func TestConfig_setupAgentsWithEveryReadOnlyToolDisabled(t *testing.T) {
 	cfg.SetupAgents()
 	coderAgent, ok := cfg.Agents[AgentCoder]
 	require.True(t, ok)
-	assert.Equal(t, []string{"agent", "agent_result", "bash", "goal", "atlas_info", "atlas_config", "atlas_logs", "job_output", "job_kill", "download", "edit", "exit_plan_mode", "enter_plan_mode", "image_compare", "image_generate", "pdf_render", "multiedit", "lsp_diagnostics", "lsp_references", "lsp_restart", "lsp_rename", "lsp_rename_file", "lsp_replace_symbol", "lsp_edit_plan", "fetch", "agentic_fetch", "orchestrate", "debate", "delegate", "script", "vibe", "facts", "inspect_file", "mailbox", "memory", "question", "request_permission", "issues", "knowledge", "skill_manage", "walkthrough", "todos", "design_system", "design_canvas", "workflow", "verify", "project_map", "project_model", "tool_search", "code_query", "bug_reproduce", "repro_minimize", "benchmark_compare", "failure_history", "api_probe", "a11y_audit", "interaction_audit", "visual_diff", "context_select", "test_select", "contract_diff", "requirement_trace", "migration_rehearse", "rehearse", "mutation_test", "worktree", "ui_verify", "stress_journey", "undo_feature", "handover", "time_lab", "dataset_forge", "assumption_check", "data_boundary", "cli_bridge", "scenario", "write", "list_mcp_resources", "read_mcp_resource", "slack", "discord", "github", "notion", "google_workspace", "outlook", "browser", "debugger", "computer", "isolated_desktop", "android", "remote_node", "screen_mark", "remote_support", "app_loop", "integrations", "local_app", "blender", "install_security_audit", "verify_3d", "assets_3d", "design_sync", "skill_recorder", "incident_autopsy", "invariant_forge", "harness_tune", "supply_chain", "proof", "arbitrage_status", "debug_investigate", "debug_ask", "agent_jobs", "task_board", "source_memory", "attempt", "tool_pipeline", "team_send", "team_read", "dead_code", "type_hierarchy", "import_graph", "impact_analysis", "code_metrics", "todo_scan", "api_surface", "anti_pattern_scan", "security_scan", "security_verify", "generate_docstring", "generate_tests", "semantic_code_search", "metric_export", "env_var_audit", "scan_secrets", "test_run", "coverage_report", "lint_run", "dep_audit", "docker_build_explain", "k8s_manifest_lint", "terraform_lint", "ci_cd_pipeline_debugger", "cloud_resource_costs", "log_tail", "git_status", "git_log", "git_blame", "git_diff", "git_branches", "changelog_gen", "pr_describe", "pre_commit_guard", "git_conventional_commit", "git_conflict_resolver", "audit_trail", "git_commit_split", "github_pr_view", "doc_index", "call_owner", "call_status", "call_history", "call_transcript", "site_monitor", "swarm_control", "mode_switch"}, coderAgent.AllowedTools)
+	assert.Equal(t, []string{"agent", "agent_result", "bash", "goal", "atlas_info", "atlas_config", "atlas_logs", "job_output", "job_kill", "download", "edit", "exit_plan_mode", "enter_plan_mode", "image_compare", "image_generate", "pdf_render", "multiedit", "lsp_diagnostics", "lsp_references", "lsp_restart", "lsp_rename", "lsp_rename_file", "lsp_replace_symbol", "lsp_edit_plan", "fetch", "agentic_fetch", "orchestrate", "debate", "delegate", "script", "vibe", "facts", "inspect_file", "mailbox", "memory", "question", "request_permission", "issues", "knowledge", "skill_manage", "walkthrough", "todos", "design_system", "design_canvas", "workflow", "plan", "spec", "verify", "project_map", "project_model", "tool_search", "code_query", "bug_reproduce", "repro_minimize", "benchmark_compare", "failure_history", "api_probe", "security_scope", "security_run", "debug_case", "debug_run", "a11y_audit", "interaction_audit", "visual_diff", "context_select", "test_select", "contract_diff", "requirement_trace", "migration_rehearse", "rehearse", "mutation_test", "worktree", "ui_verify", "stress_journey", "undo_feature", "handover", "time_lab", "dataset_forge", "assumption_check", "data_boundary", "cli_bridge", "scenario", "write", "list_mcp_resources", "read_mcp_resource", "slack", "discord", "github", "notion", "google_workspace", "outlook", "browser", "debugger", "computer", "screen_annotate", "isolated_desktop", "android", "remote_node", "screen_mark", "remote_support", "app_loop", "integrations", "local_app", "blender", "install_security_audit", "verify_3d", "assets_3d", "design_sync", "skill_recorder", "incident_autopsy", "invariant_forge", "harness_tune", "supply_chain", "proof", "arbitrage_status", "debug_investigate", "debug_ask", "agent_jobs", "task_board", "source_memory", "attempt", "tool_pipeline", "team_send", "team_read", "dead_code", "type_hierarchy", "import_graph", "impact_analysis", "code_metrics", "todo_scan", "api_surface", "anti_pattern_scan", "security_scan", "security_verify", "generate_docstring", "generate_tests", "semantic_code_search", "metric_export", "env_var_audit", "scan_secrets", "test_run", "coverage_report", "lint_run", "dep_audit", "docker_build_explain", "k8s_manifest_lint", "terraform_lint", "ci_cd_pipeline_debugger", "cloud_resource_costs", "log_tail", "git_status", "git_log", "git_blame", "git_diff", "git_branches", "changelog_gen", "pr_describe", "pre_commit_guard", "git_conventional_commit", "git_conflict_resolver", "audit_trail", "git_commit_split", "github_pr_view", "doc_index", "call_owner", "call_status", "call_history", "call_transcript", "site_monitor", "swarm_control", "mode_switch", "sage_control"}, coderAgent.AllowedTools)
 
 	taskAgent, ok := cfg.Agents[AgentTask]
 	require.True(t, ok)
@@ -2227,7 +2229,7 @@ func TestConfig_configureProviders_ProviderHeaderResolveError(t *testing.T) {
 		Providers: csync.NewMapFrom(map[string]ProviderConfig{
 			"openai": {
 				ExtraHeaders: map[string]string{
-					// Failing $(...) — inner command exits 1. Must
+					// Failing $(...) â€” inner command exits 1. Must
 					// propagate as an error, not a silent truncation.
 					"X-Broken": "$(false)",
 				},
@@ -2250,7 +2252,7 @@ func TestConfig_configureProviders_ProviderHeaderResolveError(t *testing.T) {
 // TestConfig_configureProviders_CatwalkDefaultWithUnsetVarLoads
 // verifies that a Catwalk-style default header like
 // "OpenAI-Organization": "$OPENAI_ORG_ID" loads cleanly under lenient
-// nounset (unset → "" → header dropped), and does not fail the load
+// nounset (unset â†’ "" â†’ header dropped), and does not fail the load
 // or leave the literal template on the wire.
 func TestConfig_configureProviders_CatwalkDefaultWithUnsetVarLoads(t *testing.T) {
 	knownProviders := []catwalk.Provider{
@@ -2353,7 +2355,7 @@ func TestConfig_configureProviders_EchoEmptyHeaderDropped(t *testing.T) {
 	pc, ok := cfg.Providers.Get("openai")
 	require.True(t, ok)
 	_, present := pc.ExtraHeaders["X-Empty"]
-	require.False(t, present, "$(echo) → empty → header must be dropped")
+	require.False(t, present, "$(echo) â†’ empty â†’ header must be dropped")
 	require.Equal(t, "present", pc.ExtraHeaders["X-Kept"])
 }
 
@@ -2362,12 +2364,12 @@ func TestConfig_configureProviders_EchoEmptyHeaderDropped(t *testing.T) {
 // ("", nil) rather than ("", err), and the existing
 // `v == "" || err != nil` skip path at load.go:331 still drops the
 // provider. The slog.Warn line is emitted on the same
-// path but is not asserted here — internal/config/load_test.go's
+// path but is not asserted here â€” internal/config/load_test.go's
 // TestMain replaces the default slog handler with an io.Discard
 // writer, so capturing that log line would require mid-test handler
 // swapping and a sync.Mutex dance that adds more flake surface than
 // signal. The observable outcome (provider absent from the map) is
-// what downstream code — model picker, agent wiring — actually reads,
+// what downstream code â€” model picker, agent wiring â€” actually reads,
 // so that's what we pin.
 func TestConfig_configureProviders_UnsetAPIKeySkipsProvider(t *testing.T) {
 	knownProviders := []catwalk.Provider{
@@ -2404,8 +2406,8 @@ func TestConfig_configureProviders_UnsetAPIKeySkipsProvider(t *testing.T) {
 }
 
 // TestConfig_configureProviders_FailingAPIKeyCmdSkipsProvider pins
-// that the two failure modes for APIKey — ("", nil) from an unset var
-// under lenient nounset and ("", err) from a failing $(cmd) — are
+// that the two failure modes for APIKey â€” ("", nil) from an unset var
+// under lenient nounset and ("", err) from a failing $(cmd) â€” are
 // equivalent for the skip outcome at load.go:331. The `v == "" ||
 // err != nil` check fires on either branch; this test locks in that
 // equivalence so a future refactor that splits the check into two
@@ -2442,7 +2444,7 @@ func TestConfig_configureProviders_FailingAPIKeyCmdSkipsProvider(t *testing.T) {
 }
 
 // TestConfig_configureProviders_UnsetAzureEndpointSkipsProvider pins
-// the same contract on the Azure path at load.go:287 — APIEndpoint is
+// the same contract on the Azure path at load.go:287 â€” APIEndpoint is
 // the field that gates Azure and goes through the same
 // `v == "" || err != nil` skip check. Covered here so both branches
 // of the shared skip pattern (APIKey default path and APIEndpoint

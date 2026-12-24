@@ -232,13 +232,16 @@ type listEntry struct {
 	Methods          []string `json:"supportedGenerationMethods"`
 	// Context and output limits, when the endpoint states them. Names
 	// differ by server; none is invented when absent.
-	MaxInputTokens  int64 `json:"max_input_tokens"`
-	MaxTokens       int64 `json:"max_tokens"`
-	ContextWindow   int64 `json:"context_window"`
-	ContextLength   int64 `json:"context_length"`
-	MaxModelLen     int64 `json:"max_model_len"`
-	MaxOutputTokens int64 `json:"max_output_tokens"`
-	MaxCompletion   int64 `json:"max_completion_tokens"`
+	MaxInputTokens      int64 `json:"max_input_tokens"`
+	MaxTokens           int64 `json:"max_tokens"`
+	ContextWindow       int64 `json:"context_window"`
+	ContextLength       int64 `json:"context_length"`
+	ContextWindowTokens int64 `json:"context_window_tokens"`
+	MaxModelLen         int64 `json:"max_model_len"`
+	MaxOutputTokens     int64 `json:"max_output_tokens"`
+	MaxOutputLimit      int64 `json:"maximum_output_tokens"`
+	MaxCompletion       int64 `json:"max_completion_tokens"`
+	MaxOutputLength     int64 `json:"max_output_length"`
 
 	// Reasoning metadata, in whatever shape the server uses.
 	entryReasoning
@@ -281,8 +284,8 @@ func parseModels(typ catwalk.Type, body []byte) ([]catwalk.Model, error) {
 		if display != "" && len(display) <= 200 {
 			m.Name = display
 		}
-		m.ContextWindow = firstPositive(e.MaxInputTokens, e.ContextWindow, e.ContextLength, e.MaxModelLen, e.InputTokenLimit)
-		m.DefaultMaxTokens = firstPositive(e.MaxOutputTokens, e.MaxCompletion, e.OutputTokenLimit)
+		m.ContextWindow = firstPositive(e.MaxInputTokens, e.ContextWindow, e.ContextLength, e.ContextWindowTokens, e.MaxModelLen, e.InputTokenLimit)
+		m.DefaultMaxTokens = firstPositive(e.MaxOutputTokens, e.MaxOutputLimit, e.MaxCompletion, e.OutputTokenLimit, e.MaxOutputLength)
 		if typ == catwalk.TypeAnthropic && m.DefaultMaxTokens == 0 {
 			m.DefaultMaxTokens = firstPositive(e.MaxTokens)
 		}

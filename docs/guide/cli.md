@@ -79,12 +79,20 @@ Providers are *added* by editing the config file, by asking the agent (`atlas_co
 | `atlas-agent skill remove <name>` | Delete a skill. |
 | `atlas-agent mcp list` | List configured MCP servers. |
 | `atlas-agent mcp test` | Check that an MCP server connects and responds. |
+| `atlas-agent mcp serve [--allow-input] [--timeout 30s]` | Expose this computer's desktop to external MCP clients over stdio. Read-only observation plus the guide overlay by default; `--allow-input` adds mouse and keyboard tools. |
 | `atlas-agent lsp list` | Show LSP servers and their state. |
 | `atlas-agent hooks list` | Show configured hooks. |
 | `atlas-agent hooks run <event>` | Fire a hook manually, for testing. |
 
 MCP servers, like providers, are declared in the config file, through the agent (`atlas_config`), or
 in an `atlasrc` shell config (`mcp add ...`) rather than through a CLI subcommand.
+
+The reverse direction is `atlas-agent mcp serve`: it runs Atlas as a stdio MCP server so external
+agents can use the local desktop. By default only `screenshot`, `screen_size`, `cursor_position`,
+`monitors`, `windows`, `inspect` and `annotate` are registered; pass `--allow-input` to also expose
+`move`, `click`, `double_click`, `right_click`, `drag`, `scroll`, `type`, `key` and `hotkey`. Stdout
+carries MCP messages only; logs go to stderr. Example client entry:
+`{"mcpServers":{"atlas-desktop":{"command":"atlas-agent","args":["mcp","serve"]}}}`.
 
 ### Project and workspace
 

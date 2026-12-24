@@ -33,6 +33,22 @@ atlas-agent mcp test      # does it actually connect
 
 Both stdio and HTTP transports are supported, including OAuth-protected servers.
 
+Atlas can also act as an MCP server itself with `atlas-agent mcp serve`, exposing the local Windows
+desktop to external agents such as Claude Code or Codex over stdio:
+
+```bash
+atlas-agent mcp serve                 # read-only observation + guide overlay
+atlas-agent mcp serve --allow-input   # also mouse and keyboard tools
+```
+
+All coordinates are virtual-screen physical pixels matching screenshots. The default tool set is
+`screenshot`, `screen_size`, `cursor_position`, `monitors`, `windows`, `inspect` and `annotate`;
+`--allow-input` adds `move`, `click`, `double_click`, `right_click`, `drag`, `scroll`, `type`, `key`
+and `hotkey`. The `annotate` tool draws the same click-through overlay as the built-in
+`screen_annotate` tool and never takes focus; it supports spotlight cutouts, numbered step
+badges, arrows, underlines, circles, rounded rectangles and glass text labels so an external
+agent can guide the user without touching the input devices.
+
 ### Hooks
 
 Run your own commands at five points in the agent's lifecycle. A hook can allow, deny, or annotate.

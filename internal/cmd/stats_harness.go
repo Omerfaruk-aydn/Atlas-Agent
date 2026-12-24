@@ -46,7 +46,16 @@ from real sessions rather than guesses.`,
 		if gateErr != nil {
 			return gateErr
 		}
-		_, err = fmt.Fprint(cmd.OutOrStdout(), harnessmetrics.Format(harnessmetrics.Summarize(events), since), harnessmetrics.FormatGates(harnessmetrics.SummarizeGates(gates)), harnessmetrics.FormatAblation(harnessmetrics.SummarizeGates(gates)))
+		traceEvents, traceErr := harnessmetrics.LoadTraceEvents(ctx, dataDir, since)
+		if traceErr != nil {
+			return traceErr
+		}
+		_, err = fmt.Fprint(cmd.OutOrStdout(),
+			harnessmetrics.Format(harnessmetrics.Summarize(events), since),
+			harnessmetrics.FormatGates(harnessmetrics.SummarizeGates(gates)),
+			harnessmetrics.FormatAblation(harnessmetrics.SummarizeGates(gates)),
+			harnessmetrics.FormatTraceSummary(harnessmetrics.SummarizeTrace(traceEvents)),
+			harnessmetrics.FormatPhases(harnessmetrics.SummarizePhases(traceEvents)))
 		return err
 	},
 }

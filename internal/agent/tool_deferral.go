@@ -13,6 +13,7 @@ import (
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/agent/tools"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-llm"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/engineering"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/plancore"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/session"
 )
 
@@ -47,7 +48,7 @@ type routingSection struct {
 var routingSections = []routingSection{
 	{tools: []string{tools.ToolPipelineName}, text: pipelineRouting},
 	{tools: []string{"workflow"}, text: workflowRouting},
-	{tools: []string{"design_system", "design_search", "ui_verify"}, text: designRouting},
+	{tools: []string{"design_system", "ui_verify"}, text: designRouting},
 }
 
 // routingGuidance is the routing block for the advertised tools.
@@ -145,6 +146,15 @@ func (a *sessionAgent) beginToolDeferral(ctx context.Context, call SessionAgentC
 	if strings.TrimSpace(current.Goal) != "" {
 		d.pinned = append(d.pinned, "goal")
 		d.stateBound = append(d.stateBound, "goal")
+	}
+	if a.workingDir != "" {
+		if plan, err := plancore.Load(a.projectRoot(call.SessionID)); err == nil && plan != nil &&
+			plan.Status != plancore.StatusDone && plan.Status != plancore.StatusAbandoned {
+			// An open plan must stay at hand: the next item, evidence and
+			// finish decisions all go through the plan tool.
+			d.pinned = append(d.pinned, tools.PlanToolName)
+			d.stateBound = append(d.stateBound, tools.PlanToolName)
+		}
 	}
 	if a.isSwarmSession(call.SessionID) {
 		swarmTools := []string{tools.TeamSendToolName, tools.TeamReadToolName, AgentToolName, AgentResultToolName, "todos"}

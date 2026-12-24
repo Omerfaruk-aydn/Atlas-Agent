@@ -12,7 +12,7 @@ import (
 func TestWorkCapabilitySelectionRespectsPaletteAndMethod(t *testing.T) {
 	t.Parallel()
 	var palette []fantasy.AgentTool
-	for _, name := range []string{"project_map", "impact_analysis", "worktree", "verify", "tool_pipeline", "design_search"} {
+	for _, name := range []string{"project_map", "impact_analysis", "worktree", "verify", "tool_pipeline", "design_system"} {
 		palette = append(palette, fantasy.NewAgentTool(name, name, func(context.Context, probeInput, fantasy.ToolCall) (fantasy.ToolResponse, error) {
 			return fantasy.NewTextResponse("unused"), nil
 		}))
@@ -27,7 +27,7 @@ func TestWorkCapabilitySelectionRespectsPaletteAndMethod(t *testing.T) {
 	st.Work.Methods = nil
 	require.Empty(t, workCapabilityNames(st, palette))
 	st.Work.Phase = "investigate"
-	require.Equal(t, []string{"design_search"}, workCapabilityNames(st, palette))
+	require.Equal(t, []string{"design_system"}, workCapabilityNames(st, palette))
 	st.Work.Budget.Tier = engineering.TierDirect
 	require.Empty(t, workCapabilityNames(st, palette))
 	st.Work.Budget.Tier = engineering.TierDeep

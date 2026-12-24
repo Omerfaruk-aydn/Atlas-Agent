@@ -324,6 +324,58 @@ func TestBuildSubagentSessionAgentHonorsExplicitToolsList(t *testing.T) {
 	require.ElementsMatch(t, []string{"view", "grep", "agent"}, names)
 }
 
+func TestSubagentsDoNotInheritOrMutateTheProjectPlan(t *testing.T) {
+	coord := hermeticSubagentCoordinator(t)
+	coord.engineering = engineering.NewStore(t.TempDir())
+	taskCfg := coord.cfg.Config().Agents[config.AgentTask]
+
+	// Workers do not inherit the primary agent's plan or specification ledgers by default.
+	agent, err := coord.buildSubagentSessionAgent(t.Context(), taskCfg, &subagents.Subagent{Name: "generic", Description: "d"})
+	require.NoError(t, err)
+	names := toolNames(agent.(*sessionAgent).tools.Copy())
+	require.NotContains(t, names, tools.PlanToolName)
+	require.NotContains(t, names, tools.SpecToolName)
+
+	// An explicit grant still keeps the specification ledger read-only.
+	specExplicit, err := coord.buildSubagentSessionAgent(t.Context(), taskCfg,
+		&subagents.Subagent{Name: "spec-reader", Description: "d", Tools: []string{"view", tools.SpecToolName}})
+	require.NoError(t, err)
+	var specTool fantasy.AgentTool
+	for _, tool := range specExplicit.(*sessionAgent).tools.Copy() {
+		if tool.Info().Name == tools.SpecToolName {
+			specTool = tool
+		}
+	}
+	require.NotNil(t, specTool)
+	resp, err := specTool.Run(t.Context(), fantasy.ToolCall{ID: "read", Name: tools.SpecToolName, Input: `{"action":"list"}`})
+	require.NoError(t, err)
+	require.False(t, resp.IsError, resp.Content)
+	resp, err = specTool.Run(t.Context(), fantasy.ToolCall{ID: "write", Name: tools.SpecToolName, Input: `{"action":"create","spec":{"title":"x","goal":"y"}}`})
+	require.NoError(t, err)
+	require.True(t, resp.IsError)
+	require.Contains(t, resp.Content, "sub-agents cannot modify project specifications")
+
+	// An explicit grant still keeps the plan read-only for the worker.
+	explicit, err := coord.buildSubagentSessionAgent(t.Context(), taskCfg,
+		&subagents.Subagent{Name: "reader", Description: "d", Tools: []string{"view", tools.PlanToolName}})
+	require.NoError(t, err)
+	var planTool fantasy.AgentTool
+	for _, tool := range explicit.(*sessionAgent).tools.Copy() {
+		if tool.Info().Name == tools.PlanToolName {
+			planTool = tool
+		}
+	}
+	require.NotNil(t, planTool)
+	resp, err = planTool.Run(t.Context(), fantasy.ToolCall{ID: "read", Name: tools.PlanToolName, Input: `{"action":"show"}`})
+	require.NoError(t, err)
+	require.False(t, resp.IsError, resp.Content)
+	require.Contains(t, resp.Content, "No plan exists")
+	resp, err = planTool.Run(t.Context(), fantasy.ToolCall{ID: "write", Name: tools.PlanToolName, Input: `{"action":"create","plan":{"goal":"x"}}`})
+	require.NoError(t, err)
+	require.True(t, resp.IsError)
+	require.Contains(t, resp.Content, "sub-agents cannot modify")
+}
+
 func toolNames(tools []fantasy.AgentTool) []string {
 	names := make([]string, len(tools))
 	for i, tool := range tools {

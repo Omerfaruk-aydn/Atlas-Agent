@@ -35,6 +35,11 @@ import (
 // empty.
 var subagentSpawningTools = []string{AgentToolName, DelegateToolName, OrchestrateToolName, DebateToolName, ScriptToolName, VibeToolName, AgentResultToolName, "workflow", "worktree"}
 
+// parentOwnedTools hold the primary agent's durable workflow state and are
+// not inherited by sub-agents by default. A sub-agent that explicitly lists
+// one still receives it, built read-only where the tool supports that.
+var parentOwnedTools = []string{tools.PlanToolName, tools.SpecToolName}
+
 // subagentAllowedTools decides which tools a named subagent gets built
 // with. A subagent that lists its own "tools" gets exactly that list --
 // the author knows what they need, including recursive delegation if they
@@ -72,7 +77,7 @@ func subagentAllowedTools(sub *subagents.Subagent, coderTools []string) []string
 	}
 	out := make([]string, 0, len(coderTools))
 	for _, t := range coderTools {
-		if slices.Contains(subagentSpawningTools, t) {
+		if slices.Contains(subagentSpawningTools, t) || slices.Contains(parentOwnedTools, t) {
 			continue
 		}
 		out = append(out, t)
@@ -677,6 +682,12 @@ func (c *coordinator) buildSubagentSessionAgentWith(ctx context.Context, taskCfg
 		systemPrompt += "\n\n<subagent name=\"" + sub.Name + "\">\n" + sub.Instructions + "\n</subagent>"
 	}
 	systemPrompt += sub.RolePrompt()
+	// Sage mode propagates to delegated work: the parent session's active
+	// personas are inherited and the task text may add more.
+	parentSessionID := sessionIDFromContext(ctx)
+	if envelope := c.sageEnvelopeForWork(parentSessionID, sub.Name+"\n"+sub.Instructions+"\n"+sub.Description); envelope != "" {
+		systemPrompt += "\n\n" + envelope
+	}
 
 	subCfg := taskCfg
 	if coderCfg, ok := c.cfg.Config().Agents[config.AgentCoder]; ok {
@@ -720,6 +731,7 @@ func (c *coordinator) buildSubagentSessionAgentWith(ctx context.Context, taskCfg
 		SystemPromptPrefix:   largeProviderCfg.SystemPromptPrefix,
 		SystemPrompt:         systemPrompt,
 		IsSubAgent:           true,
+		SageReasoning:        func(string) bool { return c.sageReasoningActive(parentSessionID) },
 		DisableAutoSummarize: c.cfg.Config().Options.DisableAutoSummarize,
 		AutoSummarizeAt:      c.cfg.Config().Options.AutoSummarizeAt,
 		MaxProviderRetries:   c.cfg.Config().Options.MaxProviderRetries,

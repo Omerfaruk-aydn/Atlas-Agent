@@ -118,6 +118,20 @@ func TestProbeAnthropicStyleList(t *testing.T) {
 	require.EqualValues(t, 0, res.Models[1].DefaultMaxTokens)
 }
 
+func TestProbeParsesProviderSpecificContextAndOutputAliases(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"data":[{"id":"rich-model","display_name":"Rich Model","context_window_tokens":131072,"maximum_output_tokens":32768}]}`)
+	}))
+	t.Cleanup(srv.Close)
+
+	res, err := providersetup.Probe(t.Context(), nil, catwalk.TypeOpenAICompat, srv.URL+"/v1", testKey)
+	require.NoError(t, err)
+	require.Len(t, res.Models, 1)
+	require.Equal(t, "rich-model", res.Models[0].ID)
+	require.EqualValues(t, 131072, res.Models[0].ContextWindow)
+	require.EqualValues(t, 32768, res.Models[0].DefaultMaxTokens)
+}
+
 func TestProbeGoogleStyleList(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("x-goog-api-key") != testKey || r.URL.Path != "/v1beta/models" || r.URL.RawQuery != "" {

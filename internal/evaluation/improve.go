@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/engineering"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/harnessmetrics"
 )
 
 // The improvement loop closes the circle between real failures and harness
@@ -120,6 +121,7 @@ type Proposal struct {
 	Repeats     int       `json:"repeats"`
 	// Applied is always false: the loop never changes configuration.
 	Applied         bool            `json:"applied"`
+	CandidateDigest string          `json:"candidate_digest,omitempty"`
 	BaselineConfig  json.RawMessage `json:"baseline_config,omitempty"`
 	CandidateConfig json.RawMessage `json:"candidate_config"`
 	Mined           []MinedTask     `json:"mined,omitempty"`
@@ -137,6 +139,7 @@ func BuildProposal(o ImproveOptions, mined []MinedTask, r ImproveResult, now tim
 		Model:           o.Model,
 		Suite:           o.Suite,
 		Repeats:         m.Repeats,
+		CandidateDigest: "sha256:" + engineering.Hash(string(compactJSON(o.CandidateConfig))),
 		BaselineConfig:  o.BaselineConfig,
 		CandidateConfig: o.CandidateConfig,
 		Mined:           mined,
@@ -213,4 +216,23 @@ func FormatMined(mined []MinedTask) string {
 	}
 	fmt.Fprintf(&sb, "%d of %d corpus cases are valid red-at-start tasks.\n", valid, len(mined))
 	return sb.String()
+}
+
+// RecordImprovementOutcome appends this proposal's A/B verdict to the local
+// closed-loop history under dataDir so later improvement plans can cite it.
+func RecordImprovementOutcome(dataDir string, p Proposal) error {
+	mined := make([]string, 0, len(p.Mined))
+	for _, m := range p.Mined {
+		if m.Valid {
+			mined = append(mined, m.ID)
+		}
+	}
+	c := p.Comparison
+	return harnessmetrics.SaveImprovementRun(dataDir, harnessmetrics.ImprovementRun{
+		Time: p.GeneratedAt.UnixMilli(), Suite: p.Suite, Model: p.Model,
+		CandidateDigest: p.CandidateDigest, Verdict: string(c.Verdict),
+		Wins: c.Wins, Losses: c.Losses, Ties: c.Ties, PairedTasks: c.PairedTasks,
+		ScoreDelta: c.ScoreDelta, CostDelta: c.CostDelta, TokensDelta: c.TokensDelta,
+		Recommendation: p.Recommendation, Mined: mined,
+	})
 }

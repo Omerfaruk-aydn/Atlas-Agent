@@ -76,6 +76,12 @@ type ContextPayload struct {
 	Truncated  bool                   `json:"truncated,omitempty"`
 	System     []ContextPayloadSystem `json:"system"`
 	Tools      []ContextPayloadTool   `json:"tools"`
+	// ToolCallTokens and ToolResultTokens hold the estimated tokens of each
+	// tool part actually sent in this request, after masking or elision.
+	// Persisted history keeps the full results, so the desktop breakdown uses
+	// these to match what the model really received instead of the raw text.
+	ToolCallTokens   map[string]int `json:"tool_call_tokens,omitempty"`
+	ToolResultTokens map[string]int `json:"tool_result_tokens,omitempty"`
 }
 
 // SaveContextPayload stores the raw system and tool content for a session.

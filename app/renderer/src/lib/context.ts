@@ -146,6 +146,15 @@ export interface ContextWirePayload {
   truncated?: boolean;
   system?: { role?: string; text: string }[];
   tools?: { name: string; description?: string; input_schema?: unknown; bytes?: number; estimated_tokens?: number }[];
+  /** Estimated tokens of each tool part actually sent after masking. */
+  tool_call_tokens?: Record<string, number>;
+  tool_result_tokens?: Record<string, number>;
+}
+
+function wireTokenOverride(tokens: Record<string, number> | undefined, id: string): number | null {
+  if (!tokens || !id) return null;
+  const value = tokens[id];
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.round(value) : null;
 }
 
 export interface ContextCacheInput {
@@ -607,7 +616,9 @@ export function buildContextSnapshot(input: ContextSnapshotInput): ContextSnapsh
         }
         case "tool_call": {
           const text = p.data.input ?? "";
-          const tokens = estimateTokens(text) + estimateTokens(p.data.name);
+          // The persisted call can contain the full file body that masking
+          // replaced in the last request; prefer the sent token count.
+          const tokens = wireTokenOverride(wire?.tool_call_tokens, p.data.id) ?? estimateTokens(text) + estimateTokens(p.data.name);
           if (!tokens) break;
           const cat = contextCatForTool(p.data.name);
           const arg = toolArg(p.data);
@@ -624,7 +635,9 @@ export function buildContextSnapshot(input: ContextSnapshotInput): ContextSnapsh
         case "tool_result": {
           const content = p.data.content ?? "";
           const metadata = p.data.metadata ?? "";
-          const tokens = estimateTokens(content) + estimateTokens(metadata);
+          // Old results are masked in the request while history keeps the
+          // full text. The wire payload carries the sent tokens by call id.
+          const tokens = wireTokenOverride(wire?.tool_result_tokens, p.data.tool_call_id) ?? estimateTokens(content) + estimateTokens(metadata);
           const info = callInfo.get(p.data.tool_call_id);
           const name = p.data.name || info?.name || "tool";
           if (tokens > 0) {

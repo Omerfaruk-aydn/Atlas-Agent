@@ -460,6 +460,19 @@ describe("context analysis", () => {
     expect(view?.out).toContain("package main");
   });
 
+  test("wire tool tokens price the masked request instead of full persisted history", () => {
+    const messages = [
+      user("u", "Read a file"),
+      assistant("a", [call("1", "view", { file_path: "src/app.go" }), result("1", "x".repeat(40_000))]),
+    ];
+    const wire = { session_id: "s1", tool_call_tokens: { "1": 12 }, tool_result_tokens: { "1": 100 } };
+    const snapshot = buildContextSnapshot({ sid: "s1", messages, used: 1000, limit: 10_000, wire });
+    const files = snapshot.buckets.find((b) => b.id === "files")!;
+    expect(files.estTok).toBe(112);
+    expect(files.items.map((it) => it.tokens)).toEqual([100, 12]);
+    expect(snapshot.reconcile.kind).toBe("under");
+  });
+
   test("captured wire content expands into system and tool parts with raw text", () => {
     const messages = [user("u", "Hello")];
     const wire = {

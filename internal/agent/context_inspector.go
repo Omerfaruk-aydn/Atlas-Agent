@@ -44,6 +44,8 @@ func (a *sessionAgent) inspectContext(ctx context.Context, id, model string, ste
 			manifest.EstimatedTokens += estimate
 		}
 	}
+	toolCallTokens := map[string]int{}
+	toolResultTokens := map[string]int{}
 	for i := range messages {
 		for j, part := range messages[i].Content {
 			if result, ok := fantasy.AsMessagePart[fantasy.ToolResultPart](part); ok {
@@ -54,10 +56,21 @@ func (a *sessionAgent) inspectContext(ctx context.Context, id, model string, ste
 				excluded := slices.Contains(prefs.ExcludedResults, result.ToolCallID)
 				add(result.ToolCallID, "tool-result", "Tool result "+result.ToolCallID, data, excluded)
 				if excluded {
-					result.Output = fantasy.ToolResultOutputContentText{Text: "[Tool output excluded by user context selection; re-read if needed.]"}
+					marker := "[Tool output excluded by user context selection; re-read if needed.]"
+					result.Output = fantasy.ToolResultOutputContentText{Text: marker}
 					messages[i].Content[j] = result
+					toolResultTokens[result.ToolCallID] = (utf8.RuneCountInString(marker) + 3) / 4
+				} else if text, ok := toolResultText(result.Output); ok {
+					// Record the tokens of the text that is actually sent
+					// (after observation masking) so the desktop context
+					// breakdown does not price the full persisted result.
+					toolResultTokens[result.ToolCallID] = (utf8.RuneCountInString(text) + 3) / 4
 				}
 				continue
+			}
+			if call, ok := fantasy.AsMessagePart[fantasy.ToolCallPart](part); ok {
+				raw := call.ToolName + call.Input
+				toolCallTokens[call.ToolCallID] = (utf8.RuneCountInString(raw) + 3) / 4
 			}
 			data, err := json.Marshal(part)
 			if err != nil {
@@ -118,6 +131,12 @@ func (a *sessionAgent) inspectContext(ctx context.Context, id, model string, ste
 		return nil, err
 	}
 	payload := contextPayload(id, model, step, manifest.CapturedAt, messages, palette)
+	if len(toolCallTokens) > 0 {
+		payload.ToolCallTokens = toolCallTokens
+	}
+	if len(toolResultTokens) > 0 {
+		payload.ToolResultTokens = toolResultTokens
+	}
 	if err := a.engineering.SaveContextPayload(ctx, id, payload); err != nil {
 		return nil, err
 	}

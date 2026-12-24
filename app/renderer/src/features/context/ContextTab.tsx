@@ -213,7 +213,7 @@ export function ContextTab() {
         </div>,
       );
     }
-    if (showSteps) {
+    if (showSteps && !suppressed) {
       parts.push(
         <ContextTemporal
           key="time"
@@ -228,21 +228,23 @@ export function ContextTab() {
         />,
       );
     }
-    parts.push(
-      <ContextLedger
-        key="ledger"
-        snapshot={snapshot}
-        derived={derived}
-        palette={palette}
-        innerW={innerW}
-        selectedCat={selectedCat}
-        hoverId={hover.id}
-        onSelect={toggleSelected}
-        onHoverEnter={hover.enter}
-        onHoverLeave={hover.leave}
-        onOpenRaw={(item) => openRaw(item)}
-      />,
-    );
+    if (!suppressed) {
+      parts.push(
+        <ContextLedger
+          key="ledger"
+          snapshot={snapshot}
+          derived={derived}
+          palette={palette}
+          innerW={innerW}
+          selectedCat={selectedCat}
+          hoverId={hover.id}
+          onSelect={toggleSelected}
+          onHoverEnter={hover.enter}
+          onHoverLeave={hover.leave}
+          onOpenRaw={(item) => openRaw(item)}
+        />,
+      );
+    }
     body = parts;
   }
 

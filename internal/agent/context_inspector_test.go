@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-llm"
@@ -60,6 +61,35 @@ func TestContextInspectorListsInstructionSourcesWithoutDoubleCounting(t *testing
 	require.Equal(t, "instruction-source", manifest.Entries[1].Kind)
 	require.NotEmpty(t, manifest.Entries[1].ParentID)
 	require.Equal(t, manifest.Entries[0].EstimatedTokens, manifest.EstimatedTokens)
+}
+
+func TestContextInspectorRecordsSentToolTokens(t *testing.T) {
+	t.Parallel()
+	store := engineering.NewStore(t.TempDir())
+	a := &sessionAgent{engineering: store}
+	var pins []string
+	messages := []fantasy.Message{
+		{Role: fantasy.MessageRoleAssistant, Content: []fantasy.MessagePart{
+			fantasy.ToolCallPart{ToolCallID: "call-1", ToolName: "view", Input: `{"file_path":"README.md"}`},
+		}},
+		{Role: fantasy.MessageRoleTool, Content: []fantasy.MessagePart{
+			fantasy.ToolResultPart{ToolCallID: "call-1", Output: fantasy.ToolResultOutputContentText{Text: strings.Repeat("x", 400)}},
+		}},
+	}
+	_, err := a.inspectContext(t.Context(), "session", "provider/model", 3, messages, nil, 0, &pins)
+	require.NoError(t, err)
+	payload, err := store.ReadContextPayload(t.Context(), "session")
+	require.NoError(t, err)
+	require.Greater(t, payload.ToolCallTokens["call-1"], 0)
+	require.Equal(t, 100, payload.ToolResultTokens["call-1"], "400 runes at 4 chars per token")
+
+	// An excluded result is replaced by its short marker in the request.
+	require.NoError(t, store.ContextControl(t.Context(), t.TempDir(), "session", "context_exclude", "call-1"))
+	_, err = a.inspectContext(t.Context(), "session", "provider/model", 4, messages, nil, 0, &pins)
+	require.NoError(t, err)
+	payload, err = store.ReadContextPayload(t.Context(), "session")
+	require.NoError(t, err)
+	require.Less(t, payload.ToolResultTokens["call-1"], 30)
 }
 
 func TestContextInspectorRecordsRawSystemAndToolPayload(t *testing.T) {

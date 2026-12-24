@@ -175,7 +175,7 @@ func (c *AppCatalog) Resolve(ctx context.Context, idOrName string) (AppEntry, er
 		if err != nil {
 			return AppEntry{}, err
 		}
-		entry, err := pickEntry(entries, idOrName)
+		entry, err := pickEntryLoose(entries, idOrName)
 		if err != nil {
 			if attempt == 0 && errors.Is(err, ErrAppNotFound) {
 				continue
@@ -190,6 +190,146 @@ func (c *AppCatalog) Resolve(ctx context.Context, idOrName string) (AppEntry, er
 		}
 	}
 	return AppEntry{}, fmt.Errorf("%w: %q", ErrAppNotFound, idOrName)
+}
+
+// ResolveCached is Resolve for a latency-sensitive guess. It reads the
+// cached list only: a name that is not in it is reported as not found at
+// once, with no re-discovery, so a miss costs microseconds instead of a
+// full scan. The cache is filled by the first call or by List.
+func (c *AppCatalog) ResolveCached(ctx context.Context, idOrName string) (AppEntry, error) {
+	entries, err := c.load(ctx, false)
+	if err != nil {
+		return AppEntry{}, err
+	}
+	entry, err := pickEntryLoose(entries, idOrName)
+	if err != nil {
+		return AppEntry{}, err
+	}
+	if entry.Launch.Method != LaunchExecutable || c.exists(entry.Launch.Path) {
+		return entry, nil
+	}
+	return AppEntry{}, fmt.Errorf("%w: %s (%s) is no longer at %s", ErrAppNotInstalled, entry.Name, entry.ID, entry.Launch.Path)
+}
+
+// pickEntryLoose is pickEntry for a name a person said. When the name as
+// given is not found it also tries the name without a Turkish case or
+// possessive ending ("hesap makinesini" for "Hesap Makinesi") and the
+// common system-app aliases ("calc", "task manager"). A candidate that
+// is ambiguous counts as a miss: only the name as given may report
+// ambiguity, so a guess never picks between two programs.
+func pickEntryLoose(entries []AppEntry, idOrName string) (AppEntry, error) {
+	entry, err := pickEntry(entries, idOrName)
+	if err == nil || !errors.Is(err, ErrAppNotFound) {
+		return entry, err
+	}
+	for _, cand := range NameCandidates(idOrName)[1:] {
+		if e, cerr := pickEntry(entries, cand); cerr == nil {
+			return e, nil
+		}
+	}
+	if e, ok := systemAlias(entries, idOrName); ok {
+		return e, nil
+	}
+	return AppEntry{}, err
+}
+
+// turkishEndings are accusative and possessive endings in folded
+// spelling (ı→i, ü→u), longest first, so "makinesini" yields "makinesi"
+// before it yields "makines".
+var turkishEndings = []string{"ini", "unu", "ni", "nu", "yi", "yu", "i", "u"}
+
+// NameCandidates lists the names to try for a spoken application name,
+// most specific first: the name as given, then the name with an
+// apostrophe ending cut, then the last word with each Turkish ending
+// removed. Only the last word carries the ending. Entries are never
+// empty and never repeat.
+func NameCandidates(name string) []string {
+	out := []string{name}
+	add := func(s string) {
+		s = strings.TrimSpace(s)
+		if s != "" && !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	base := strings.ReplaceAll(strings.TrimSpace(name), "’", "'")
+	if i := strings.IndexByte(base, '\''); i > 0 {
+		base = base[:i]
+		add(base)
+	}
+	words := strings.Fields(FoldName(base))
+	if len(words) == 0 {
+		return out
+	}
+	last := words[len(words)-1]
+	for _, end := range turkishEndings {
+		// Keep at least three letters: "i" must never shrink a short
+		// word such as "wifi" into noise.
+		if len(last)-len(end) >= 3 && strings.HasSuffix(last, end) {
+			w := slices.Clone(words)
+			w[len(w)-1] = strings.TrimSuffix(last, end)
+			add(strings.Join(w, " "))
+		}
+	}
+	return out
+}
+
+// systemApps maps a folded spoken name, in English or Turkish, to the
+// launcher id fragments of the real program. An alias only resolves when
+// an installed entry carries one of the fragments, so a machine without
+// the program reports a miss.
+var systemApps = []struct {
+	names []string
+	ids   []string
+	// titles are folded display names the program has on localized
+	// systems, for programs whose launcher id says nothing.
+	titles []string
+}{
+	{[]string{"calc", "calculator", "hesap makinesi", "hesap makinasi"}, []string{"windowscalculator", `\calc.exe`, "exe:calc"}, nil},
+	{[]string{"notepad", "not defteri", "notepad exe"}, []string{`\notepad.exe`, "exe:notepad", "windowsnotepad"}, nil},
+	{[]string{"paint", "mspaint", "boya"}, []string{"mspaint"}, nil},
+	{[]string{"explorer", "file explorer", "windows explorer", "dosya gezgini"}, []string{"windows.explorer", "exe:explorer"}, nil},
+	{[]string{"settings", "windows settings", "ayarlar"}, []string{"immersivecontrolpanel"}, nil},
+	{[]string{"task manager", "taskmgr", "gorev yoneticisi"}, []string{"taskmgr"}, []string{"gorev yoneticisi", "task manager"}},
+	{[]string{"command prompt", "cmd", "komut istemi", "komut satiri"}, []string{`\cmd.exe`, "exe:cmd"}, nil},
+	{[]string{"powershell", "power shell", "windows powershell"}, []string{"exe:powershell", `\powershell.exe`}, nil},
+	{[]string{"snipping tool", "snippingtool", "ekran alintisi araci", "ekran alintisi"}, []string{"snippingtool", "screenclip"}, nil},
+}
+
+// systemAlias resolves a built-in alias against the installed entries.
+// Each candidate spelling of the name is tried; exactly one entry must
+// carry the id fragment.
+func systemAlias(entries []AppEntry, name string) (AppEntry, bool) {
+	for _, cand := range NameCandidates(name) {
+		f := FoldName(cand)
+		for _, app := range systemApps {
+			if !slices.Contains(app.names, f) {
+				continue
+			}
+			for _, title := range app.titles {
+				var hit []AppEntry
+				for _, e := range entries {
+					if FoldName(e.Name) == title {
+						hit = append(hit, e)
+					}
+				}
+				if len(hit) == 1 {
+					return hit[0], true
+				}
+			}
+			for _, frag := range app.ids {
+				var hit []AppEntry
+				for _, e := range entries {
+					if strings.Contains(strings.ToLower(e.ID), frag) {
+						hit = append(hit, e)
+					}
+				}
+				if len(hit) == 1 {
+					return hit[0], true
+				}
+			}
+		}
+	}
+	return AppEntry{}, false
 }
 
 func pickEntry(entries []AppEntry, idOrName string) (AppEntry, error) {

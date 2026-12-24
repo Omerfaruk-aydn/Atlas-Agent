@@ -13,8 +13,8 @@ import (
 func novemberCatalog(t *testing.T, on time.Time) map[string]catwalk.Provider {
 	t.Helper()
 	all := map[string]catwalk.Provider{}
-	for _, load := range providerRegistry {
-		p := load().SelectableAt(on)
+	for _, entry := range catalogEntries() {
+		p := loadProviderFromConfig(entry.data).SelectableAt(on)
 		all[string(p.ID)] = p
 	}
 	return all

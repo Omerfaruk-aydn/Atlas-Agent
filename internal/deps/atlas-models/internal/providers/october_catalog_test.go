@@ -11,8 +11,8 @@ import (
 func TestOctoberModelAvailability(t *testing.T) {
 	t.Parallel()
 	all := map[string]catwalk.Provider{}
-	for _, load := range providerRegistry {
-		p := load().SelectableAt(time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC))
+	for _, entry := range catalogEntries() {
+		p := loadProviderFromConfig(entry.data).SelectableAt(time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC))
 		all[string(p.ID)] = p
 	}
 	for provider, id := range map[string]string{
@@ -42,8 +42,8 @@ func TestOctoberModelAvailability(t *testing.T) {
 
 func TestSourcedLifecycleAndAgentRoutes(t *testing.T) {
 	t.Parallel()
-	for _, load := range providerRegistry {
-		p := load()
+	for _, entry := range catalogEntries() {
+		p := loadProviderFromConfig(entry.data)
 		for _, m := range p.Models {
 			if m.Lifecycle == nil {
 				continue
@@ -54,10 +54,10 @@ func TestSourcedLifecycleAndAgentRoutes(t *testing.T) {
 			require.NoError(t, err, "%s/%s", p.ID, m.ID)
 		}
 	}
-	p := perplexityAgentProvider()
+	p := providerByID(t, "perplexity-agent")
 	require.Equal(t, catwalk.TypeOpenAI, p.Type)
 	require.Equal(t, "https://api.perplexity.ai/v1", p.APIEndpoint)
-	require.Equal(t, "https://api.perplexity.ai", perplexityProvider().APIEndpoint, "legacy settings must not be silently rerouted")
+	require.Equal(t, "https://api.perplexity.ai", providerByID(t, "perplexity").APIEndpoint, "legacy settings must not be silently rerouted")
 }
 
 func TestSavedCatalogCannotResurrectRetiredBuiltInModels(t *testing.T) {

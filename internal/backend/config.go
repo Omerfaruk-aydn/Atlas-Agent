@@ -47,6 +47,64 @@ type MCPResourceContents struct {
 	Blob     []byte `json:"blob,omitempty"`
 }
 
+// ComputerUseState describes workspace-local desktop control.
+type ComputerUseState struct {
+	Enabled bool `json:"enabled"`
+	Runtime bool `json:"runtime"`
+}
+
+// GetComputerUse returns the effective desktop-control setting.
+func (b *Backend) GetComputerUse(workspaceID string) (ComputerUseState, error) {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return ComputerUseState{}, err
+	}
+	enabled, override := ws.Cfg.RuntimeComputerUse()
+	return ComputerUseState{Enabled: enabled, Runtime: override != nil}, nil
+}
+
+// SetRuntimeComputerUse changes only this workspace's runtime desktop gate.
+func (b *Backend) SetRuntimeComputerUse(ctx context.Context, workspaceID string, enabled *bool) error {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return err
+	}
+	ws.runMu.Lock()
+	defer ws.runMu.Unlock()
+	if ws.closing {
+		return ErrWorkspaceClosing
+	}
+	busy := ws.App != nil && ws.AgentCoordinator != nil && ws.AgentCoordinator.IsBusy()
+	if enabled != nil && *enabled {
+		if busy {
+			return agent.ErrSessionBusy
+		}
+		if ws.App == nil || ws.AgentCoordinator == nil {
+			return ErrAgentNotInitialized
+		}
+	}
+	_, previous := ws.Cfg.RuntimeComputerUse()
+	ws.Cfg.SetRuntimeComputerUse(enabled)
+	// Existing tools check the live gate, so revocation never waits for a run.
+	if busy || ws.App == nil || ws.AgentCoordinator == nil {
+		return nil
+	}
+	if ws.AgentCoordinator.IsBusy() {
+		if enabled != nil && *enabled {
+			ws.Cfg.SetRuntimeComputerUse(previous)
+			return agent.ErrSessionBusy
+		}
+		return nil
+	}
+	if err := ws.UpdateAgentModel(ctx); err != nil {
+		if enabled != nil && *enabled {
+			ws.Cfg.SetRuntimeComputerUse(previous)
+		}
+		return err
+	}
+	return nil
+}
+
 // SetConfigField sets a key/value pair in the config file for the
 // given scope.
 func (b *Backend) SetConfigField(workspaceID string, scope config.Scope, key string, value any) error {

@@ -26,6 +26,17 @@ var (
 // IsOverlayWindow excludes our noninteractive surfaces from target discovery.
 func IsOverlayWindow(hwnd uintptr) bool { _, ok := overlayWindows.Load(hwnd); return ok }
 
+// RegisterOverlayWindow records an overlay window created by another package
+// so target discovery filters it out like the activity surfaces.
+func RegisterOverlayWindow(hwnd uintptr) {
+	if hwnd != 0 {
+		overlayWindows.Store(hwnd, true)
+	}
+}
+
+// UnregisterOverlayWindow forgets a window registered with RegisterOverlayWindow.
+func UnregisterOverlayWindow(hwnd uintptr) { overlayWindows.Delete(hwnd) }
+
 type (
 	overlayRect    struct{ Left, Top, Right, Bottom int32 }
 	overlayPoint   struct{ X, Y int32 }

@@ -96,12 +96,12 @@ function row(entry: MenuEntry) {
 }
 
 /** `modal={false}` for a menu inside a popover: a modal one leaves the popover deaf to Esc after it closes. */
-export function Menu({ trigger, items, side = "top", align = "start", modal = true }: { trigger: ReactElement; items: MenuEntry[]; side?: "top" | "bottom" | "left" | "right"; align?: "start" | "end"; modal?: boolean }) {
+export function Menu({ trigger, items, side = "top", align = "start", modal = true, className }: { trigger: ReactElement; items: MenuEntry[]; side?: "top" | "bottom" | "left" | "right"; align?: "start" | "end"; modal?: boolean; className?: string }) {
   return (
     <DropdownMenu.Root modal={modal}>
       <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className="menu" side={side} align={align} sideOffset={6} collisionPadding={{ top: 48, bottom: 12, left: 8, right: 8 }}>
+        <DropdownMenu.Content className={className ? `menu ${className}` : "menu"} side={side} align={align} sideOffset={6} collisionPadding={{ top: 48, bottom: 12, left: 8, right: 8 }}>
           {items.map((entry) => (
             <DropdownMenu.Item key={entry.label} className="menu-item" data-danger={entry.danger || undefined} onSelect={entry.onSelect}>
               {row(entry)}
@@ -208,9 +208,9 @@ export function Hover({ card, children }: { card: ReactNode; children: ReactElem
   );
 }
 
-export function Switch({ checked, onChange, label }: { checked: boolean; onChange(next: boolean): void; label: string }) {
+export function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange(next: boolean): void; label: string; disabled?: boolean }) {
   return (
-    <RadixSwitch.Root className="switch" checked={checked} onCheckedChange={onChange} aria-label={label}>
+    <RadixSwitch.Root className="switch" checked={checked} onCheckedChange={onChange} aria-label={label} disabled={disabled}>
       <RadixSwitch.Thumb className="switch-thumb" />
     </RadixSwitch.Root>
   );

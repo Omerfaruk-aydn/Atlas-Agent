@@ -42,7 +42,26 @@ interface Optimistic {
 }
 
 export type DialogName = "palette" | "sessions" | "models" | "settings" | "shortcuts";
-export type SettingsTab = "general" | "appearance" | "chat" | "models" | "permissions" | "integrations" | "remote" | "shortcuts" | "about";
+export type SettingsTab =
+  | "general"
+  | "appearance"
+  | "chat"
+  | "notifications"
+  | "shortcuts"
+  | "import"
+  | "models"
+  | "permissions"
+  | "browser"
+  | "agents"
+  | "sage"
+  | "customizations"
+  | "environments"
+  | "projects"
+  | "running"
+  | "developer"
+  | "account"
+  | "remote"
+  | "about";
 
 export interface Toast {
   id: number;
@@ -142,9 +161,10 @@ export interface AppState {
   answerPermission(id: string, action: "allow" | "allow_session" | "deny", feedback?: string): Promise<void>;
   answerQuestion(id: string, responses: QuestionResponse[]): Promise<void>;
   cancelQuestion(id: string): Promise<void>;
-  selectModel(provider: string, model: string, options?: { type?: "large" | "small"; effort?: string; think?: boolean }): Promise<void>;
+  selectModel(provider: string, model: string, options?: { type?: "large" | "small"; effort?: string; think?: boolean; scope?: "global" | "workspace" }): Promise<void>;
   loadSettings(): Promise<void>;
   setPermissionMode(mode: PermissionMode): Promise<void>;
+  setSessionMode(mode: string, scope?: "global" | "workspace"): Promise<void>;
   setCompaction(change: { enabled?: boolean; percent?: number }): Promise<void>;
   summarize(): Promise<void>;
   askRewind(messageId: string): Promise<void>;
@@ -171,7 +191,6 @@ export interface AppState {
   reloadCatalog(): Promise<void>;
 }
 
-const RUN_NOTIFY_MS = 30_000;
 const TOAST_MS = 4200;
 
 let instance = "";
@@ -299,10 +318,11 @@ function titleOf(sid: string) {
   return useApp.getState().sessions.find((x) => x.id === sid)?.title ?? useApp.getState().workspace?.name ?? "Atlas";
 }
 
-function notifyWaiting(sid: string, body: string) {
+function notifyWaiting(sid: string, body: string, kind: "permission" | "question") {
   const { ui } = useApp.getState();
-  if (document.hasFocus() || !ui.notifyWait) return;
-  void window.atlas?.notify({ title: titleOf(sid), body, session: sid });
+  const enabled = kind === "permission" ? ui.notifyPermission : ui.notifyQuestion;
+  if (document.hasFocus() || !enabled) return;
+  void window.atlas?.notify({ title: titleOf(sid), body, session: sid, silent: !ui.notifySound });
 }
 
 function onRunEnd(sid: string) {
@@ -315,8 +335,9 @@ function onRunEnd(sid: string) {
     useApp.setState((s) => ({ unread: { ...s.unread, [sid]: true } }));
     syncBadge();
   }
-  if (!focused && state.ui.notifyDone && Date.now() - started >= RUN_NOTIFY_MS) {
-    void window.atlas?.notify({ title: titleOf(sid), body: t("notify.done"), session: sid });
+  const thresholdMs = Math.max(0, state.ui.notifyDoneMinSeconds) * 1000;
+  if (!focused && state.ui.notifyDone && Date.now() - started >= thresholdMs) {
+    void window.atlas?.notify({ title: titleOf(sid), body: t("notify.done"), session: sid, silent: !state.ui.notifySound });
   }
 }
 
@@ -388,7 +409,7 @@ function handleEvent(ev: HubEvent) {
     case "permission_request": {
       const req = (ev.payload as Envelope<PermissionRequest>).payload;
       set((s) => ({ permissions: [...s.permissions.filter((p) => p.id !== req.id), req] }));
-      notifyWaiting(req.session_id, t("notify.permission"));
+      notifyWaiting(req.session_id, t("notify.permission"), "permission");
       syncBadge();
       return;
     }
@@ -403,7 +424,7 @@ function handleEvent(ev: HubEvent) {
     case "question_batch_request": {
       const req = (ev.payload as Envelope<QuestionRequest>).payload;
       set((s) => ({ questions: [...s.questions.filter((q) => q.id !== req.id), req] }));
-      notifyWaiting(req.session_id, t("notify.question"));
+      notifyWaiting(req.session_id, t("notify.question"), "question");
       syncBadge();
       return;
     }
@@ -587,15 +608,10 @@ export const useApp = create<AppState>((set, get) => ({
     let sid = into ?? get().currentId;
     const running = sid ? get().busy[sid] : false;
     try {
-      if (get().ui.autoModel && !running) {
-        const targets = get().ui.autoModelTargets;
-        const target = prompt.length < 240 && attachments.length === 0 ? (targets.small ?? targets.large) : targets.large;
-        const current = get().catalog?.active;
-        if (target && (current?.provider !== target.provider || current?.model !== target.model)) {
-          const catalog = await http.post<Catalog>(`${ws()}/models`, { type: "large", ...target });
-          set({ catalog });
-        }
-      }
+      // The prompt always runs on the selected large model. (There used
+      // to be an automatic mode that swapped in the small model for
+      // short prompts; the small role now only fills background tasks
+      // such as titles, inside the agent.)
       if (!sid) {
         const session = await http.post<Session>(`${ws()}/sessions`, {});
         sid = session.id;
@@ -806,10 +822,10 @@ export const useApp = create<AppState>((set, get) => ({
         model,
         reasoning_effort: options.effort ?? "",
         think: options.think ?? false,
+        scope: options.scope ?? "global",
       });
       set({ catalog });
-      get().setUI("autoModel", false);
-      get().setUI("recentModels", [`${provider}:${model}`, ...get().ui.recentModels.filter((id) => id !== `${provider}:${model}`)].slice(0, 8));
+      if (provider && model) get().setUI("recentModels", [`${provider}:${model}`, ...get().ui.recentModels.filter((id) => id !== `${provider}:${model}`)].slice(0, 8));
     } catch (err) {
       get().toast(message(err), "danger");
     }
@@ -828,6 +844,16 @@ export const useApp = create<AppState>((set, get) => ({
     } catch (err) {
       set({ settings: before });
       get().toast(message(err), "danger");
+    }
+  },
+
+  async setSessionMode(mode, scope = "global") {
+    try {
+      await http.post(`${ws()}/session-mode`, { mode, scope });
+      await get().loadSettings();
+    } catch (err) {
+      get().toast(message(err), "danger");
+      throw err;
     }
   },
 

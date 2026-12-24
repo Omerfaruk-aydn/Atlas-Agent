@@ -39,6 +39,35 @@ func TestDiscoverModels(t *testing.T) {
 	require.Equal(t, "model-b", models[1].ID)
 }
 
+func TestDiscoverModels_ParsesContextAndCapabilityMetadata(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[
+			{"id":"rich-model","display_name":"Rich Model","context_window_tokens":131072,"maximum_output_tokens":32768,"supports_reasoning":true,"supports_image_input":true},
+			{"id":"openrouter-model","context_length":200000,"top_provider":{"max_completion_tokens":16000},"supported_parameters":["reasoning"]}
+		]}`))
+	}))
+	defer server.Close()
+
+	models, err := DiscoverModels(context.Background(), Config{
+		ID:      "test",
+		BaseURL: server.URL + "/v1",
+		APIKey:  "test-key",
+	}, &mockResolver{})
+	require.NoError(t, err)
+	require.Len(t, models, 2)
+	require.Equal(t, "rich-model", models[0].ID)
+	require.Equal(t, "Rich Model", models[0].Name)
+	require.Equal(t, int64(131072), models[0].ContextWindow)
+	require.Equal(t, int64(32768), models[0].DefaultMaxTokens)
+	require.True(t, models[0].CanReason)
+	require.True(t, models[0].SupportsImages)
+	require.Equal(t, "openrouter-model", models[1].ID)
+	require.Equal(t, int64(200000), models[1].ContextWindow)
+	require.Equal(t, int64(16000), models[1].DefaultMaxTokens)
+	require.True(t, models[1].CanReason)
+}
+
 func TestDiscoverModels_ExistingModelsWin(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

@@ -91,20 +91,26 @@ type winInput struct {
 	Payload [32]byte
 }
 
+// mousePayload fills MOUSEINPUT. dwExtraInfo (offset 24, after the
+// DWORD time field and its alignment padding) carries InjectedTag so
+// low-level hooks can tell this package's input from the user's.
 func mousePayload(dx, dy int32, data, flags uint32) [32]byte {
 	var p [32]byte
 	binary.LittleEndian.PutUint32(p[0:4], uint32(dx))
 	binary.LittleEndian.PutUint32(p[4:8], uint32(dy))
 	binary.LittleEndian.PutUint32(p[8:12], data)
 	binary.LittleEndian.PutUint32(p[12:16], flags)
+	binary.LittleEndian.PutUint64(p[24:32], InjectedTag)
 	return p
 }
 
+// keyboardPayload fills KEYBDINPUT. dwExtraInfo sits at offset 16.
 func keyboardPayload(vk, scan uint16, flags uint32) [32]byte {
 	var p [32]byte
 	binary.LittleEndian.PutUint16(p[0:2], vk)
 	binary.LittleEndian.PutUint16(p[2:4], scan)
 	binary.LittleEndian.PutUint32(p[4:8], flags)
+	binary.LittleEndian.PutUint64(p[16:24], InjectedTag)
 	return p
 }
 
@@ -370,7 +376,14 @@ func setCursorPos(x, y int) error {
 
 // sendInputs retries only the unaccepted tail, avoiding duplicate keystrokes.
 func sendInputs(inputs []winInput) error {
-	return sendInputBatch(inputs, sendInputsOnce)
+	// Presses are recorded before the send and releases after it, so a
+	// failed send leaves the key marked held for ReleaseHeld.
+	heldInput.apply(inputs, true)
+	err := sendInputBatch(inputs, sendInputsOnce)
+	if err == nil {
+		heldInput.apply(inputs, false)
+	}
+	return err
 }
 
 func sendInputBatch(inputs []winInput, submit func([]winInput) (int, error)) error {

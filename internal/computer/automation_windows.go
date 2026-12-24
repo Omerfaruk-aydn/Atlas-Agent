@@ -228,8 +228,10 @@ func (b *windowsBackend) nativeFocusOps(hwnd uintptr, id string) focusOps {
 			}},
 			{Method: "alt_unlock", Run: func() error {
 				const vkMenu, keyUp = 0x12, 0x0002
-				user("keybd_event", vkMenu, 0, 0, 0)
-				user("keybd_event", vkMenu, 0, keyUp, 0)
+				// The tag lets the takeover guard ignore this tap.
+				tag := InjectedTag
+				user("keybd_event", vkMenu, 0, 0, uintptr(tag))
+				user("keybd_event", vkMenu, 0, keyUp, uintptr(tag))
 				return setForeground()
 			}},
 		},

@@ -33,6 +33,9 @@ func TestMousePayloadLayout(t *testing.T) {
 	if got := binary.LittleEndian.Uint32(p[12:16]); got != mouseWheel {
 		t.Fatalf("flags = %#x, want %#x", got, mouseWheel)
 	}
+	if got := binary.LittleEndian.Uint64(p[24:32]); got != InjectedTag {
+		t.Fatalf("dwExtraInfo = %#x, want %#x", got, uint64(InjectedTag))
+	}
 }
 
 func TestKeyboardPayloadLayout(t *testing.T) {
@@ -43,6 +46,9 @@ func TestKeyboardPayloadLayout(t *testing.T) {
 	}
 	if got := binary.LittleEndian.Uint32(p[4:8]); got != keyUnicode {
 		t.Fatalf("flags = %#x, want %#x", got, keyUnicode)
+	}
+	if got := binary.LittleEndian.Uint64(p[16:24]); got != InjectedTag {
+		t.Fatalf("dwExtraInfo = %#x, want %#x", got, uint64(InjectedTag))
 	}
 }
 

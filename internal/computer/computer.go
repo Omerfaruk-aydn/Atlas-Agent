@@ -146,7 +146,20 @@ var KeyNames = map[string]uint16{
 	"shift": 0x10, "ctrl": 0x11, "alt": 0x12, "win": 0x5B,
 	"capslock": 0x14, "numlock": 0x90, "scrolllock": 0x91,
 	"printscreen": 0x2C, "pause": 0x13,
+	// The OEM plus and minus keys are the same key on every layout, so
+	// ctrl+plus and ctrl+minus zoom regardless of the keyboard language.
+	"plus": 0xBB, "minus": 0xBD,
+	"volumemute": 0xAD, "volumedown": 0xAE, "volumeup": 0xAF,
+	"medianext": 0xB0, "mediaprev": 0xB1, "mediastop": 0xB2,
+	"mediaplaypause": 0xB3,
+	"browserback":    0xA6, "browserforward": 0xA7, "browserrefresh": 0xA8,
 }
+
+// InjectedTag is written to dwExtraInfo of every input this package
+// sends. Low-level input hooks compare against it to tell the agent's
+// own input from the person's, so a person touching the mouse or
+// keyboard can take control back at once. The value spells "ATLASAGT".
+const InjectedTag uint64 = 0x41544c4153414754
 
 // ResolveKey validates a KeyPress/Hotkey key name. It returns the
 // virtual-key code and true for named keys, 0 and true for a single

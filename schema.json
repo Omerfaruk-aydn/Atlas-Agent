@@ -269,6 +269,10 @@
           "$ref": "#/$defs/Tools",
           "description": "Tool configurations"
         },
+        "sage": {
+          "$ref": "#/$defs/Settings",
+          "description": "Deep-expertise thinking layer. Off by default; when enabled it equips every turn with domain personas and a rigorous reasoning"
+        },
         "hooks": {
           "additionalProperties": {
             "items": {
@@ -2540,6 +2544,43 @@
         "candidates",
         "prompt_version"
       ]
+    },
+    "Settings": {
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Turn Sage mode on. Off by default: when on",
+          "default": false
+        },
+        "evidence_gates": {
+          "type": "boolean",
+          "description": "Require each active persona's evidence before declaring work done (tests"
+        },
+        "decision_record": {
+          "type": "boolean",
+          "description": "Close completed work with a short decision record: approach"
+        },
+        "reasoning_boost": {
+          "type": "boolean",
+          "description": "Raise the provider reasoning/thinking effort to the model's highest level while Sage is active. On by default."
+        },
+        "disabled_personas": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Persona names to leave out of automatic selection."
+        },
+        "pinned_personas": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Persona names that are always active while Sage is on."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
     },
     "SiteConfig": {
       "properties": {

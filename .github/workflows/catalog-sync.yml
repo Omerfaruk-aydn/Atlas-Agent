@@ -1,0 +1,46 @@
+name: Sync model catalog
+
+# Refreshes the distributable live model catalog from the embedded provider
+# configs and models.dev. Clients receive this catalog over HTTPS without a
+# new application release. A commit is created only when the catalog content
+# actually changed.
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "internal/deps/atlas-models/internal/providers/configs/**"
+      - "internal/modelcatalog/**"
+      - "internal/cmd/catalog.go"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: catalog-sync
+  cancel-in-progress: false
+
+jobs:
+  sync-catalog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Test model catalog package
+        run: go test ./internal/modelcatalog
+      - name: Refresh catalog snapshot
+        run: |
+          go run . catalog sync --out catalog/catalog.json --timeout 45
+          go run . catalog validate catalog/catalog.json
+      - uses: stefanzweifel/git-auto-commit-action@4a55954c782fc1ea30b9056cd3e7a2b40ca8887d # v5
+        with:
+          commit_message: "chore: sync model catalog"
+          file_pattern: catalog/catalog.json
+          branch: main
+          commit_user_name: github-actions[bot]
+          commit_user_email: 41898282+github-actions[bot]@users.noreply.github.com
+          commit_author: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>

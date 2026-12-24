@@ -33,9 +33,9 @@ func TestToolOutputTailContent(t *testing.T) {
 	require.NotContains(t, full, "earlier lines hidden")
 }
 
-// TestThinkingSummaryCollapsed pins the one-line summary: finished
-// thinking renders as a single line, and expanding reveals the box
-// again.
+// TestThinkingSummaryCollapsed pins the finished collapsed line: only the
+// "Thought" label (plus duration) renders — no preview text, no [space]
+// hint, no body — and expanding reveals the full box again.
 func TestThinkingSummaryCollapsed(t *testing.T) {
 	t.Parallel()
 
@@ -44,9 +44,11 @@ func TestThinkingSummaryCollapsed(t *testing.T) {
 	item := NewAssistantMessageItem(&sty, msg).(*AssistantMessageItem)
 
 	out := ansi.Strip(item.renderThinking(msg.ReasoningContent().Thinking, 100))
-	require.Contains(t, out, "The parser drops empty lines.", "summary is the first sentence")
-	require.NotContains(t, out, "More detail here.", "collapsed summary hides the body")
-	require.Equal(t, 1, item.thinkingBoxHeight, "summary is one line")
+	require.Contains(t, out, "Thought", "label is shown")
+	require.NotContains(t, out, "The parser drops empty lines.", "preview text is not rendered")
+	require.NotContains(t, out, "More detail here.", "collapsed view hides the body")
+	require.NotContains(t, out, "[space]", "expand hint is not rendered")
+	require.Equal(t, 1, item.thinkingBoxHeight, "single line")
 
 	// Expanding brings the full box back.
 	item.ToggleExpanded()

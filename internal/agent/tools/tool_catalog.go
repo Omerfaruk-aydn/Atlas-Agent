@@ -62,7 +62,7 @@ var toolCategoryByName = map[string]string{
 	"fetch": "web", "agentic_fetch": "web", "download": "web", "web_fetch": "web", "web_search": "web",
 	"browser":        "browser",
 	"captcha_detect": "browser", "captcha_solve": "browser",
-	"computer": "desktop", "tool_pipeline": "pipeline",
+	"computer": "desktop", "screen_annotate": "desktop", "tool_pipeline": "pipeline",
 	"agent": "agents", "agent_result": "agents", "delegate": "agents", "orchestrate": "agents", "debate": "agents", "script": "agents", "vibe": "agents",
 	"todos": "planning", "goal": "planning", "requirement_trace": "planning", "exit_plan_mode": "planning", "enter_plan_mode": "planning", "image_compare": "vision", "image_generate": "vision", "pdf_render": "vision", "question": "planning",
 	"memory": "memory", "facts": "memory", "session_search": "memory", "session_read": "memory", "walkthrough": "planning", "issues": "planning", "knowledge": "memory", "context_select": "memory",
@@ -71,11 +71,13 @@ var toolCategoryByName = map[string]string{
 	"verify": "testing", "test_select": "testing", "mutation_test": "testing", "invariant_forge": "testing", "test_run": "testing", "coverage_report": "testing",
 	"lint_run": "testing", "bug_reproduce": "testing", "repro_minimize": "testing", "benchmark_compare": "testing",
 	"failure_history": "testing", "generate_tests": "testing", "fixture_test": "testing", "debugger": "testing",
-	"ui_verify": "ui", "a11y_audit": "ui", "interaction_audit": "ui", "visual_diff": "ui", "design_search": "ui", "design_system": "ui", "design_canvas": "ui", "video": "ui",
+	"ui_verify": "ui", "a11y_audit": "ui", "interaction_audit": "ui", "visual_diff": "ui", "design_system": "ui", "design_canvas": "ui", "video": "ui",
 	"worktree": "git", "changelog_gen": "git", "pr_describe": "git", "pre_commit_guard": "git", "audit_trail": "git", "github_pr_view": "git",
 	"atlas_config": "config", "atlas_info": "config", "atlas_logs": "config", "usage": "config", "skill_manage": "config",
 	"workflow": "workflow", "scenario": "workflow",
-	"scan_secrets": "quality", "security_scan": "quality", "security_verify": "quality", "dep_audit": "quality", "docker_build_explain": "quality",
+	"scan_secrets": "quality", "security_scan": "quality", "security_verify": "quality", "security_scope": "quality", "security_run": "quality", "security_reference": "quality", "security_results": "quality",
+	"debug_case": "testing", "debug_run": "testing", "debug_results": "testing",
+	"dep_audit": "quality", "docker_build_explain": "quality",
 	"k8s_manifest_lint": "quality", "terraform_lint": "quality", "ci_cd_pipeline_debugger": "quality",
 	"cloud_resource_costs": "quality", "env_var_audit": "quality", "metric_export": "quality",
 	"api_probe": "testing", "contract_diff": "code", "migration_rehearse": "testing", "rehearse": "testing",
@@ -262,6 +264,7 @@ var toolIntents = []struct {
 	{[]string{"git"}, []string{"git_status", "git_diff"}},
 	{[]string{"memory", "bellek", "hafiza"}, []string{"memory"}},
 	{[]string{"pipeline", "otomasyon"}, []string{"tool_pipeline"}},
+	{[]string{"plan", "planla", "planlama", "planning", "roadmap", "milestone", "milestones"}, []string{PlanToolName}},
 }
 
 // IntentTools returns tool names suggested by explicit capability words in a
@@ -331,6 +334,21 @@ func IntentTools(text string) []string {
 	if strings.Contains(folded, "security audit") || strings.Contains(folded, "guvenlik denetim") || strings.Contains(folded, "proof test") {
 		add("security_scan", "security_verify")
 	}
+	for _, phrase := range []string{"pentest", "penetration", "sizma test", "bug bounty", "bugbounty", "hackerone", "bugcrowd", "nuclei", "nmap", "ffuf", "gobuster", "nikto", "whatweb", "httpx", "katana", "subfinder", "port scan", "port tara", "vulnerability scan", "zafiyet tara", "guvenlik kapsam", "security scope", "security template", "security plan", "security batch", "payload", "owasp", "webhook", "notification", "bildirim", "guvenlik bildirim", "oob", "callback", "headless browser", "security browser", "browser exploit", "mitm", "mitm proxy", "security proxy", "traffic log", "trafik kaydi", "proof of concept", "security poc", "kanit", "validate finding", "triage", "triyaj", "cvss", "cwe", "security program", "program scope", "security script", "script adapter"} {
+		if strings.Contains(folded, phrase) {
+			add("security_reference", "security_scope", "security_run", "security_results")
+		}
+	}
+	for _, phrase := range []string{"security findings", "security results", "security diff", "security graph", "security assets", "security coverage", "tarama sonuc", "tarama bulgu", "yeniden test", "retest"} {
+		if strings.Contains(folded, phrase) {
+			add("security_results")
+		}
+	}
+	for _, phrase := range []string{"debug case", "debug lab", "root cause", "kok neden", "stack trace", "stacktrace", "hata ayikla", "hata ayiklama", "cokme analizi", "crash log", "debug run", "debug report", "git bisect", "bisect", "reproduce the bug", "bug repro", "log analizi", "log analysis", "traceback", "symbolize", "minidump", "crash dump", "dwarf", "addr2line", "sembol", "dmp analizi", "cokme dokumu"} {
+		if strings.Contains(folded, phrase) {
+			add("debug_case", "debug_run", "debug_results")
+		}
+	}
 	// Device intents need the device or environment named; a word like
 	// "markdown" or "node.js" must not load device schemas.
 	if slices.ContainsFunc(words, func(w string) bool {
@@ -358,6 +376,11 @@ func IntentTools(text string) []string {
 	for _, phrase := range []string{"<screen_mark", "isaretledigim", "isaretledim", "ekranda isaret", "marked region", "i marked", "screen mark"} {
 		if strings.Contains(folded, phrase) {
 			add("screen_mark")
+		}
+	}
+	for _, phrase := range []string{"annotate", "annotation", "draw an arrow", "on-screen guide", "on screen guide", "highlight this", "spotlight", "numbered step", "isaretle", "ekranda goster", "ok ciz", "daire icine al", "vurgula", "odakla", "numarali adim"} {
+		if strings.Contains(folded, phrase) {
+			add("screen_annotate")
 		}
 	}
 	for _, phrase := range []string{"uygulamayi calistir", "gercek kullanici akisi", "gercek akis", "run the app", "real user flow", "dev server", "canli dogrula"} {

@@ -1,13 +1,13 @@
 ## Produce the requested editable deliverable
 
-Select office-documents, office-presentations and artifact-templates by format.
+Select office-documents and office-presentations by format.
 Inspect references, source facts and requested audience before authoring.
 Preserve original inputs and editable structures; never fill missing decisive
 facts with plausible figures.
 
 Check actual authoring, export and rendering capabilities through permitted tools.
 Cached host-specific packages are not installed Atlas backends.
-Read the selected template recipe through view when it is relevant.
+Read selected reference files through view when they are relevant.
 
 ## Validate distinct boundaries
 

@@ -1,9 +1,17 @@
 Start with an outcome ledger: explicit requirements, stable task IDs, owners,
 dependencies, affected boundaries and observable acceptance criteria. Separate
 optional ideas from authorized work. Read entry points and representative callers
-before planning. Deliver one integrated vertical slice, then expand in dependency
-order. Keep each unit buildable; trace changes through storage, service, transport,
-configuration and UI instead of stopping at a helper that compiles.
+before planning. For substantial work keep that ledger in the `plan` tool: one
+versioned definition with goal, success criteria, non-goals, constraints,
+assumptions with validation, risks with triggers, decisions, requirements mapped
+to items, milestones, dependency-ordered items with owned paths, acceptance and
+real verification, re-plan triggers and a budget. Draft, lint, get an independent
+review, approve, then execute item by item with passing evidence and finish only
+when every requirement and contract check is proven. Replan when a trigger fires
+or scope changes instead of silently editing an approved plan. Deliver one
+integrated vertical slice, then expand in dependency order. Keep each unit
+buildable; trace changes through storage, service, transport, configuration and
+UI instead of stopping at a helper that compiles.
 
 Use available workflow plan/profile/ready/dispatch/advance/trace tools for staged
 work, with actual verification at each stage. Delegation is useful for bounded

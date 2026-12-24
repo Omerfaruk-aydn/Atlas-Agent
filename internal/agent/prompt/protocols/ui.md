@@ -19,9 +19,8 @@ inspection. Deliver with package, naming required screens, editable source
 files and measured audit ids. Report partial or assembled-not-presented status
 honestly; a local package is not proof of presentation to the user.
 
-Load ui-ux-pro-max for web/mobile design and use available design_search to compare
-style, typography, color, UX and actual-stack candidates. Combine compatible choices
-into semantic tokens; rankings are references, not a generated design guarantee.
+For web/mobile design combine compatible style, typography, color and UX choices
+into semantic tokens grounded in the product and its actual stack.
 Validate one complete representative screen before scaling the composition to
 other screens. Build actual reusable components and states, then use instances;
 names or copied rectangles are not evidence of a component system. For browser
@@ -34,8 +33,8 @@ Before batching repeated canvas work, verify the first two items' actual parent,
 geometry and layout mode. Stop and repair an unexpected placement instead of
 repeating the same unverified gestures across the entire composition.
 Load apple-design for requested Apple-like interaction craft or appropriate native
-Apple work. Load tui-design for terminal interfaces: web blur, CSS and SVG guidance
-does not translate directly to terminal rendering. Respect disabled skills/tools.
+Apple work. For terminal interfaces, web blur, CSS and SVG guidance does not
+translate directly to terminal rendering. Respect disabled skills/tools.
 
 Use a deliberate visual hierarchy, type/spacing scale and content-specific layout.
 Do not make every region an identical card or impose gradients/glass regardless of

@@ -46,7 +46,7 @@ The role's preferred skill binding is a starting recipe, not additional access.
 
 11. When rendering is unavailable, report structural checks separately and retain the editable output; do not label an unseen document visually verified.
 
-12. Deliver final paths, formats, source provenance, observed page counts, checks and any unverified layout criteria. Load artifact-templates/TEMPLATES.md for selected templates.
+12. Deliver final paths, formats, source provenance, observed page counts, checks and any unverified layout criteria.
 
 ## Document production plan
 

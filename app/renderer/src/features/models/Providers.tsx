@@ -101,9 +101,9 @@ function AccountList({ provider, onChanged }: { provider: ProviderChoice; onChan
     setBusy(a.slot);
     try {
       await http.post(`/api/workspaces/${encodeURIComponent(workspaceId)}/providers/${encodeURIComponent(provider.id)}/accounts/${encodeURIComponent(a.slot)}`, { action });
+      const catalog = await http.get<Catalog>(`/api/workspaces/${encodeURIComponent(workspaceId)}/models`).catch(() => null);
+      if (catalog) useApp.setState({ catalog });
       if (action === "primary") {
-        const catalog = await http.get<Catalog>(`/api/workspaces/${encodeURIComponent(workspaceId)}/models`).catch(() => null);
-        if (catalog) useApp.setState({ catalog });
         toast(t("providers.primaryDone").replace("{name}", name(a, i)));
       }
       onChanged();

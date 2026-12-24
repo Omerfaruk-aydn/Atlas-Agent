@@ -2,7 +2,7 @@
 // the reasoning effort. A model with effort levels offers them right on its row.
 
 import fuzzysort from "fuzzysort";
-import { Popover, Switch } from "radix-ui";
+import { Popover } from "radix-ui";
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import type { ModelView, ProviderView } from "../../api/types";
 import { t } from "../../lib/i18n";
@@ -71,9 +71,7 @@ export function ModelPicker({ trigger }: { trigger: ReactElement }) {
   const [selected, setSelected] = useState(0);
   const list = useRef<HTMLDivElement>(null);
   const current = catalog?.active ?? catalog?.selected?.large;
-  const auto = useApp((s) => s.ui.autoModel);
   const recent = useApp((s) => s.ui.recentModels);
-  const setUI = useApp((s) => s.setUI);
 
   useEffect(() => {
     if (!open) return;
@@ -168,10 +166,6 @@ export function ModelPicker({ trigger }: { trigger: ReactElement }) {
           }}
         />
       </label>
-      {!query && <div className="model-auto" title={t("compose.autoHint")}><span>{t("compose.auto")}</span><Switch.Root className="mcp-switch" checked={auto} aria-label={t("compose.auto")} onCheckedChange={(value) => {
-        if (value) setUI("autoModelTargets", { large: catalog?.selected?.large, small: catalog?.selected?.small });
-        setUI("autoModel", value);
-      }}><Switch.Thumb /></Switch.Root></div>}
       <div className="palette-list" role="listbox" ref={list}>
         {shown.map((row, i) => {
           const heading = query && row.provider.id !== lastProvider ? row.provider.name : "";

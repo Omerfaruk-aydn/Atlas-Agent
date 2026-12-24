@@ -2,14 +2,14 @@
 // open on click; errors open by themselves.
 
 import { structuredPatch } from "diff";
-import { memo, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { ToolCall, ToolResult } from "../../api/types";
 import { clock, duration } from "../../lib/format";
 import { languageOfFile } from "../../lib/highlight";
 import { t } from "../../lib/i18n";
 import { category, groupLabel, isDenied, toolArg, toolCommand, toolFile, toolMeta, toolVerb, type ToolMeta } from "../../lib/tools";
-import { IconAlert, IconBan, IconChevron } from "../../primitives/icons";
-import { Collapse, Shimmer, useElapsed } from "../../primitives/motion";
+import { IconAlert, IconBan, IconCheck, IconChevron } from "../../primitives/icons";
+import { AnimatedNumber, Collapse, Shimmer, useElapsed } from "../../primitives/motion";
 import { Code } from "./CodeView";
 import { GeneratedImages } from "./GeneratedImages";
 import { Markdown } from "./Markdown";
@@ -49,7 +49,7 @@ export function Diff({ meta, full }: { meta: ToolMeta; full?: boolean }) {
   return (
     <div className="diff">
       {shown.map((line, i) => (
-        <div key={i} data-kind={line.kind}>
+        <div key={i} data-kind={line.kind} style={{ "--i": Math.min(i, 12) } as CSSProperties}>
           {line.text || " "}
         </div>
       ))}
@@ -121,11 +121,30 @@ export interface ToolRowProps {
   defaultOpen?: boolean;
 }
 
+/** Running spinner hands over to a check that draws itself, then fades —
+ *  the quiet row keeps its alignment, only the state change is felt. */
+function ToolStatus({ state }: { state: State }) {
+  if (state === "running") return <span className="tool-spin" key="running" aria-hidden="true" />;
+  if (state === "success") {
+    return (
+      <span className="tool-flash" key="success" aria-hidden="true">
+        <IconCheck className="tool-ind tool-check" />
+      </span>
+    );
+  }
+  if (state === "error") return <IconAlert className="tool-ind" key="error" />;
+  if (state === "denied") return <IconBan className="tool-ind" key="denied" />;
+  return null;
+}
+
 export const ToolRow = memo(function ToolRow({ call, result, active, waiting, detail, hint, defaultOpen }: ToolRowProps) {
   const state: State = waiting ? "waiting" : result ? (isDenied(result) ? "denied" : result.is_error ? "error" : "success") : active ? "running" : "stopped";
   const [open, setOpen] = useState<boolean | null>(null);
-  // A picture the person asked for is shown without a click.
-  const expanded = open ?? (state === "error" || !!defaultOpen || (state === "success" && category(call.name) === "image"));
+  // A picture the person asked for is shown without a click. Errors stay
+  // closed like every other row: the red verb and exit chip say enough,
+  // and a failed command's output can be hundreds of lines nobody asked
+  // to see spilled across the thread.
+  const expanded = open ?? (!!defaultOpen || (state === "success" && category(call.name) === "image"));
   const meta = useMemo(() => toolMeta(result), [result]);
   const verb = toolVerb(call.name, state !== "running" && state !== "waiting");
   const arg = toolArg(call);
@@ -136,8 +155,7 @@ export const ToolRow = memo(function ToolRow({ call, result, active, waiting, de
   return (
     <div className="tool" data-state={state} data-fresh={active || undefined}>
       <button type="button" className="tool-row" aria-expanded={expanded} disabled={!expandable} onClick={() => setOpen(!expanded)}>
-        {state === "error" && <IconAlert className="tool-ind" />}
-        {state === "denied" && <IconBan className="tool-ind" />}
+        <ToolStatus state={state} />
         <span className="tool-verb">{state === "running" ? <Shimmer text={verb} /> : verb}</span>
         {arg && <span className="tool-arg">{arg}</span>}
         <span className="tool-meta">
@@ -170,7 +188,9 @@ export const ToolGroupRow = memo(function ToolGroupRow({ cat, calls, active, wai
   const failed = calls.some((c) => c.result?.is_error);
   const running = active && done < calls.length;
   const [open, setOpen] = useState<boolean | null>(null);
-  const expanded = open ?? (failed || calls.some((c) => waiting.has(c.call.id)));
+  // A failed group stays closed too (see ToolRow); only a permission
+  // wait opens it, since the person must act.
+  const expanded = open ?? calls.some((c) => waiting.has(c.call.id));
   const ordered = failed ? [...calls].sort((a, b) => Number(!!b.result?.is_error) - Number(!!a.result?.is_error)) : calls;
   const label = groupLabel(cat, calls[0].call.name, calls.length, !running);
 
@@ -179,7 +199,7 @@ export const ToolGroupRow = memo(function ToolGroupRow({ cat, calls, active, wai
       <button type="button" className="tool-row" aria-expanded={expanded} onClick={() => setOpen(!expanded)}>
         {failed && <IconAlert className="tool-ind" />}
         <span className="tool-verb">{running ? <Shimmer text={label} /> : label}</span>
-        <span className="tool-meta">{running && <span className="tool-time">{done}/{calls.length}</span>}</span>
+        <span className="tool-meta">{running && <span className="tool-time"><AnimatedNumber value={done} />/{calls.length}</span>}</span>
         <IconChevron className="chevron" />
       </button>
       <Collapse open={expanded}>

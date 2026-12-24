@@ -3,7 +3,7 @@
 // has changed since, so a later edit of the person's is never overwritten.
 // "Kept" only records that the edit was looked at, on this computer.
 
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useState, type CSSProperties } from "react";
 import { SideScope } from "../../lib/scope";
 import { fileEdits, loadReviews, reviewKey, saveReview, type FileEdit, type Review } from "../../lib/chat";
 import { baseName } from "../../lib/format";
@@ -17,9 +17,9 @@ import { useApp } from "../../stores/app";
 import { usePanel } from "../../stores/panel";
 import { IconUndo } from "./chatIcons";
 
-function Row({ file, state, busy, onKeep, onUndo }: { file: FileEdit; state: Review | undefined; busy: boolean; onKeep(): void; onUndo(): void }) {
+function Row({ file, state, busy, index, onKeep, onUndo }: { file: FileEdit; state: Review | undefined; busy: boolean; index: number; onKeep(): void; onUndo(): void }) {
   return (
-    <div className="edit-row" title={file.path} data-state={state}>
+    <div className="edit-row" title={file.path} data-state={state} style={{ "--i": Math.min(index, 8) } as CSSProperties}>
       <span className="edit-name">{baseName(file.path)}</span>
       {file.created && <span className="edit-new">{t("edits.created")}</span>}
       {!!file.additions && <span className="add">+{file.additions}</span>}
@@ -133,8 +133,8 @@ export function EditCard({ turn }: { turn: Turn }) {
           </span>
         )}
       </div>
-      {edits.map((f) => (
-        <Row key={f.path} file={f} state={stateOf(f)} busy={working} onKeep={() => mark(f, "kept")} onUndo={() => void undo(f)} />
+      {edits.map((f, i) => (
+        <Row key={f.path} file={f} state={stateOf(f)} busy={working} index={i} onKeep={() => mark(f, "kept")} onUndo={() => void undo(f)} />
       ))}
       <ReviewPanel turnId={turn.id} onRetry={review} />
     </div>

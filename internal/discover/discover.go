@@ -91,12 +91,41 @@ type Resolver interface {
 }
 
 type modelsResponse struct {
-	Data []struct {
-		ID      string `json:"id"`
-		Object  string `json:"object"`
-		Created int64  `json:"created"`
-		OwnedBy string `json:"owned_by"`
-	} `json:"data"`
+	Data []discoveredModelEntry `json:"data"`
+}
+
+type discoveredModelEntry struct {
+	ID                  string   `json:"id"`
+	Object              string   `json:"object"`
+	Created             int64    `json:"created"`
+	OwnedBy             string   `json:"owned_by"`
+	Name                string   `json:"name"`
+	DisplayName         string   `json:"display_name"`
+	ContextWindow       int64    `json:"context_window"`
+	ContextLength       int64    `json:"context_length"`
+	ContextWindowTokens int64    `json:"context_window_tokens"`
+	MaxContextLength    int64    `json:"max_context_length"`
+	MaxInputTokens      int64    `json:"max_input_tokens"`
+	MaxModelLen         int64    `json:"max_model_len"`
+	InputTokenLimit     int64    `json:"inputTokenLimit"`
+	MaxTokens           int64    `json:"max_tokens"`
+	MaxCompletionTokens int64    `json:"max_completion_tokens"`
+	MaxOutputTokens     int64    `json:"max_output_tokens"`
+	MaximumOutputTokens int64    `json:"maximum_output_tokens"`
+	MaxOutputLength     int64    `json:"max_output_length"`
+	OutputTokenLimit    int64    `json:"outputTokenLimit"`
+	SupportedParameters []string `json:"supported_parameters"`
+	SupportsReasoning   bool     `json:"supports_reasoning"`
+	SupportsImageInput  bool     `json:"supports_image_input"`
+	InputModalities     []string `json:"input_modalities"`
+	Architecture        *struct {
+		InputModalities []string `json:"input_modalities"`
+	} `json:"architecture"`
+	Modalities  json.RawMessage `json:"modalities"`
+	TopProvider *struct {
+		ContextLength       int64 `json:"context_length"`
+		MaxCompletionTokens int64 `json:"max_completion_tokens"`
+	} `json:"top_provider"`
 }
 
 // DiscoverModels fetches available models from the provider's /models endpoint.
@@ -138,14 +167,92 @@ func DiscoverModels(ctx context.Context, cfg Config, resolver Resolver) ([]catwa
 
 	// Append discovered models not already in the list.
 	for _, e := range modelsResp.Data {
+		e.ID = strings.TrimSpace(e.ID)
+		if e.ID == "" {
+			continue
+		}
 		if _, ok := existing[e.ID]; ok {
 			continue
 		}
-		result = append(result, catwalk.Model{
-			ID:   e.ID,
-			Name: e.ID,
-		})
+		existing[e.ID] = struct{}{}
+		var topContext, topMax int64
+		if e.TopProvider != nil {
+			topContext = e.TopProvider.ContextLength
+			topMax = e.TopProvider.MaxCompletionTokens
+		}
+		name := firstNonEmptyString(e.DisplayName, e.Name, e.ID)
+		model := catwalk.Model{
+			ID:               e.ID,
+			Name:             name,
+			ContextWindow:    firstPositiveInt(e.ContextLength, e.ContextWindow, e.MaxContextLength, e.ContextWindowTokens, e.MaxInputTokens, e.MaxModelLen, e.InputTokenLimit, topContext),
+			DefaultMaxTokens: firstPositiveInt(e.MaxCompletionTokens, e.MaxOutputTokens, e.MaximumOutputTokens, e.MaxTokens, e.OutputTokenLimit, e.MaxOutputLength, topMax),
+			CanReason:        e.SupportsReasoning || hasReasoningParameter(e.SupportedParameters),
+			SupportsImages:   e.SupportsImageInput || supportsImageModalities(e),
+		}
+		result = append(result, model)
 	}
 
 	return result, nil
+}
+
+func firstPositiveInt(values ...int64) int64 {
+	for _, value := range values {
+		if value > 0 {
+			return value
+		}
+	}
+	return 0
+}
+
+func firstNonEmptyString(values ...string) string {
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			return value
+		}
+	}
+	return ""
+}
+
+func hasReasoningParameter(params []string) bool {
+	for _, param := range params {
+		switch strings.ToLower(param) {
+		case "reasoning", "include_reasoning", "reasoning_effort", "thinking":
+			return true
+		}
+	}
+	return false
+}
+
+func supportsImageModalities(e discoveredModelEntry) bool {
+	if e.Architecture != nil {
+		for _, modality := range e.Architecture.InputModalities {
+			if strings.EqualFold(modality, "image") {
+				return true
+			}
+		}
+	}
+	for _, modality := range e.InputModalities {
+		if strings.EqualFold(modality, "image") {
+			return true
+		}
+	}
+	var list []string
+	if json.Unmarshal(e.Modalities, &list) == nil {
+		for _, modality := range list {
+			if strings.EqualFold(modality, "image") {
+				return true
+			}
+		}
+	}
+	var object struct {
+		Input []string `json:"input"`
+	}
+	if json.Unmarshal(e.Modalities, &object) == nil {
+		for _, modality := range object.Input {
+			if strings.EqualFold(modality, "image") {
+				return true
+			}
+		}
+	}
+	return false
 }

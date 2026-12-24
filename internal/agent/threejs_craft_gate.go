@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -11,8 +12,9 @@ var (
 	reThreeSignature       = regexp.MustCompile(`(?i)\b(?:from\s+['"]three|THREE\.|three\.module\.js|@react-three/fiber)\b`)
 	reThreeClock           = regexp.MustCompile(`\bnew\s+THREE\.Clock\s*\(`)
 	reThreePCFSoft         = regexp.MustCompile(`\bTHREE\.PCFSoftShadowMap\b`)
-	reThreeOldEncoding     = regexp.MustCompile(`\b(?:THREE\.sRGBEncoding|outputEncoding\s*=)`)
+	reThreeOldEncoding     = regexp.MustCompile(`\b(?:THREE\.sRGBEncoding|outputEncoding\s*=|\w+\.encoding\s*=)`)
 	reThreeEnvMapIntensity = regexp.MustCompile(`\.envMapIntensity\s*=`)
+	reThreeOldMat          = regexp.MustCompile(`\bnew\s+THREE\.Mesh(?:Lambert|Phong|Toon)Material\s*\(`)
 	reThreeLatestCDN       = regexp.MustCompile(`https?://[^"'\s]*three@latest\b`)
 	reThreeMathRandom      = regexp.MustCompile(`\bMath\.random\s*\(`)
 	reThreeAmbientLight    = regexp.MustCompile(`\bnew\s+THREE\.AmbientLight\s*\(`)
@@ -24,6 +26,23 @@ var (
 	reThreePBRDetailMap    = regexp.MustCompile(`\b(?:normalMap|roughnessMap|bumpMap|aoMap|createPBRTextureSet)\b`)
 	reThreeComposer        = regexp.MustCompile(`\bnew\s+EffectComposer\b`)
 	reThreeAOPass          = regexp.MustCompile(`\b(?:GTAOPass|SSAOPass|N8AOPass|N8AOPostPass)\b`)
+	reThreeHighMetal       = regexp.MustCompile(`\bmetalness\s*:\s*(?:0?\.(?:[7-9]\d*)|1(?:\.0*)?)\b`)
+	reThreeEnvironment     = regexp.MustCompile(`scene\.environment|envMap|PMREMGenerator|RoomEnvironment|createSkyPMREM|HDRIEnvironment`)
+	reThreeBudgetBlock     = regexp.MustCompile(`\bbudget\s*:\s*\{([^}]*)\}`)
+	reThreeBudgetCalls     = regexp.MustCompile(`\bcalls\s*:\s*(\d+)`)
+	reThreeBudgetTris      = regexp.MustCompile(`\btriangles\s*:\s*(\d+)`)
+	reThreeFakeVerify      = regexp.MustCompile(`\b(?:fx|el)\.verify\s*\(`)
+	reThreePointSpotLight  = regexp.MustCompile(`\bnew\s+THREE\.(?:PointLight|SpotLight)\s*\(`)
+	reThreeMockCheck       = regexp.MustCompile(`\b(sameSeedSameWorld|seedMatches|sameSeed)\s*:\s*\(\)\s*=>\s*mulberry32`)
+)
+
+// threejsQABudgetCap mirrors the hard cap in references/qa.md: asking the
+// hook for a larger budget does not exempt a scene from merging static meshes
+// and instancing repeats.
+const (
+	threejsQABudgetCallsCap = 320
+	threejsQABudgetTrisCap  = 600000
+	threejsQAPointLightCap  = 8
 )
 
 // threejsCraftFindings enforces three.js r187 engineering craft rules on newly
@@ -49,11 +68,18 @@ func threejsCraftFindings(c fileChange) []string {
 	hasPBRDetailMap := reThreePBRDetailMap.MatchString(c.after)
 	hasAOPass := reThreeAOPass.MatchString(c.after)
 	pbrMatCount := len(reThreePBRMat.FindAllStringIndex(c.after, -1))
+	hasEnvironment := reThreeEnvironment.MatchString(c.after)
 	ambientWarned := false
 	randomWarned := false
 	roomEnvWarned := false
 	pbrWarned := false
 	composerWarned := false
+	metalWarned := false
+	budgetWarned := false
+	verifyWarned := false
+	mockCheckWarned := false
+	lightCount := len(reThreePointSpotLight.FindAllStringIndex(c.after, -1))
+	lightsWarned := lightCount <= threejsQAPointLightCap
 
 	for _, line := range added {
 		text := line.text
@@ -69,7 +95,14 @@ func threejsCraftFindings(c fileChange) []string {
 			out = append(out, fmt.Sprintf("%s:%d: `THREE.PCFSoftShadowMap` is deprecated in three r187; use `THREE.PCFShadowMap` with `light.shadow.radius`", c.path, line.n))
 		}
 		if reThreeOldEncoding.MatchString(text) {
-			out = append(out, fmt.Sprintf("%s:%d: `sRGBEncoding` / `outputEncoding` were removed in modern three.js; use `THREE.SRGBColorSpace` / `renderer.outputColorSpace`", c.path, line.n))
+			out = append(out, fmt.Sprintf("%s:%d: `sRGBEncoding` / `outputEncoding` / `texture.encoding` were removed in modern three.js; use `THREE.SRGBColorSpace` / `renderer.outputColorSpace` / `texture.colorSpace`", c.path, line.n))
+		}
+		if reThreeOldMat.MatchString(text) {
+			out = append(out, fmt.Sprintf("%s:%d: flat `MeshLambertMaterial` / `MeshPhongMaterial` looks like toy-set plastic; use `MeshStandardMaterial` or `MeshPhysicalMaterial` with a procedural normal/roughness map (see `references/effects.md`)", c.path, line.n))
+		}
+		if !metalWarned && !hasEnvironment && reThreeHighMetal.MatchString(text) {
+			metalWarned = true
+			out = append(out, fmt.Sprintf("%s:%d: high `metalness` without an environment map renders black; set `scene.environment` via `createSkyPMREM`/`loadHDRIEnvironment`/HDRI before metallic materials", c.path, line.n))
 		}
 		if reThreeEnvMapIntensity.MatchString(text) {
 			out = append(out, fmt.Sprintf("%s:%d: prefer `scene.environmentIntensity` over per-material `.envMapIntensity` in three r187", c.path, line.n))
@@ -90,18 +123,50 @@ func threejsCraftFindings(c fileChange) []string {
 		}
 		if !roomEnvWarned && isOutdoorScene && reThreeRoomEnv.MatchString(text) {
 			roomEnvWarned = true
-			out = append(out, fmt.Sprintf("%s:%d: `RoomEnvironment` used in an outdoor scene produces flat grey studio reflections; use `createSkyPMREM` (`assets/atlas3d-sky-pmrem.js`) or `PMREMGenerator.fromScene()` with your sky", c.path, line.n))
+			out = append(out, fmt.Sprintf("%s:%d: `RoomEnvironment` used in an outdoor scene produces flat grey studio reflections; use `PMREMGenerator.fromScene()` with your own gradient sky (see `references/effects.md`)", c.path, line.n))
 		}
 		if !pbrWarned && pbrMatCount >= 3 && !hasPBRDetailMap && reThreePBRMat.MatchString(text) {
 			pbrWarned = true
-			out = append(out, fmt.Sprintf("%s:%d: %d PBR materials defined without any `normalMap`/`roughnessMap`/`aoMap`; use `createPBRTextureSet` (`assets/atlas3d-pbr.js`) to avoid plastic programmer-art surfaces", c.path, line.n, pbrMatCount))
+			out = append(out, fmt.Sprintf("%s:%d: %d PBR materials defined without any `normalMap`/`roughnessMap`/`aoMap`; write a procedural surface helper (see `references/effects.md`) to avoid plastic programmer-art surfaces", c.path, line.n, pbrMatCount))
 		}
 		if !composerWarned && !hasAOPass && reThreeComposer.MatchString(text) {
 			composerWarned = true
 			out = append(out, fmt.Sprintf("%s:%d: `EffectComposer` has no ambient occlusion pass (`GTAOPass` / `SSAOPass`); add AO so objects and architectural joints feel grounded", c.path, line.n))
 		}
+		if !budgetWarned {
+			if m := reThreeBudgetBlock.FindStringSubmatch(text); m != nil {
+				calls, tris := threejsBudgetPair(m[1])
+				if calls > threejsQABudgetCallsCap || tris > threejsQABudgetTrisCap {
+					budgetWarned = true
+					out = append(out, fmt.Sprintf("%s:%d: QA `budget` asks for %d calls / %d triangles, above the harness hard cap (%d calls / %d triangles); merge static meshes and instance repeats instead of raising the budget", c.path, line.n, calls, tris, threejsQABudgetCallsCap, threejsQABudgetTrisCap))
+				}
+			}
+		}
+		if !verifyWarned && reThreeFakeVerify.MatchString(text) && !strings.Contains(text, "camera") && !strings.Contains(text, "allowOffscreen") {
+			verifyWarned = true
+			out = append(out, fmt.Sprintf("%s:%d: pass `{ camera }` to `fx.verify` / `el.verify` so off-screen effects fail; a camera-less verify only proves a marker was attached", c.path, line.n))
+		}
+		if !mockCheckWarned && reThreeMockCheck.MatchString(text) {
+			mockCheckWarned = true
+			out = append(out, fmt.Sprintf("%s:%d: this determinism check compares two PRNG outputs, not the built world; hash the generated scene (object names/positions/colours) from two seeded builds", c.path, line.n))
+		}
+	}
+	if !lightsWarned {
+		out = append(out, fmt.Sprintf("%s: %d point/spot lights in one scene; each adds per-fragment cost and overlapping pools of light. Keep a few key lights and let emissive materials, bloom and baked contact shadows carry the rest", c.path, lightCount))
 	}
 
 	_ = path.Ext
 	return out
+}
+
+// threejsBudgetPair reads the calls and triangles numbers from a QA budget
+// object literal.
+func threejsBudgetPair(body string) (calls, triangles int) {
+	if m := reThreeBudgetCalls.FindStringSubmatch(body); m != nil {
+		calls, _ = strconv.Atoi(m[1])
+	}
+	if m := reThreeBudgetTris.FindStringSubmatch(body); m != nil {
+		triangles, _ = strconv.Atoi(m[1])
+	}
+	return calls, triangles
 }

@@ -29,6 +29,24 @@ func TestVerifyReadsExitStatusAndStopsAtFailure(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, resp.IsError)
 	require.Equal(t, 1, calls)
+	var report struct {
+		Passed bool `json:"passed"`
+		Checks []struct {
+			Name       string `json:"name"`
+			Tool       string `json:"tool"`
+			Command    string `json:"command"`
+			Observed   bool   `json:"observed"`
+			Passed     bool   `json:"passed"`
+			WorkingDir string `json:"working_dir"`
+		} `json:"checks"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(resp.Content), &report))
+	require.False(t, report.Passed)
+	require.Len(t, report.Checks, 1)
+	require.Equal(t, "bash", report.Checks[0].Tool)
+	require.Equal(t, "false", report.Checks[0].Command)
+	require.True(t, report.Checks[0].Observed)
+	require.False(t, report.Checks[0].Passed)
 	state, err := s.Read(ctx, "s")
 	require.NoError(t, err)
 	require.Len(t, state.Checks, 1)

@@ -1,68 +1,188 @@
 import { Tabs } from "radix-ui";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import type { PermissionMode } from "../../api/types";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { t, type Key } from "../../lib/i18n";
 import { canBind, chord, holderOf, keysOf, rebind, SHORTCUTS, type Shortcut } from "../../lib/shortcuts";
-import { IconReset, IconSearch } from "../../primitives/icons";
-import { Picker } from "../../primitives/Picker";
+import {
+  AtlasMark,
+  IconBell,
+  IconChat,
+  IconClose,
+  IconCommand,
+  IconDevice,
+  IconFolder,
+  IconGear,
+  IconGlobe,
+  IconImport,
+  IconInfo,
+  IconJobs,
+  IconKey,
+  IconPlug,
+  IconReset,
+  IconSearch,
+  IconServer,
+  IconShield,
+  IconSparkle,
+  IconSun,
+  IconTerminal,
+  IconUsers,
+} from "../../primitives/icons";
 import { Kbd, Modal, Segmented, Switch, Tip } from "../../primitives/ui";
 import { reloadKeepingChat, useApp, type SettingsTab } from "../../stores/app";
-import { ProviderLogo } from "../models/ProviderLogo";
-import { Providers } from "../models/Providers";
-import { MCPPanel } from "../composer/ContextMenu";
+import { AccountPage } from "./pages/AccountPage";
+import { AgentsPage } from "./pages/AgentsPage";
+import { BrowserPage } from "./pages/BrowserPage";
+import { CustomizationsPage } from "./pages/CustomizationsPage";
+import { DeveloperPage } from "./pages/DeveloperPage";
+import { EnvironmentsPage } from "./pages/EnvironmentsPage";
+import { ImportPage } from "./pages/ImportPage";
+import { ModelsPage } from "./pages/ModelsPage";
+import { NotificationsPage } from "./pages/NotificationsPage";
+import { PermissionsPage } from "./pages/PermissionsPage";
+import { ProjectsPage } from "./pages/ProjectsPage";
+import { RunningPage } from "./pages/RunningPage";
+import { SagePage } from "./pages/SagePage";
+import { Card, Row, Section } from "./common";
 import { RemoteControl } from "./RemoteControl";
 
-const TABS: { id: SettingsTab; label: Key }[] = [
-  { id: "general", label: "settings.general" },
-  { id: "appearance", label: "settings.appearance" },
-  { id: "chat", label: "settings.chat" },
-  { id: "models", label: "settings.models" },
-  { id: "permissions", label: "settings.permissions" },
-  { id: "integrations", label: "settings.integrations" },
-  { id: "remote", label: "settings.remote" },
-  { id: "shortcuts", label: "settings.shortcuts" },
-  { id: "about", label: "settings.about" },
+type SectionIcon = typeof IconGear;
+
+interface SectionDef {
+  id: SettingsTab;
+  label: Key;
+  desc: Key;
+  icon: SectionIcon;
+  /** Extra words (both languages) the settings search can match this page by. */
+  keywords: string;
+}
+
+interface SectionGroup {
+  label: Key;
+  items: SectionDef[];
+}
+
+const GROUPS: SectionGroup[] = [
+  {
+    label: "settings.groupPreferences",
+    items: [
+      { id: "general", label: "settings.general", desc: "settings.generalDesc", icon: IconGear, keywords: "language dil locale" },
+      { id: "appearance", label: "settings.appearance", desc: "settings.appearanceDesc", icon: IconSun, keywords: "theme tema dark light koyu açık color renk motion hareket" },
+      { id: "chat", label: "settings.chat", desc: "settings.chatDesc", icon: IconChat, keywords: "conversation sohbet thinking düşünme summary özet compact katla fold" },
+      { id: "notifications", label: "settings.notifications", desc: "settings.notificationsDesc", icon: IconBell, keywords: "notification notify bildirim sound ses permission question izin soru" },
+      { id: "shortcuts", label: "settings.shortcuts", desc: "settings.shortcutsDesc", icon: IconCommand, keywords: "keyboard klavye shortcut kısayol keys tuş" },
+      { id: "import", label: "settings.import", desc: "settings.importDesc", icon: IconImport, keywords: "import içe aktar chat sohbet claude codex chatgpt gemini transfer aktarma" },
+    ],
+  },
+  {
+    label: "settings.groupAgent",
+    items: [
+      { id: "models", label: "settings.models", desc: "settings.modelsDesc", icon: IconSparkle, keywords: "model provider sağlayıcı account hesap api key usage kullanım token cost maliyet" },
+      { id: "permissions", label: "settings.permissions", desc: "settings.permissionsDesc", icon: IconShield, keywords: "permission izin mode mod bypass auto approve onay computer bilgisayar" },
+      { id: "browser", label: "settings.browser", desc: "settings.browserDesc", icon: IconGlobe, keywords: "browser tarayıcı password şifre address adres history geçmiş extension eklenti" },
+      { id: "agents", label: "settings.agents", desc: "settings.agentsDesc", icon: IconUsers, keywords: "agents ajan subagent access erişim role rol mode" },
+      { id: "sage", label: "settings.sage", desc: "settings.sageDesc", icon: IconSparkle, keywords: "sage expert deep thinking uzman derin düşünme akıl yürütme personas kişilikler" },
+      { id: "customizations", label: "settings.customizations", desc: "settings.customizationsDesc", icon: IconPlug, keywords: "mcp lsp skill server sunucu tool araç plugin eklenti entegrasyon" },
+      { id: "environments", label: "settings.environments", desc: "settings.environmentsDesc", icon: IconServer, keywords: "environment ortam toolchain araç zinciri runtime server" },
+      { id: "remote", label: "settings.remote", desc: "settings.remoteDesc", icon: IconDevice, keywords: "remote phone telefon uzaktan pair qr" },
+    ],
+  },
+  {
+    label: "settings.groupSystem",
+    items: [
+      { id: "projects", label: "settings.projects", desc: "settings.projectsDesc", icon: IconFolder, keywords: "project proje workspace klasör git agent instructions talimat" },
+      { id: "running", label: "settings.running", desc: "settings.runningDesc", icon: IconJobs, keywords: "running jobs işler background arka plan daemon queue kuyruk" },
+      { id: "developer", label: "settings.developer", desc: "settings.developerDesc", icon: IconTerminal, keywords: "developer geliştirici debug diagnostics tanılama logs log version sürüm" },
+      { id: "account", label: "settings.account", desc: "settings.accountDesc", icon: IconKey, keywords: "account hesap provider sağlayıcı key anahtar local yerel" },
+      { id: "about", label: "settings.about", desc: "settings.aboutDesc", icon: IconInfo, keywords: "version sürüm electron core app" },
+    ],
+  },
 ];
 
-function Row({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
-  return (
-    <div className="setting">
-      <div className="setting-text">
-        <div>{title}</div>
-        {hint && <div className="setting-hint">{hint}</div>}
-      </div>
-      <div className="setting-control">{children}</div>
-    </div>
-  );
+const SECTIONS: SectionDef[] = GROUPS.flatMap((g) => g.items);
+const SECTION_BY_ID = Object.fromEntries(SECTIONS.map((section) => [section.id, section])) as Record<SettingsTab, SectionDef>;
+
+interface SearchEntry {
+  page: SettingsTab;
+  label: Key;
+  keywords: string;
+}
+
+// Every searchable setting, so typing a row name lands on the page that owns it.
+const SEARCH_INDEX: SearchEntry[] = [
+  { page: "general", label: "settings.interfaceLanguage", keywords: "language locale dil" },
+  { page: "appearance", label: "settings.colorTheme", keywords: "theme dark light system tema koyu açık" },
+  { page: "appearance", label: "settings.motion", keywords: "animation animate reduce azaltılmış" },
+  { page: "chat", label: "settings.foldTurns", keywords: "collapse fold turns katla" },
+  { page: "chat", label: "settings.showThinking", keywords: "reasoning thinking rows düşünme" },
+  { page: "chat", label: "settings.autoCompact", keywords: "summarize summary compact özet" },
+  { page: "chat", label: "settings.compactAt", keywords: "threshold percent compact eşik" },
+  { page: "notifications", label: "settings.notifications", keywords: "notification notify bildirim sound ses" },
+  { page: "notifications", label: "settings.notifyDone", keywords: "finished done bildirim notification" },
+  { page: "notifications", label: "settings.notifyPermission", keywords: "permission izin notification bildirim" },
+  { page: "notifications", label: "settings.notifyQuestion", keywords: "question soru notification bildirim" },
+  { page: "import", label: "settings.importChats", keywords: "import chat transfer içe aktar sohbet claude codex gemini chatgpt" },
+  { page: "models", label: "settings.largeModel", keywords: "main model primary ana model" },
+  { page: "models", label: "settings.smallModel", keywords: "small model quick küçük model" },
+  { page: "models", label: "settings.providers", keywords: "provider account login api key sağlayıcı hesap" },
+  { page: "models", label: "usage.section", keywords: "usage kullanım token cost maliyet" },
+  { page: "permissions", label: "settings.sectionPermissionMode", keywords: "permission mode manual auto plan bypass izin mod" },
+  { page: "permissions", label: "settings.computerUse", keywords: "computer bilgisayar kontrol mouse klavye" },
+  { page: "permissions", label: "settings.agentMode", keywords: "agent mode ajan mod" },
+  { page: "browser", label: "bset.engine", keywords: "search engine arama motoru browser tarayıcı" },
+  { page: "browser", label: "vault.title", keywords: "password şifre vault kasa" },
+  { page: "browser", label: "addr.title", keywords: "address adres autofill" },
+  { page: "browser", label: "web.history", keywords: "history geçmiş" },
+  { page: "browser", label: "web.extensions", keywords: "extension eklenti" },
+  { page: "agents", label: "settings.agentList", keywords: "agents subagents ajanlar" },
+  { page: "agents", label: "settings.agentAccess", keywords: "access erişim read only salt okunur" },
+  { page: "sage", label: "settings.sage", keywords: "sage expert deep thinking uzman derin düşünme persona kişilikler" },
+  { page: "sage", label: "sage.evidenceGates", keywords: "sage evidence gates kanıt kanit quality" },
+  { page: "sage", label: "sage.decisionRecord", keywords: "sage decision record karar kaydı" },
+  { page: "sage", label: "sage.reasoningBoost", keywords: "sage reasoning effort akıl yürütme" },
+  { page: "customizations", label: "settings.mcp", keywords: "mcp server server araç tool" },
+  { page: "customizations", label: "settings.lsp", keywords: "lsp language server dil sunucusu diagnostics" },
+  { page: "customizations", label: "settings.skills", keywords: "skill skills yetenek" },
+  { page: "environments", label: "env.sectionTools", keywords: "environment ortam toolchain runtime" },
+  { page: "projects", label: "projects.current", keywords: "project proje workspace git folder klasör" },
+  { page: "projects", label: "projects.agent", keywords: "project agent proje ajanı model mode" },
+  { page: "running", label: "running.sectionJobs", keywords: "jobs işler background arka plan" },
+  { page: "running", label: "running.sectionDaemon", keywords: "daemon jobs mission control" },
+  { page: "developer", label: "dev.sectionVersions", keywords: "version sürüm developer geliştirici" },
+  { page: "developer", label: "dev.sectionDiagnostics", keywords: "diagnostics tanılama logs debug" },
+  { page: "account", label: "account.sectionProviders", keywords: "account hesap provider sağlayıcı" },
+  { page: "remote", label: "settings.remote", keywords: "remote control phone qr uzaktan telefon" },
+  { page: "shortcuts", label: "settings.shortcuts", keywords: "keyboard shortcut keybinding klavye kısayol" },
+  { page: "about", label: "settings.appVersion", keywords: "version sürüm" },
+  { page: "about", label: "settings.coreVersion", keywords: "core version çekirdek sürüm" },
+  { page: "about", label: "settings.project", keywords: "project workspace proje klasör" },
+];
+
+function fold(value: string): string {
+  return value.trim().toLocaleLowerCase().replace(/i\u0307/g, "i");
 }
 
 function General() {
   const ui = useApp((s) => s.ui);
   const setUI = useApp((s) => s.setUI);
   return (
-    <>
-      <Row title={t("settings.language")} hint={t("settings.languageHint")}>
-        <Segmented
-          label={t("settings.language")}
-          value={ui.lang}
-          options={[
-            { value: "system", label: t("common.system") },
-            { value: "tr", label: "Türkçe" },
-            { value: "en", label: "English" },
-          ]}
-          onChange={(v) => {
-            setUI("lang", v);
-            setTimeout(reloadKeepingChat, 150);
-          }}
-        />
-      </Row>
-      <Row title={t("settings.notifyDone")} hint={t("settings.notifyDoneHint")}>
-        <Switch label={t("settings.notifyDone")} checked={ui.notifyDone} onChange={(v) => setUI("notifyDone", v)} />
-      </Row>
-      <Row title={t("settings.notifyWait")} hint={t("settings.notifyWaitHint")}>
-        <Switch label={t("settings.notifyWait")} checked={ui.notifyWait} onChange={(v) => setUI("notifyWait", v)} />
-      </Row>
-    </>
+    <Section title={t("settings.sectionLanguage")}>
+      <Card>
+        <Row title={t("settings.interfaceLanguage")} hint={t("settings.languageHint")}>
+          <Segmented
+            label={t("settings.interfaceLanguage")}
+            value={ui.lang}
+            options={[
+              { value: "system", label: t("common.system") },
+              { value: "tr", label: "Türkçe" },
+              { value: "en", label: "English" },
+            ]}
+            onChange={(v) => {
+              setUI("lang", v);
+              setTimeout(reloadKeepingChat, 150);
+            }}
+          />
+        </Row>
+      </Card>
+    </Section>
   );
 }
 
@@ -73,30 +193,38 @@ function Appearance() {
   const setMotion = useApp((s) => s.setMotion);
   return (
     <>
-      <Row title={t("settings.theme")}>
-        <Segmented
-          label={t("settings.theme")}
-          value={theme}
-          options={[
-            { value: "system", label: t("common.system") },
-            { value: "light", label: t("settings.light") },
-            { value: "dark", label: t("settings.dark") },
-          ]}
-          onChange={setTheme}
-        />
-      </Row>
-      <Row title={t("settings.motion")} hint={t("settings.motionHint")}>
-        <Segmented
-          label={t("settings.motion")}
-          value={motion}
-          options={[
-            { value: "system", label: t("common.system") },
-            { value: "full", label: t("settings.motionFull") },
-            { value: "reduce", label: t("settings.motionReduce") },
-          ]}
-          onChange={setMotion}
-        />
-      </Row>
+      <Section title={t("settings.sectionTheme")}>
+        <Card>
+          <Row title={t("settings.colorTheme")}>
+            <Segmented
+              label={t("settings.colorTheme")}
+              value={theme}
+              options={[
+                { value: "system", label: t("common.system") },
+                { value: "light", label: t("settings.light") },
+                { value: "dark", label: t("settings.dark") },
+              ]}
+              onChange={setTheme}
+            />
+          </Row>
+        </Card>
+      </Section>
+      <Section title={t("settings.sectionMotion")}>
+        <Card>
+          <Row title={t("settings.motion")} hint={t("settings.motionHint")}>
+            <Segmented
+              label={t("settings.motion")}
+              value={motion}
+              options={[
+                { value: "system", label: t("common.system") },
+                { value: "full", label: t("settings.motionFull") },
+                { value: "reduce", label: t("settings.motionReduce") },
+              ]}
+              onChange={setMotion}
+            />
+          </Row>
+        </Card>
+      </Section>
     </>
   );
 }
@@ -110,133 +238,39 @@ function Chat() {
   useEffect(() => setPercent(String(settings?.auto_compact_at || "")), [settings?.auto_compact_at]);
   return (
     <>
-      <Row title={t("settings.foldTurns")} hint={t("settings.foldTurnsHint")}>
-        <Switch label={t("settings.foldTurns")} checked={ui.foldTurns} onChange={(v) => setUI("foldTurns", v)} />
-      </Row>
-      <Row title={t("settings.showThinking")}>
-        <Switch label={t("settings.showThinking")} checked={ui.showThinking} onChange={(v) => setUI("showThinking", v)} />
-      </Row>
-      <Row title={t("settings.autoCompact")} hint={t("settings.autoCompactHint")}>
-        <Switch label={t("settings.autoCompact")} checked={settings?.auto_compact ?? true} onChange={(enabled) => void setCompaction({ enabled })} />
-      </Row>
-      <Row title={t("settings.compactAt")} hint={t("settings.compactAtHint")}>
-        <input
-          className="number-input"
-          type="number"
-          min={0}
-          max={99}
-          value={percent}
-          placeholder="auto"
-          aria-label={t("settings.compactAt")}
-          onChange={(e) => setPercent(e.target.value)}
-          onBlur={() => {
-            const value = Number(percent) || 0;
-            if (value !== (settings?.auto_compact_at ?? 0) && value >= 0 && value <= 99) void setCompaction({ percent: value });
-          }}
-        />
-      </Row>
-    </>
-  );
-}
-
-function ModelRole({ type, label, hint }: { type: "large" | "small"; label: Key; hint: Key }) {
-  const catalog = useApp((s) => s.catalog);
-  const selectModel = useApp((s) => s.selectModel);
-  const current = catalog?.selected?.[type];
-  const value = current ? `${current.provider}\0${current.model}` : "";
-  const options = useMemo(
-    () => (catalog?.providers ?? []).flatMap((p) => p.models.map((m) => ({ value: `${p.id}\0${m.id}`, label: m.name, group: p.name, icon: <ProviderLogo id={p.id} size={16} /> }))),
-    [catalog],
-  );
-  return (
-    <Row title={t(label)} hint={t(hint)}>
-      <Picker
-        label={t(label)}
-        value={value}
-        options={options}
-        placeholder={t("composer.noModel")}
-        searchLabel={t("models.search")}
-        emptyLabel={t("sidebar.noResults")}
-        onChange={(next) => {
-          const [provider, model] = next.split("\0");
-          void selectModel(provider, model, { type });
-        }}
-      />
-    </Row>
-  );
-}
-
-function Models() {
-  return (
-    <>
-      <ModelRole type="large" label="settings.largeModel" hint="settings.largeModelHint" />
-      <ModelRole type="small" label="settings.smallModel" hint="settings.smallModelHint" />
-      <h3 className="settings-heading">{t("settings.providers")}</h3>
-      <Providers />
-    </>
-  );
-}
-
-const MODES: { id: PermissionMode; label: Key; hint: Key }[] = [
-  { id: "manual", label: "mode.manual", hint: "mode.manual.hint" },
-  { id: "auto_accept_edits", label: "mode.autoEdits", hint: "mode.autoEdits.hint" },
-  { id: "plan", label: "mode.plan", hint: "mode.plan.hint" },
-  { id: "bypass", label: "mode.bypass", hint: "mode.bypass.hint" },
-];
-
-function Permissions() {
-  const mode = useApp((s) => s.settings?.permission_mode ?? "manual");
-  const setMode = useApp((s) => s.setPermissionMode);
-  return (
-    <div className="radio-list" role="radiogroup" aria-label={t("settings.permissions")}>
-      {MODES.map((m) => (
-        <button key={m.id} type="button" role="radio" aria-checked={m.id === mode} className="radio-row" data-danger={m.id === "bypass" || undefined} onClick={() => void setMode(m.id)}>
-          <span className="radio-mark" />
-          <span>
-            <span className="radio-title">{t(m.label)}</span>
-            <span className="setting-hint">{t(m.hint)}</span>
-          </span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function State({ value, error }: { value: string; error?: string }) {
-  const good = /ready|connected|loaded|enabled/i.test(value);
-  const bad = /error|failed/i.test(value) || !!error;
-  return (
-    <span className="chip" data-tone={bad ? "danger" : good ? "success" : undefined} title={error}>
-      {value}
-    </span>
-  );
-}
-
-function Integrations() {
-  const settings = useApp((s) => s.settings);
-  const load = useApp((s) => s.loadSettings);
-  useEffect(() => {
-    void load().catch(() => {});
-  }, [load]);
-  const section = (title: Key, rows: { name: string; state: string; error?: string; note?: string }[]) => (
-    <>
-      <h3 className="settings-heading">{t(title)}</h3>
-      {rows.length === 0 && <p className="settings-note">{t("settings.none")}</p>}
-      {rows.map((r) => (
-        <div className="status-row" key={r.name}>
-          <span>{r.name}</span>
-          {r.note && <span className="setting-hint">{r.note}</span>}
-          <State value={r.state} error={r.error} />
-        </div>
-      ))}
-    </>
-  );
-  return (
-    <>
-      <h3 className="settings-heading">{t("settings.mcp")}</h3>
-      <MCPPanel manage={false} />
-      {section("settings.lsp", (settings?.lsp ?? []).map((l) => ({ ...l, note: l.diagnostics ? `${l.diagnostics} ${t("settings.diagnostics")}` : undefined })))}
-      {section("settings.skills", settings?.skills ?? [])}
+      <Section title={t("settings.sectionConversation")}>
+        <Card>
+          <Row title={t("settings.foldTurns")} hint={t("settings.foldTurnsHint")}>
+            <Switch label={t("settings.foldTurns")} checked={ui.foldTurns} onChange={(v) => setUI("foldTurns", v)} />
+          </Row>
+          <Row title={t("settings.showThinking")}>
+            <Switch label={t("settings.showThinking")} checked={ui.showThinking} onChange={(v) => setUI("showThinking", v)} />
+          </Row>
+        </Card>
+      </Section>
+      <Section title={t("settings.sectionContext")}>
+        <Card>
+          <Row title={t("settings.autoCompact")} hint={t("settings.autoCompactHint")}>
+            <Switch label={t("settings.autoCompact")} checked={settings?.auto_compact ?? true} onChange={(enabled) => void setCompaction({ enabled })} />
+          </Row>
+          <Row title={t("settings.compactAt")} hint={t("settings.compactAtHint")}>
+            <input
+              className="number-input"
+              type="number"
+              min={0}
+              max={99}
+              value={percent}
+              placeholder="auto"
+              aria-label={t("settings.compactAt")}
+              onChange={(e) => setPercent(e.target.value)}
+              onBlur={() => {
+                const value = Number(percent) || 0;
+                if (value !== (settings?.auto_compact_at ?? 0) && value >= 0 && value <= 99) void setCompaction({ percent: value });
+              }}
+            />
+          </Row>
+        </Card>
+      </Section>
     </>
   );
 }
@@ -337,8 +371,8 @@ function Shortcuts() {
   const shown = SHORTCUTS.filter((s) => !s.info && matches(s));
   const fixed = SHORTCUTS.filter((s) => s.info && matches(s));
   return (
-    <>
-      <p className="settings-note shortcut-intro">{t("shortcuts.hint")}</p>
+    <div className="settings-stack">
+      <p className="settings-note settings-note-first">{t("shortcuts.hint")}</p>
       <div className="shortcut-tools">
         <label className="search search-boxed">
           <IconSearch />
@@ -348,27 +382,31 @@ function Shortcuts() {
           {t("shortcuts.resetAll")}
         </button>
       </div>
-      <div className="shortcut-list">
+      <Card className="shortcut-list">
         {shown.map((s) => (
           <ShortcutRow key={s.id} shortcut={s} />
         ))}
-      </div>
-      {fixed.length > 0 && <h3 className="settings-heading">{t("shortcuts.fixed")}</h3>}
-      <div className="shortcut-list">
-        {fixed.map((s) => (
-          <div className="shortcut-row" key={s.id}>
-            <div className="shortcut-main">
-              <span className="shortcut-name">{t(s.label)}</span>
-              <span className="shortcut-fixed">
-                {s.keys.map((k) => (
-                  <Kbd key={k} keys={k} />
-                ))}
-              </span>
-            </div>
-          </div>
-        ))}
-      </div>
-    </>
+      </Card>
+      {fixed.length > 0 && (
+        <>
+          <h3 className="settings-heading">{t("shortcuts.fixed")}</h3>
+          <Card className="shortcut-list">
+            {fixed.map((s) => (
+              <div className="shortcut-row" key={s.id}>
+                <div className="shortcut-main">
+                  <span className="shortcut-name">{t(s.label)}</span>
+                  <span className="shortcut-fixed">
+                    {s.keys.map((k) => (
+                      <Kbd key={k} keys={k} />
+                    ))}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </Card>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -379,16 +417,18 @@ function About() {
     void window.atlas?.appInfo().then(setInfo);
   }, []);
   return (
-    <>
-      <Row title={t("settings.appVersion")}>{info?.version}</Row>
-      <Row title={t("settings.coreVersion")}>{info?.core}</Row>
-      <Row title="Electron">{info?.electron}</Row>
-      <Row title={t("settings.project")}>
-        <button type="button" className="link-button" onClick={() => void window.atlas?.reveal(project)}>
-          {project}
-        </button>
-      </Row>
-    </>
+    <Section title={t("settings.sectionAbout")}>
+      <Card>
+        <Row title={t("settings.appVersion")}>{info?.version}</Row>
+        <Row title={t("settings.coreVersion")}>{info?.core}</Row>
+        <Row title="Electron">{info?.electron}</Row>
+        <Row title={t("settings.project")}>
+          <button type="button" className="link-button" onClick={() => void window.atlas?.reveal(project)}>
+            {project}
+          </button>
+        </Row>
+      </Card>
+    </Section>
   );
 }
 
@@ -396,11 +436,21 @@ const PAGES: Record<SettingsTab, () => ReactNode> = {
   general: General,
   appearance: Appearance,
   chat: Chat,
-  models: Models,
-  permissions: Permissions,
-  integrations: Integrations,
-  remote: RemoteControl,
+  notifications: NotificationsPage,
   shortcuts: Shortcuts,
+  import: ImportPage,
+  models: ModelsPage,
+  permissions: PermissionsPage,
+  browser: BrowserPage,
+  agents: AgentsPage,
+  sage: SagePage,
+  customizations: CustomizationsPage,
+  environments: EnvironmentsPage,
+  remote: RemoteControl,
+  projects: ProjectsPage,
+  running: RunningPage,
+  developer: DeveloperPage,
+  account: AccountPage,
   about: About,
 };
 
@@ -408,26 +458,196 @@ export function SettingsDialog() {
   const open = useApp((s) => s.dialog === "settings");
   const close = useApp((s) => s.openDialog);
   const tab = useApp((s) => s.settingsTab);
+  const [query, setQuery] = useState("");
+  const [activeResult, setActiveResult] = useState(0);
+  const [version, setVersion] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  const resultsId = useId();
+
+  const selectTab = (next: SettingsTab) => useApp.setState({ settingsTab: next });
+
+  useEffect(() => {
+    if (!open) {
+      setQuery("");
+      setActiveResult(0);
+    }
+  }, [open]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void window.atlas
+      ?.appInfo()
+      .then((info) => {
+        if (!cancelled) setVersion(info?.version ?? "");
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const foldedQuery = fold(query);
+  const results = useMemo(() => {
+    if (!foldedQuery) return [];
+    return SEARCH_INDEX.map((entry, order) => {
+      const section = SECTION_BY_ID[entry.page];
+      const label = fold(t(entry.label));
+      const haystack = fold(`${t(entry.label)} ${t(section.label)} ${t(section.desc)} ${section.keywords} ${entry.keywords}`);
+      if (!haystack.includes(foldedQuery)) return null;
+      const score = label.startsWith(foldedQuery) ? 0 : label.includes(foldedQuery) ? 1 : 2;
+      return { entry, order, score };
+    })
+      .filter((item): item is { entry: SearchEntry; order: number; score: number } => item !== null)
+      .sort((a, b) => a.score - b.score || a.order - b.order)
+      .map((item) => item.entry);
+  }, [foldedQuery]);
+
+  useEffect(() => {
+    setActiveResult(0);
+  }, [query]);
+
+  useEffect(() => {
+    if (!foldedQuery || results.length === 0) return;
+    document.getElementById(`${resultsId}-${activeResult}`)?.scrollIntoView({ block: "nearest" });
+  }, [activeResult, foldedQuery, results.length, resultsId]);
+
+  const chooseResult = (entry: SearchEntry) => {
+    selectTab(entry.page);
+    setQuery("");
+    setActiveResult(0);
+  };
+
+  const onSearchKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Escape" && query) {
+      e.preventDefault();
+      e.stopPropagation();
+      setQuery("");
+      return;
+    }
+    if (results.length === 0) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActiveResult((i) => (i + 1) % results.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActiveResult((i) => (i - 1 + results.length) % results.length);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const chosen = results[activeResult];
+      if (chosen) chooseResult(chosen);
+    }
+  };
+
+  const clearSearch = () => {
+    setQuery("");
+    searchRef.current?.focus();
+  };
+
   return (
     <Modal open={open} onClose={() => close(null)} title={t("sidebar.settings")} hideTitle className="settings">
-      <Tabs.Root className="settings-body" orientation="vertical" value={tab} onValueChange={(value) => useApp.setState({ settingsTab: value as SettingsTab })}>
-        <Tabs.List className="settings-nav" aria-label={t("sidebar.settings")}>
-          <div className="settings-title">{t("sidebar.settings")}</div>
-          {TABS.map((item) => (
-            <Tabs.Trigger key={item.id} value={item.id} className="settings-tab">
-              {t(item.label)}
-            </Tabs.Trigger>
-          ))}
-        </Tabs.List>
-        {TABS.map((item) => {
-          const Page = PAGES[item.id];
-          return (
-            <Tabs.Content key={item.id} value={item.id} className="settings-page">
-              <h2>{t(item.label)}</h2>
-              <Page />
-            </Tabs.Content>
-          );
-        })}
+      <Tabs.Root className="settings-body" orientation="vertical" value={tab} onValueChange={(value) => selectTab(value as SettingsTab)}>
+        <aside className="settings-sidebar">
+          <div className="settings-search">
+            <IconSearch />
+            <input
+              ref={searchRef}
+              type="text"
+              role="combobox"
+              aria-label={t("settings.search")}
+              aria-autocomplete="list"
+              aria-expanded={foldedQuery.length > 0}
+              aria-controls={resultsId}
+              aria-activedescendant={foldedQuery && results.length > 0 ? `${resultsId}-${activeResult}` : undefined}
+              placeholder={t("settings.search")}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={onSearchKeyDown}
+            />
+            {query && (
+              <button type="button" className="settings-search-clear" aria-label={t("settings.clearSearch")} onClick={clearSearch}>
+                <IconClose />
+              </button>
+            )}
+          </div>
+          {foldedQuery ? (
+            <div className="settings-results">
+              {results.length > 0 && <div className="settings-results-count">{t("settings.results").replace("{count}", String(results.length))}</div>}
+              {results.length === 0 ? (
+                <p className="settings-search-empty">{t("settings.noMatch").replace("{query}", query.trim())}</p>
+              ) : (
+                <div id={resultsId} role="listbox" aria-label={t("settings.searchResults")} className="settings-result-list">
+                  {results.map((entry, index) => {
+                    const section = SECTION_BY_ID[entry.page];
+                    return (
+                      <button
+                        key={`${entry.page}:${entry.label}`}
+                        id={`${resultsId}-${index}`}
+                        type="button"
+                        role="option"
+                        aria-selected={index === activeResult}
+                        className="settings-result"
+                        data-active={index === activeResult || undefined}
+                        onMouseEnter={() => setActiveResult(index)}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => chooseResult(entry)}
+                      >
+                        <span className="settings-result-label">{t(entry.label)}</span>
+                        <span className="settings-result-page">{t(section.label)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : (
+            <Tabs.List className="settings-nav" aria-label={t("sidebar.settings")}>
+              {GROUPS.map((group) => (
+                <div className="settings-nav-group" key={group.label}>
+                  <div className="settings-nav-heading">{t(group.label)}</div>
+                  <div className="settings-nav-items">
+                    {group.items.map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <Tabs.Trigger key={item.id} value={item.id} className="settings-tab">
+                          <Icon />
+                          <span>{t(item.label)}</span>
+                        </Tabs.Trigger>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </Tabs.List>
+          )}
+          <div className="settings-sidebar-foot">
+            <span>{t("settings.autoSave")}</span>
+            <span className="settings-foot-brand">
+              <AtlasMark width={13} height={13} />
+              <span>Atlas{version ? ` ${version}` : ""}</span>
+            </span>
+          </div>
+        </aside>
+        <div className="settings-main">
+          <button type="button" className="settings-close" aria-label={t("common.close")} onClick={() => close(null)}>
+            <IconClose />
+          </button>
+          {SECTIONS.map((item) => {
+            const Page = PAGES[item.id];
+            return (
+              <Tabs.Content key={item.id} value={item.id} className="settings-page">
+                <div className="settings-page-inner">
+                  <header className="settings-page-head">
+                    <h2>{t(item.label)}</h2>
+                    <p>{t(item.desc)}</p>
+                  </header>
+                  <div className="settings-page-sections">
+                    <Page />
+                  </div>
+                </div>
+              </Tabs.Content>
+            );
+          })}
+        </div>
       </Tabs.Root>
     </Modal>
   );

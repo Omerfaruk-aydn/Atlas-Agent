@@ -6,6 +6,8 @@ import (
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/config"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-llm"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/harnessmetrics"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/modelrouter"
 	"github.com/stretchr/testify/require"
 )
 
@@ -74,4 +76,80 @@ func TestOracleBudgetIsBoundedAndResets(t *testing.T) {
 	require.False(t, c.reserveOracle("s", now.Add(time.Minute)))
 	require.True(t, c.reserveOracle("s", now.Add(time.Hour)))
 	require.True(t, c.reserveOracle("other", now))
+}
+
+func TestRoutePhaseStepWeighsCacheCostAndRecordsDecision(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	recorder := harnessmetrics.New(func() string { return root })
+	primary := routerTestModel("anthropic", "strong", 2.0, 8)
+	primary.CatwalkCfg.CostPer1MInCached = 2.0
+	primary.CatwalkCfg.CostPer1MOutCached = 2.0
+	cheap := routerTestModel("openai", "cheap", 1.8, 7)
+	cheap.CatwalkCfg.CostPer1MInCached = 2.0
+	cheap.CatwalkCfg.CostPer1MOutCached = 1.7
+	a := &sessionAgent{
+		stageModels: func(phase string) *Model {
+			if phase == "exploration" {
+				return &cheap
+			}
+			return nil
+		},
+	}
+	a.harness = recorder
+	a.traceRuns.Store("s", &turnTrace{trace: recorder.BeginTrace("s")})
+	viewStep := fantasy.StepResult{Response: fantasy.Response{Content: fantasy.ResponseContent{
+		fantasy.ToolCallContent{ToolCallID: "c1", ToolName: "view"},
+		fantasy.ToolResultContent{ToolCallID: "c1", ToolName: "view", Result: fantasy.ToolResultOutputContentText{Text: "ok"}},
+	}}}
+	chain := newModelChain(primary, nil, 0)
+	a.phaseRouter = modelrouter.NewPhaseRouter(modelrouter.PhaseConfig{DefaultHorizon: 1})
+	// One-step horizon with a large context cannot pay the cache priming
+	// penalty, so the router keeps the primary model.
+	managed := a.routePhaseStep(chain, primary, phaseStepContext{
+		SessionID: "s", Prompt: "look at the file", Steps: []fantasy.StepResult{viewStep},
+		StepNumber: 0, ContextTokens: 100_000,
+	})
+	require.Equal(t, "strong", chain.Current().ModelCfg.Model)
+	// With a longer configured horizon the cheaper phase model wins.
+	a.phaseRouter = modelrouter.NewPhaseRouter(modelrouter.PhaseConfig{DefaultHorizon: 8})
+	managed = a.routePhaseStep(chain, primary, phaseStepContext{
+		SessionID: "s", Prompt: "look at the file", Steps: []fantasy.StepResult{viewStep},
+		StepNumber: 0, ContextTokens: 100_000,
+	})
+	require.True(t, managed)
+	require.Equal(t, "cheap", chain.Current().ModelCfg.Model)
+	events, err := harnessmetrics.LoadTrace(root, "s", 0)
+	require.NoError(t, err)
+	stats := harnessmetrics.SummarizePhases(events)
+	require.Equal(t, 2, stats.Decisions)
+	require.Equal(t, 1, stats.Switches)
+	require.Equal(t, 1, stats.Kept)
+	require.Positive(t, stats.CachePenaltyUSD)
+}
+
+func TestRoutePhaseStepClearsFastRouterOverrideOnPhaseSwitch(t *testing.T) {
+	t.Parallel()
+	primary := routerTestModel("anthropic", "strong", 10, 30)
+	small := routerTestModel("anthropic", "small", 1, 4)
+	phaseModel := routerTestModel("anthropic", "phase-writer", 5, 15)
+	a := &sessionAgent{stageModels: func(phase string) *Model {
+		if phase == "implementation" {
+			return &phaseModel
+		}
+		return nil
+	}}
+	a.phaseRouter = modelrouter.NewPhaseRouter(modelrouter.PhaseConfig{PhaseValueUSD: map[modelrouter.Phase]float64{modelrouter.PhaseImplementation: 1}})
+	chain := newModelChain(primary, nil, 0)
+	chain.Route(&small) // a fast/strong router decision from an earlier step
+	editStep := fantasy.StepResult{Response: fantasy.Response{Content: fantasy.ResponseContent{
+		fantasy.ToolCallContent{ToolCallID: "e1", ToolName: "edit"},
+		fantasy.ToolResultContent{ToolCallID: "e1", ToolName: "edit", Result: fantasy.ToolResultOutputContentText{Text: "done"}},
+	}}}
+	managed := a.routePhaseStep(chain, primary, phaseStepContext{
+		SessionID: "s", Prompt: "edit the file", Steps: []fantasy.StepResult{editStep},
+		StepNumber: 1, ContextTokens: 1000,
+	})
+	require.True(t, managed)
+	require.Equal(t, "phase-writer", chain.Current().ModelCfg.Model)
 }

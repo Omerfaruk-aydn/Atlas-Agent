@@ -50,6 +50,16 @@ func (s *Status) SetRight(right string) {
 	s.right = right
 }
 
+// workspaceSageOn reports whether Sage mode is enabled in the workspace's
+// saved configuration.
+func workspaceSageOn(com *common.Common) bool {
+	if com == nil || com.Workspace == nil {
+		return false
+	}
+	cfg := com.Workspace.Config()
+	return cfg != nil && cfg.Sage.Enabled
+}
+
 // ClearInfoMsg clears the status info message.
 func (s *Status) ClearInfoMsg() {
 	s.msg = util.InfoMsg{}
@@ -92,6 +102,14 @@ func (s *Status) Draw(scr uv.Screen, area uv.Rectangle) {
 		right = s.right
 		if mode := workspaceActiveMode(s.com, ""); mode != "" {
 			badge := s.com.Styles.Status.Mode.Render(s.com.Text("Mode: ") + mode)
+			if right != "" {
+				right += "  " + badge
+			} else {
+				right = badge
+			}
+		}
+		if workspaceSageOn(s.com) {
+			badge := s.com.Styles.Status.Mode.Render(s.com.Text("Sage"))
 			if right != "" {
 				right += "  " + badge
 			} else {

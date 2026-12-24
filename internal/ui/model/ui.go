@@ -2728,6 +2728,11 @@ func (m *UI) dispatchDialogAction(action dialog.Action) tea.Cmd {
 		if cmd := m.handleShowSwarm(msg); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
+	case dialog.ActionToggleSage:
+		cfg := m.com.Config()
+		enabled := cfg != nil && cfg.Sage.Enabled
+		cmds = append(cmds, m.setSageEnabled(!enabled))
+		m.dialog.CloseDialog(dialog.CommandsID)
 	case dialog.ActionReview:
 		cmds = append(cmds, m.handleReviewAction(msg))
 	case dialog.ActionOpenAutoCompactThresholdForm:
@@ -5426,6 +5431,9 @@ func (m *UI) sendMessage(content string, attachments ...message.Attachment) tea.
 		return cmd
 	}
 	if cmd, handled := m.interceptSwarmCommand(content); handled {
+		return cmd
+	}
+	if cmd, handled := m.interceptSageCommand(content); handled {
 		return cmd
 	}
 	if cmd, handled := m.interceptReviewCommand(content); handled {

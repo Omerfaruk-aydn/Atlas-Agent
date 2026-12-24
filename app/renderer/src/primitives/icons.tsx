@@ -12,6 +12,15 @@ function Icon({ children, ...props }: Props & { children: ReactNode }) {
   );
 }
 
+// 24px-grid icons with optically balanced geometry for dense UI chrome.
+function Icon24({ children, ...props }: Props & { children: ReactNode }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      {children}
+    </svg>
+  );
+}
+
 export const IconSidebar = (p: Props) => (
   <Icon {...p}>
     <rect x="2" y="3" width="12" height="10" rx="2" />
@@ -30,7 +39,12 @@ export const IconWave = (p: Props) => (
   <Icon {...p}><path d="M2 6.5v3M4.4 4.25v7.5M6.8 2.5v11M9.2 5v6M11.6 3.5v9M14 6v4" strokeWidth="1.4" /></Icon>
 );
 export const IconPlug = (p: Props) => (
-  <Icon {...p}><path d="m3 10 5.5-5.5a2.1 2.1 0 0 1 3 3L7 12a2.1 2.1 0 0 1-3-3l5.5-5.5a2.1 2.1 0 0 1 3 3L9 10M9 10l2 2-1.5 1.5" strokeWidth="1.35" /></Icon>
+  <Icon24 {...p}>
+    <path d="M12 22v-5" />
+    <path d="M9 8V2" />
+    <path d="M15 8V2" />
+    <path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" />
+  </Icon24>
 );
 export const IconPlan = (p: Props) => (
   <Icon {...p}><circle cx="3.25" cy="3.25" r="1.25" /><rect x="2" y="7" width="2.5" height="2.5" rx=".55" /><rect x="2" y="12" width="2.5" height="2.5" rx=".55" /><path d="M7.25 3.25H14M7.25 8.25h4.5M7.25 13.25H14" strokeWidth="1.35" /></Icon>
@@ -51,13 +65,23 @@ export const IconSkill = (p: Props) => (
   <Icon {...p}><path d="m8 1.75 5.5 3.1v6.3L8 14.25l-5.5-3.1v-6.3L8 1.75Z" strokeWidth="1.3" /><path d="M2.75 5 8 8l5.25-3M8 8v6M5.25 3.4l5.5 3.15" strokeWidth="1.2" /></Icon>
 );
 export const IconCommand = (p: Props) => (
-  <Icon {...p}><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" strokeWidth="1.3" /><path d="m4.5 6 2 2-2 2M8.5 10h3" strokeWidth="1.35" /></Icon>
+  <Icon24 {...p}>
+    <rect width="20" height="16" x="2" y="4" rx="2" />
+    <path d="M6 8h.01" />
+    <path d="M10 8h.01" />
+    <path d="M14 8h.01" />
+    <path d="M18 8h.01" />
+    <path d="M8 12h.01" />
+    <path d="M12 12h.01" />
+    <path d="M16 12h.01" />
+    <path d="M7 16h10" />
+  </Icon24>
 );
 export const IconSearch = (p: Props) => (
-  <Icon {...p}>
-    <circle cx="7" cy="7" r="4" />
-    <path d="m10 10 3 3" />
-  </Icon>
+  <Icon24 {...p}>
+    <circle cx="11" cy="11" r="8" />
+    <path d="m21 21-4.3-4.3" />
+  </Icon24>
 );
 export const IconChevron = (p: Props) => (
   <Icon {...p}>
@@ -85,9 +109,9 @@ export const IconStop = (p: Props) => (
   </svg>
 );
 export const IconFolder = (p: Props) => (
-  <Icon {...p}>
-    <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.5 1.8h4.9A1.5 1.5 0 0 1 14 6.3v5.2a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z" />
-  </Icon>
+  <Icon24 {...p}>
+    <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+  </Icon24>
 );
 export const IconCopy = (p: Props) => (
   <Icon {...p}>
@@ -97,7 +121,7 @@ export const IconCopy = (p: Props) => (
 );
 export const IconCheck = (p: Props) => (
   <Icon {...p}>
-    <path d="m3.5 8.5 3 3 6-7" />
+    <path d="m3.5 8.5 3 3 6-7" pathLength="1" />
   </Icon>
 );
 export const IconTrash = (p: Props) => (
@@ -118,10 +142,17 @@ export const IconBan = (p: Props) => (
   </Icon>
 );
 export const IconSun = (p: Props) => (
-  <Icon {...p}>
-    <circle cx="8" cy="8" r="2.75" />
-    <path d="M8 1.75v1.5M8 12.75v1.5M1.75 8h1.5M12.75 8h1.5M3.6 3.6l1 1M11.4 11.4l1 1M3.6 12.4l1-1M11.4 4.6l1-1" />
-  </Icon>
+  <Icon24 {...p}>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2" />
+    <path d="M12 20v2" />
+    <path d="m4.93 4.93 1.41 1.41" />
+    <path d="m17.66 17.66 1.41 1.41" />
+    <path d="M2 12h2" />
+    <path d="M20 12h2" />
+    <path d="m6.34 17.66-1.41 1.41" />
+    <path d="m19.07 4.93-1.41 1.41" />
+  </Icon24>
 );
 export const IconMoon = (p: Props) => (
   <Icon {...p}>
@@ -129,23 +160,37 @@ export const IconMoon = (p: Props) => (
   </Icon>
 );
 export const IconShield = (p: Props) => (
-  <Icon {...p}>
-    <path d="M8 2 3 3.8v4C3 11 5.2 13.2 8 14c2.8-.8 5-3 5-6.2v-4z" />
-  </Icon>
+  <Icon24 {...p}>
+    <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+    <path d="m9 12 2 2 4-4" />
+  </Icon24>
 );
 export const IconGear = (p: Props) => (
-  <Icon {...p}>
-    <g transform="scale(0.6667)" strokeWidth="2.1">
-      <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
-      <circle cx="12" cy="12" r="3" />
-    </g>
-  </Icon>
+  <Icon24 {...p}>
+    <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+    <circle cx="12" cy="12" r="3" />
+  </Icon24>
 );
-export const IconPanelRight = (p: Props) => (
-  <Icon {...p}>
-    <rect x="2" y="3" width="12" height="10" rx="2" />
-    <path d="M9.5 3v10" />
-  </Icon>
+// The panel toggle, drawn on OpenCode's 20-unit grid: a square outline whose
+// right column fills in while the panel is open.
+export const IconPanelRight = ({ open = false, className, ...p }: Props & { open?: boolean }) => (
+  <svg
+    width="18"
+    height="18"
+    viewBox="0 0 20 20"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1"
+    strokeLinecap="square"
+    strokeLinejoin="miter"
+    aria-hidden="true"
+    {...p}
+    className={className ? `icon-panel ${className}` : "icon-panel"}
+  >
+    <path className="icon-panel-pane" data-open={open || undefined} d="M17.083 2.916H12.083V17.083H17.083Z" fill="currentColor" stroke="none" />
+    <rect x="2.916" y="2.916" width="14.167" height="14.167" />
+    <path d="M12.083 2.916v14.167" />
+  </svg>
 );
 export const IconBranch = (p: Props) => (
   <Icon {...p}>
@@ -182,15 +227,16 @@ export const IconMinus = (p: Props) => (
   </Icon>
 );
 export const IconReset = (p: Props) => (
-  <Icon {...p}>
-    <path d="M2.75 8a5.25 5.25 0 1 0 1.6-3.78L2.75 5.75" />
-    <path d="M2.75 2.75v3h3" />
-  </Icon>
+  <Icon24 {...p}>
+    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+    <path d="M3 3v5h5" />
+  </Icon24>
 );
 export const IconClose = (p: Props) => (
-  <Icon {...p}>
-    <path d="m4 4 8 8M12 4l-8 8" />
-  </Icon>
+  <Icon24 {...p}>
+    <path d="M18 6 6 18" />
+    <path d="m6 6 12 12" />
+  </Icon24>
 );
 export const IconRetry = (p: Props) => (
   <Icon {...p}>
@@ -208,10 +254,11 @@ export const IconFile = (p: Props) => (
   </Icon>
 );
 export const IconTerminal = (p: Props) => (
-  <Icon {...p}>
-    <rect x="2" y="3" width="12" height="10" rx="2" />
-    <path d="m5 6.5 2 1.5-2 1.5M8.5 10H11" />
-  </Icon>
+  <Icon24 {...p}>
+    <rect width="18" height="18" x="3" y="3" rx="2" />
+    <path d="m7 11 2-2-2-2" />
+    <path d="M11 13h4" />
+  </Icon24>
 );
 export const IconDiff = (p: Props) => (
   <Icon {...p}>
@@ -219,21 +266,26 @@ export const IconDiff = (p: Props) => (
   </Icon>
 );
 export const IconGlobe = (p: Props) => (
-  <Icon {...p}>
-    <circle cx="8" cy="8" r="5.5" />
-    <path d="M2.5 8h11M8 2.5c1.7 1.6 2.5 3.4 2.5 5.5S9.7 11.9 8 13.5C6.3 11.9 5.5 10.1 5.5 8S6.3 4.1 8 2.5" />
-  </Icon>
+  <Icon24 {...p}>
+    <circle cx="12" cy="12" r="10" />
+    <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+    <path d="M2 12h20" />
+  </Icon24>
 );
 export const IconSparkle = (p: Props) => (
-  <Icon {...p}>
-    <path d="M8 2.5 9.3 6.7 13.5 8 9.3 9.3 8 13.5 6.7 9.3 2.5 8 6.7 6.7z" />
-  </Icon>
+  <Icon24 {...p}>
+    <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" />
+    <path d="M20 3v4" />
+    <path d="M22 5h-4" />
+    <path d="M4 17v2" />
+    <path d="M5 18H3" />
+  </Icon24>
 );
 export const IconKey = (p: Props) => (
-  <Icon {...p}>
-    <circle cx="5.5" cy="10.5" r="3" />
-    <path d="m7.7 8.3 5.3-5.3M10.5 5.5l2 2" />
-  </Icon>
+  <Icon24 {...p}>
+    <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" />
+    <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />
+  </Icon24>
 );
 /** The Atlas mark: an A carrying the arc of the sky. */
 export const AtlasMark = ({ draw, ...p }: Props & { draw?: boolean }) => (
@@ -278,9 +330,9 @@ export const IconExternal = (p: Props) => (
   </Icon>
 );
 export const IconChat = (p: Props) => (
-  <Icon {...p}>
-    <path d="M13.25 7.5a5 4.5 0 0 1-7.4 3.95L2.75 12.5l.85-2.6A4.5 4.5 0 0 1 3 7.5a5 4.5 0 0 1 10.25 0Z" />
-  </Icon>
+  <Icon24 {...p}>
+    <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+  </Icon24>
 );
 export const IconSummary = (p: Props) => (
   <Icon {...p}>
@@ -328,10 +380,10 @@ export const IconPrint = (p: Props) => (
   </Icon>
 );
 export const IconDevice = (p: Props) => (
-  <Icon {...p}>
-    <rect x="4.5" y="2" width="7" height="12" rx="1.5" />
-    <path d="M7 12h2" />
-  </Icon>
+  <Icon24 {...p}>
+    <rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
+    <path d="M12 18h.01" />
+  </Icon24>
 );
 export const IconCamera = (p: Props) => (
   <Icon {...p}>
@@ -373,16 +425,53 @@ export const IconDriveFile = (p: Props) => (
   </Icon>
 );
 
+export const IconBell = (p: Props) => (
+  <Icon24 {...p}>
+    <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+    <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+  </Icon24>
+);
+export const IconUsers = (p: Props) => (
+  <Icon24 {...p}>
+    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+    <circle cx="9" cy="7" r="4" />
+    <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+  </Icon24>
+);
+export const IconServer = (p: Props) => (
+  <Icon24 {...p}>
+    <rect width="20" height="8" x="2" y="2" rx="2" ry="2" />
+    <rect width="20" height="8" x="2" y="14" rx="2" ry="2" />
+    <path d="M6 6h.01" />
+    <path d="M6 18h.01" />
+  </Icon24>
+);
+export const IconImport = (p: Props) => (
+  <Icon24 {...p}>
+    <path d="M12 3v12" />
+    <path d="m8 11 4 4 4-4" />
+    <path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4" />
+  </Icon24>
+);
+
 /** Background jobs: a short list of running rows, each with its own marker. */
 export const IconJobs = (p: Props) => (
-  <Icon {...p}>
-    <circle cx="3.75" cy="4.5" r="0.9" />
-    <path d="M6.5 4.5h6.25" />
-    <circle cx="3.75" cy="8" r="0.9" />
-    <path d="M6.5 8h6.25" />
-    <circle cx="3.75" cy="11.5" r="0.9" />
-    <path d="M6.5 11.5h3.5" />
-  </Icon>
+  <Icon24 {...p}>
+    <path d="m3 17 2 2 4-4" />
+    <path d="m3 7 2 2 4-4" />
+    <path d="M13 6h8" />
+    <path d="M13 12h8" />
+    <path d="M13 18h8" />
+  </Icon24>
+);
+
+export const IconInfo = (p: Props) => (
+  <Icon24 {...p}>
+    <circle cx="12" cy="12" r="10" />
+    <path d="M12 16v-4" />
+    <path d="M12 8h.01" />
+  </Icon24>
 );
 
 /** An address: a pin over a short line. */
@@ -410,66 +499,3 @@ export const IconPen = (p: Props) => (
   </Icon>
 );
 
-// Sidebar sections.
-export const IconLibrary = (p: Props) => (
-  <Icon {...p}>
-    <rect x="2.25" y="3" width="4.5" height="10" rx="1" />
-    <rect x="9.25" y="3" width="4.5" height="10" rx="1" />
-  </Icon>
-);
-export const IconCalendar = (p: Props) => (
-  <Icon {...p}>
-    <rect x="2.25" y="3.25" width="11.5" height="10.5" rx="1.5" />
-    <path d="M2.25 6.5h11.5M5.5 2v2.25M10.5 2v2.25" />
-  </Icon>
-);
-export const IconAutomation = (p: Props) => (
-  <Icon {...p}>
-    <path d="M8 2.25v3M8 10.75v3M2.25 8h3M10.75 8h3" />
-    <circle cx="8" cy="8" r="2.75" />
-  </Icon>
-);
-export const IconSkills = (p: Props) => (
-  <Icon {...p}>
-    <path d="m8 1.9 5.5 3.1v6.2L8 14.3l-5.5-3.1V5z" />
-    <path d="M2.5 5h11M8 1.9V14.3" />
-  </Icon>
-);
-export const IconMemory = (p: Props) => (
-  <Icon {...p}>
-    <path d="M6 2.5a2 2 0 0 0-2 2v.5a1.75 1.75 0 0 0-.5 3.45A1.8 1.8 0 0 0 4 11.5a2 2 0 0 0 2 2h.5v-11Z" />
-    <path d="M10 2.5a2 2 0 0 1 2 2v.5a1.75 1.75 0 0 1 .5 3.45A1.8 1.8 0 0 1 12 11.5a2 2 0 0 1-2 2h-.5v-11Z" />
-  </Icon>
-);
-export const IconSite = (p: Props) => (
-  <Icon {...p}>
-    <rect x="2" y="3" width="12" height="10" rx="1.5" />
-    <path d="M2 6h12M4.5 4.5h.01M6.5 4.5h.01" />
-  </Icon>
-);
-export const IconPullRequest = (p: Props) => (
-  <Icon {...p}>
-    <circle cx="4" cy="3.5" r="1.5" />
-    <circle cx="4" cy="12.5" r="1.5" />
-    <circle cx="12" cy="12.5" r="1.5" />
-    <path d="M4 5v6M12 5v6a1.5 1.5 0 0 1-1.5 1.5M12 5a1.5 1.5 0 0 0-1.5-1.5H8" />
-  </Icon>
-);
-export const IconActivity = (p: Props) => (
-  <Icon {...p}>
-    <path d="M1.75 8.5h3l1.5-5 3 10 1.5-5h3" />
-  </Icon>
-);
-export const IconPlugin = (p: Props) => (
-  <Icon {...p}>
-    <path d="M6.5 3.5a1.5 1.5 0 0 1 3 0V5h2.25c.55 0 1 .45 1 1v2h-1.5a1.5 1.5 0 0 0 0 3h1.5v2c0 .55-.45 1-1 1H9v-1.5a1.5 1.5 0 0 0-3 0V14H3.75c-.55 0-1-.45-1-1V6c0-.55.45-1 1-1H6.5Z" />
-  </Icon>
-);
-/** Atlas Pilot: an arrow angling upward through a small arc. */
-export const IconPilot = (p: Props) => (
-  <Icon {...p}>
-    <path d="M2.25 12.5 8 3.5l5.75 9" />
-    <path d="M5.4 9h5.2" />
-    <path d="M12.5 2.5 14 1" strokeWidth="1.3" />
-  </Icon>
-);

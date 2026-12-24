@@ -23,14 +23,16 @@ import { prefs, setPref, type LanguagePref } from "../state/prefs"
 import { findModel } from "../components/ModelPicker"
 import { useLanguage } from "./language"
 import { Connections } from "./app/settings/connections"
+import { DebugPage } from "./app/settings/debug"
+import { SagePage } from "./app/settings/sage"
 import { RemoteControl } from "./remote-control"
 import { showToast } from "./toast"
 
-type Section = "preferences" | "appearance" | "models" | "agent" | "connections" | "extensions" | "remote" | "server" | "about"
+type Section = "preferences" | "appearance" | "models" | "agent" | "sage" | "connections" | "debug" | "extensions" | "remote" | "server" | "about"
 
 const nav: { group: Section[] }[] = [
   { group: ["preferences", "appearance"] },
-  { group: ["models", "agent", "connections", "extensions", "remote", "server"] },
+  { group: ["models", "agent", "sage", "connections", "debug", "extensions", "remote", "server"] },
   { group: ["about"] },
 ]
 
@@ -39,7 +41,9 @@ const icons: Record<Section, IconProps["name"]> = {
   appearance: "appearance",
   models: "models",
   agent: "outline-worktree",
+  sage: "graduation-cap",
   connections: "globe",
+  debug: "flask",
   extensions: "extensions",
   remote: "outline-share",
   server: "server",
@@ -159,9 +163,19 @@ export function SettingsPage(props: { catalog: Catalog | undefined; onCatalog: (
             <Tabs.Content value="agent" class="settings-panel">
               <Agent />
             </Tabs.Content>
+            <Tabs.Content value="sage" class="settings-panel">
+              <Show when={currentWorkspace() ?? workspaces()[0]} fallback={<div class="settings-tab-body"><NeedsProject /></div>}>
+                {(store) => <SagePage workspaceID={store().id} />}
+              </Show>
+            </Tabs.Content>
             <Tabs.Content value="connections" class="settings-panel">
               <Show when={currentWorkspace() ?? workspaces()[0]} fallback={<div class="settings-tab-body"><NeedsProject /></div>}>
                 {(store) => <Connections workspaceID={store().id} />}
+              </Show>
+            </Tabs.Content>
+            <Tabs.Content value="debug" class="settings-panel">
+              <Show when={currentWorkspace() ?? workspaces()[0]} fallback={<div class="settings-tab-body"><NeedsProject /></div>}>
+                {(store) => <DebugPage workspaceID={store().id} />}
               </Show>
             </Tabs.Content>
             <Tabs.Content value="extensions" class="settings-panel">

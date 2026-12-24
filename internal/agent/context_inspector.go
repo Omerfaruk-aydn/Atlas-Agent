@@ -117,7 +117,97 @@ func (a *sessionAgent) inspectContext(ctx context.Context, id, model string, ste
 	if err := a.engineering.SaveContextManifest(ctx, id, manifest); err != nil {
 		return nil, err
 	}
+	payload := contextPayload(id, model, step, manifest.CapturedAt, messages, palette)
+	if err := a.engineering.SaveContextPayload(ctx, id, payload); err != nil {
+		return nil, err
+	}
 	return messages, nil
+}
+
+const maxContextPayloadPart = 1 << 20
+
+// contextPayload records the exact system messages and tool definitions sent
+// so the Raw context dialog can show them instead of only an estimate.
+func contextPayload(id, model string, step int, capturedAt int64, messages []fantasy.Message, palette []fantasy.AgentTool) engineering.ContextPayload {
+	payload := engineering.ContextPayload{
+		SessionID:  id,
+		Model:      model,
+		Step:       step,
+		CapturedAt: capturedAt,
+		System:     []engineering.ContextPayloadSystem{},
+		Tools:      []engineering.ContextPayloadTool{},
+	}
+	budget := 7 << 20
+	for _, msg := range messages {
+		if msg.Role != fantasy.MessageRoleSystem {
+			continue
+		}
+		var text strings.Builder
+		for _, part := range msg.Content {
+			if partText, ok := fantasy.AsMessagePart[fantasy.TextPart](part); ok {
+				if text.Len() > 0 {
+					text.WriteString("\n")
+				}
+				text.WriteString(partText.Text)
+			}
+		}
+		if text.Len() == 0 {
+			continue
+		}
+		body := text.String()
+		if len(body) > maxContextPayloadPart || len(body) > budget {
+			limit := min(maxContextPayloadPart, budget)
+			if limit <= 0 {
+				payload.Truncated = true
+				break
+			}
+			body = strings.ToValidUTF8(body[:limit], "")
+			payload.Truncated = true
+			budget -= len(body)
+		} else {
+			budget -= len(body)
+		}
+		if body == "" {
+			continue
+		}
+		payload.System = append(payload.System, engineering.ContextPayloadSystem{Role: "system", Text: body})
+		if len(payload.System) >= 4096 {
+			payload.Truncated = true
+			break
+		}
+	}
+	for _, tool := range palette {
+		data, err := toolDefinitionJSON(tool)
+		if err != nil {
+			continue
+		}
+		var decoded struct {
+			Name        string          `json:"name"`
+			Description string          `json:"description"`
+			InputSchema json.RawMessage `json:"input_schema"`
+		}
+		if err := json.Unmarshal(data, &decoded); err != nil {
+			continue
+		}
+		body := string(data)
+		if len(body) > maxContextPayloadPart || len(body) > budget {
+			payload.Truncated = true
+			continue
+		}
+		budget -= len(body)
+		payload.Tools = append(payload.Tools, engineering.ContextPayloadTool{
+			Name:            decoded.Name,
+			Description:     decoded.Description,
+			InputSchema:     decoded.InputSchema,
+			Bytes:           len(data),
+			EstimatedTokens: (utf8.RuneCount(data) + 3) / 4,
+		})
+		if len(payload.Tools) >= 2048 {
+			payload.Truncated = true
+			break
+		}
+	}
+	return payload
 }
 
 // toolDefinitionJSON approximates the definition a provider receives: the

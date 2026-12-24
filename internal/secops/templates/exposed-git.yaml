@@ -1,0 +1,36 @@
+id: exposed-git
+info:
+  name: Exposed Git metadata
+  severity: medium
+  description: Files from the .git directory are publicly readable, which can expose repository history, configuration and deleted secrets.
+  remediation: Deny access to .git directories in the web server configuration and verify that deployment artifacts exclude repository metadata.
+  tags: [exposure, git, source]
+  reference:
+    - https://owasp.org/www-community/attacks/
+  classification:
+    cwe-id: [CWE-538, CWE-527]
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.git/HEAD"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: regex
+        part: body
+        regex:
+          - '^ref: refs/[a-z]+/[A-Za-z0-9._/-]+'
+  - method: GET
+    path:
+      - "{{BaseURL}}/.git/config"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        part: body
+        condition: and
+        words:
+          - "[core]"
+          - "repositoryformatversion"

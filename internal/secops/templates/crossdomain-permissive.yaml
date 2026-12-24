@@ -1,0 +1,21 @@
+id: crossdomain-permissive
+info:
+  name: Permissive crossdomain.xml policy
+  severity: medium
+  description: The site publishes a crossdomain.xml file that allows any origin, weakening cross-domain access controls for legacy Flash clients.
+  remediation: Restrict allow-access-from to trusted origins, or remove the file when no Flash/legacy client requires it.
+  tags: [exposure, cors, crossdomain]
+  classification:
+    cwe-id: [CWE-942]
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/crossdomain.xml"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: regex
+        part: body
+        regex:
+          - 'allow-access-from\s+domain\s*=\s*["'']\*["'']'

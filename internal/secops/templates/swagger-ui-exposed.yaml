@@ -1,0 +1,23 @@
+id: swagger-ui-exposed
+info:
+  name: Swagger UI exposed
+  severity: low
+  description: An interactive Swagger UI is publicly reachable and advertises the API surface to unauthenticated visitors.
+  remediation: Protect API documentation with authentication or expose it only in non-production environments.
+  tags: [exposure, api, docs]
+  classification:
+    cwe-id: [CWE-200]
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/swagger-ui.html"
+      - "{{BaseURL}}/swagger-ui/index.html"
+      - "{{BaseURL}}/swagger/"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        part: body
+        words:
+          - "Swagger UI"

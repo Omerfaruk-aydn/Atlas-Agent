@@ -1,0 +1,24 @@
+id: nginx-stub-status
+info:
+  name: Nginx stub_status endpoint exposed
+  severity: low
+  description: The Nginx stub_status endpoint is publicly readable and leaks connection and request counters.
+  remediation: Restrict the stub_status location to localhost or an authenticated monitoring network.
+  tags: [exposure, nginx, monitoring]
+  classification:
+    cwe-id: [CWE-200]
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/nginx_status"
+      - "{{BaseURL}}/status"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        part: body
+        condition: and
+        words:
+          - "Active connections:"
+          - "server accepts handled requests"

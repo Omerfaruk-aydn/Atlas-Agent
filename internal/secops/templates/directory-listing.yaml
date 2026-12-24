@@ -1,0 +1,25 @@
+id: directory-listing
+info:
+  name: Web server directory listing enabled
+  severity: medium
+  description: The web server returns an automatic directory index, exposing files that are not linked from the application.
+  remediation: Disable directory indexing (Options -Indexes, autoindex off) or require authentication for directory browsing.
+  tags: [exposure, listing, web]
+  classification:
+    cwe-id: [CWE-548]
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/static/"
+      - "{{BaseURL}}/uploads/"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        part: body
+        condition: or
+        words:
+          - "Index of /"
+          - "Directory listing for"

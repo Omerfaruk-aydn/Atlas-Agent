@@ -1,0 +1,25 @@
+id: phpinfo-exposed
+info:
+  name: Public phpinfo() page
+  severity: high
+  description: A phpinfo() page is publicly accessible and leaks PHP configuration, loaded modules, environment variables, file paths and server details.
+  remediation: Remove phpinfo scripts from production or protect them with authentication and network restrictions.
+  tags: [exposure, debug, php]
+  classification:
+    cwe-id: [CWE-200, CWE-215]
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/phpinfo.php"
+      - "{{BaseURL}}/info.php"
+      - "{{BaseURL}}/test.php"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        part: body
+        condition: and
+        words:
+          - "phpinfo()"
+          - "PHP Version"

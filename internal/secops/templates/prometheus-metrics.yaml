@@ -1,0 +1,23 @@
+id: prometheus-metrics
+info:
+  name: Prometheus metrics endpoint exposed
+  severity: low
+  description: A Prometheus metrics endpoint is publicly readable. Metrics can reveal internal service names, versions, routes and traffic volumes.
+  remediation: Protect the metrics endpoint with authentication and network allow-listing, or scrape it only on an internal interface.
+  tags: [exposure, metrics, monitoring]
+  classification:
+    cwe-id: [CWE-200]
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/metrics"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        part: body
+        condition: and
+        words:
+          - "# HELP"
+          - "# TYPE"

@@ -1,0 +1,22 @@
+id: spring-h2-console
+info:
+  name: H2 database console exposed
+  severity: high
+  description: The H2 web console is publicly reachable. If unauthenticated or weakly configured, it can allow direct database access.
+  remediation: Disable the H2 console in production or restrict it to localhost and authenticated internal access.
+  tags: [exposure, spring, h2, database]
+  classification:
+    cwe-id: [CWE-284, CWE-200]
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/h2-console/"
+      - "{{BaseURL}}/h2-console/login.jsp"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        part: body
+        words:
+          - "H2 Console"

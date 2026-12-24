@@ -1,0 +1,23 @@
+id: apache-server-status
+info:
+  name: Apache server-status page exposed
+  severity: medium
+  description: The Apache server-status handler is publicly readable and leaks active requests, client addresses and server configuration details.
+  remediation: Restrict /server-status to localhost or an authenticated administrative network.
+  tags: [exposure, apache, debug]
+  classification:
+    cwe-id: [CWE-200, CWE-497]
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/server-status"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        part: body
+        condition: or
+        words:
+          - "Apache Server Status"
+          - "Server Version: Apache"

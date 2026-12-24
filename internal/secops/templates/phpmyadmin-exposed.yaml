@@ -1,0 +1,22 @@
+id: phpmyadmin-exposed
+info:
+  name: phpMyAdmin login exposed
+  severity: low
+  description: A phpMyAdmin login interface is publicly reachable. It expands the authentication attack surface for the database.
+  remediation: Restrict phpMyAdmin to authenticated administrative networks, enforce strong database credentials and keep it patched.
+  tags: [exposure, admin, database, php]
+  classification:
+    cwe-id: [CWE-284]
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/phpmyadmin/"
+      - "{{BaseURL}}/phpMyAdmin/"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        part: body
+        words:
+          - "phpMyAdmin"

@@ -1,0 +1,24 @@
+id: exposed-env-backup
+info:
+  name: Exposed .env backup file
+  severity: high
+  description: A backup copy of a dotenv configuration file is publicly readable.
+  remediation: Remove backup files from the web root, deny dotfiles and backup extensions, and rotate any credentials they exposed.
+  tags: [exposure, backup, env, secrets]
+  classification:
+    cwe-id: [CWE-538, CWE-530]
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.env.bak"
+      - "{{BaseURL}}/.env.old"
+      - "{{BaseURL}}/.env.save"
+      - "{{BaseURL}}/.env.example"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^[A-Z][A-Z0-9_]*(?:KEY|SECRET|PASSWORD|TOKEN|PASS|HOST|USER)=.+'

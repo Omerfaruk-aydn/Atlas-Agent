@@ -1,0 +1,21 @@
+id: exposed-ds-store
+info:
+  name: Exposed .DS_Store file
+  severity: low
+  description: A macOS .DS_Store index file is publicly readable. It lists directory entries and can reveal files that are not linked from the site.
+  remediation: Remove .DS_Store files from deployment artifacts and deny access to dotfiles at the web server.
+  tags: [exposure, listing]
+  classification:
+    cwe-id: [CWE-538, CWE-548]
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.DS_Store"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        part: body
+        words:
+          - "Bud1"

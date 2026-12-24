@@ -1,0 +1,25 @@
+id: openapi-spec-exposed
+info:
+  name: OpenAPI specification exposed
+  severity: low
+  description: An OpenAPI or Swagger JSON document is publicly readable and reveals endpoints, parameters and data models.
+  remediation: Require authentication for API specifications or publish only a curated public description.
+  tags: [exposure, api, docs]
+  classification:
+    cwe-id: [CWE-200]
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/openapi.json"
+      - "{{BaseURL}}/swagger/v1/swagger.json"
+      - "{{BaseURL}}/api-docs"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        part: body
+        condition: and
+        words:
+          - "\"openapi\""
+          - "\"paths\""

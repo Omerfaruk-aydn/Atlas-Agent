@@ -1,0 +1,23 @@
+id: exposed-env
+info:
+  name: Exposed .env configuration file
+  severity: high
+  description: A dotenv configuration file is publicly readable. It commonly contains database passwords, signing keys and third-party API credentials.
+  remediation: Block access to dotenv files at the web server or reverse proxy, rotate every secret they contained and keep them outside the web root.
+  tags: [exposure, config, env, secrets]
+  reference:
+    - https://owasp.org/www-project-top-ten/
+  classification:
+    cwe-id: [CWE-538, CWE-200]
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.env"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: regex
+        part: body
+        regex:
+          - '(?m)^[A-Z][A-Z0-9_]*(?:KEY|SECRET|PASSWORD|TOKEN|PASS)=.+'

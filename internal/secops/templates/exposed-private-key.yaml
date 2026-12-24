@@ -1,0 +1,24 @@
+id: exposed-private-key
+info:
+  name: Exposed private key file
+  severity: critical
+  description: A private key file is publicly readable. Anyone who downloads it may impersonate the service or decrypt protected traffic and data.
+  remediation: Treat the key as compromised, revoke it, issue a replacement, remove it from the web root and restrict permissions to the owning service account.
+  tags: [exposure, secrets, key]
+  classification:
+    cwe-id: [CWE-321, CWE-538]
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/id_rsa"
+      - "{{BaseURL}}/.ssh/id_rsa"
+      - "{{BaseURL}}/id_ed25519"
+      - "{{BaseURL}}/server.key"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: regex
+        part: body
+        regex:
+          - '-----BEGIN (RSA |OPENSSH |EC |DSA )?PRIVATE KEY-----'

@@ -1,0 +1,23 @@
+id: exposed-web-config
+info:
+  name: Exposed web.config file
+  severity: medium
+  description: An ASP.NET web.config file is publicly readable. It may contain connection strings, machine keys and application settings.
+  remediation: Deny access to configuration files in the web server, move secrets to a protected secret store and rotate any exposed values.
+  tags: [exposure, config, iis]
+  classification:
+    cwe-id: [CWE-538, CWE-200]
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/web.config"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        part: body
+        condition: and
+        words:
+          - "<configuration"
+          - "<system.web"

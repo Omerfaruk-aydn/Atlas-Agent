@@ -1,0 +1,23 @@
+id: composer-lock-exposed
+info:
+  name: composer.lock exposed
+  severity: low
+  description: A PHP composer.lock file is publicly readable. It reveals exact dependency versions, which makes vulnerability matching easier for an attacker.
+  remediation: Deny access to composer.json, composer.lock and vendor metadata from the web root.
+  tags: [exposure, php, dependency]
+  classification:
+    cwe-id: [CWE-200, CWE-538]
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/composer.lock"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        part: body
+        condition: and
+        words:
+          - "\"packages\""
+          - "\"content-hash\""

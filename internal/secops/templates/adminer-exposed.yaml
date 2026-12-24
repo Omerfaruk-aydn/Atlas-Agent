@@ -1,0 +1,23 @@
+id: adminer-exposed
+info:
+  name: Adminer database manager exposed
+  severity: medium
+  description: An Adminer login page is publicly reachable. Weak or default database credentials would give direct database access.
+  remediation: Remove Adminer from production or restrict it to authenticated administrative networks.
+  tags: [exposure, admin, database, php]
+  classification:
+    cwe-id: [CWE-284, CWE-200]
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/adminer.php"
+      - "{{BaseURL}}/adminer/"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        part: body
+        case-insensitive: true
+        words:
+          - "<title>adminer"

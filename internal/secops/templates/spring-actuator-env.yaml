@@ -1,0 +1,24 @@
+id: spring-actuator-env
+info:
+  name: Spring Boot Actuator env endpoint exposed
+  severity: high
+  description: The Spring Boot Actuator environment endpoint is publicly readable and can expose configuration values, including credentials and internal URLs.
+  remediation: Restrict actuator endpoints to an internal management port or authentication, and sanitize sensitive keys from env responses.
+  tags: [exposure, spring, actuator, java]
+  classification:
+    cwe-id: [CWE-200, CWE-497]
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/actuator/env"
+      - "{{BaseURL}}/env"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        part: body
+        condition: or
+        words:
+          - "activeProfiles"
+          - "propertySources"

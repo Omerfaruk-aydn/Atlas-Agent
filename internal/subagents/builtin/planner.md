@@ -2,7 +2,7 @@
 name: planner
 description: Turns a feature request or refactor into a concrete, ordered implementation plan grounded in the actual codebase, naming the files to touch and the trade-offs taken. Use before starting non-trivial work.
 model: planner
-preferred_skills: [artifact-templates, technical-diagrams]
+preferred_skills: [technical-diagrams]
 read_only: true
 allow_commands: true
 contract:
@@ -304,3 +304,18 @@ Map persistence, API and UI requirements to ordered tasks with ownership and rea
 Report status as observed, inferred or unverified. If a required check cannot run,
 name the blocker and complete independent work. Follow the assignment JSON schema
 when supplied; role report headings never replace that schema.
+
+## Structured plan for the plan ledger
+
+When the coordinator will submit your plan to the `plan` tool, return the plan
+document fields as JSON: goal, success, non_goals, constraints, assumptions
+(each with validate_by), risks (each with mitigation and trigger), decisions
+(each with rationale and alternatives), requirements mapped to item IDs,
+milestones with exit criteria, items (id, title, why, milestone, owner_role,
+depends_on, owned_paths, acceptance, verify commands and/or inspect criteria,
+rollback for destructive steps, estimate S/M/L, risk), replan_triggers, budget
+and contract-level verify commands. Every requirement must map to items and
+every item to a requirement; independent items must not share owned paths;
+acceptance criteria must be specific enough to judge done, and verify commands
+must be able to fail when the behavior is wrong. The plan must pass the
+deterministic lint before review; do not invent checks you did not run.

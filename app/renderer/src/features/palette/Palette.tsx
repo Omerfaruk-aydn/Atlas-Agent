@@ -7,9 +7,10 @@ import { http } from "../../api/http";
 import { baseName, relative } from "../../lib/format";
 import { t, type Key } from "../../lib/i18n";
 import { keysOf, SHORTCUTS } from "../../lib/shortcuts";
-import { IconChat, IconChevron, IconDiff, IconFile, IconFolder, IconGear, IconMoon, IconPanelRight, IconPlus, IconSearch, IconSidebar, IconSparkle, IconSun, IconTerminal } from "../../primitives/icons";
+import { IconChat, IconChevron, IconDiff, IconFile, IconFolder, IconGear, IconGlobe, IconMoon, IconPanelRight, IconPlus, IconSearch, IconSidebar, IconSparkle, IconSun, IconTerminal } from "../../primitives/icons";
 import { Kbd, Modal, useDebounced } from "../../primitives/ui";
 import { useApp } from "../../stores/app";
+import { usePanel } from "../../stores/panel";
 
 interface Item {
   id: string;
@@ -54,6 +55,7 @@ function useItems(chatsOnly: boolean, files: string[]) {
       action("sidebar", "shortcut.sidebar", <IconSidebar />, () => app().toggleSidebar()),
       action("rail", "shortcut.rail", <IconPanelRight />, () => app().toggleRail()),
       action("rail1", "shortcut.railChanges", <IconDiff />, () => app().toggleRail("changes")),
+      action("railBrowser", "shortcut.railBrowser", <IconGlobe />, () => usePanel.getState().addTab({ kind: "web" })),
       action("railTerminal", "shortcut.railTerminal", <IconTerminal />, () => app().toggleRail("terminal")),
       action("railSide", "shortcut.railSide", <IconChat />, () => app().toggleRail("side")),
       action("rail2", "shortcut.railFiles", <IconFolder />, () => app().toggleRail("files")),

@@ -5,6 +5,7 @@
 import { useEffect } from "react";
 import type { PermissionMode } from "../api/types";
 import { useApp } from "../stores/app";
+import { usePanel } from "../stores/panel";
 import type { Key } from "./i18n";
 import { emitThread } from "./thread-bus";
 
@@ -33,6 +34,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "sidebar", keys: ["Ctrl+B"], label: "shortcut.sidebar", run: () => useApp.getState().toggleSidebar() },
   { id: "rail", keys: ["Ctrl+Alt+B"], label: "shortcut.rail", run: () => useApp.getState().toggleRail() },
   { id: "rail1", keys: ["Ctrl+Shift+G"], label: "shortcut.railChanges", run: () => useApp.getState().toggleRail("changes") },
+  { id: "railBrowser", keys: ["Ctrl+Shift+B"], label: "shortcut.railBrowser", run: () => usePanel.getState().addTab({ kind: "web" }) },
   { id: "railTerminal", keys: ["Ctrl+`"], label: "shortcut.railTerminal", run: () => useApp.getState().toggleRail("terminal") },
   { id: "railSide", keys: ["Ctrl+Shift+Y"], label: "shortcut.railSide", run: () => useApp.getState().toggleRail("side") },
   { id: "rail2", keys: ["Ctrl+P"], label: "shortcut.railFiles", run: () => useApp.getState().toggleRail("files") },

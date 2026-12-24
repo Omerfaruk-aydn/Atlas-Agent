@@ -56,7 +56,6 @@ const CATEGORIES: Record<string, string> = {
   coverage_report: "test",
   mutation_test: "test",
   web_search: "web",
-  design_search: "web",
   fetch: "fetch",
   api_probe: "fetch",
   site_monitor: "fetch",
@@ -80,6 +79,9 @@ const CATEGORIES: Record<string, string> = {
   facts: "memory",
   session_search: "memory",
   security_scan: "security",
+  security_scope: "security",
+  security_run: "security",
+  security_reference: "security",
   scan_secrets: "security",
   dep_audit: "security",
 };

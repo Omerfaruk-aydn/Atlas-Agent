@@ -75,20 +75,23 @@ func craftsmanshipFindings(c fileChange) []string {
 			lastAddedLine = line.n
 			continue
 		}
+		// Markers inside string literals (assertions that quote upstream
+		// source text, for example) are data, not code patterns.
+		code := stripQuotedLiterals(text)
 
-		if isJS && reSwallowedJSCatch.MatchString(text) {
+		if isJS && reSwallowedJSCatch.MatchString(code) {
 			out = append(out, fmt.Sprintf("%s:%d: swallowed error in empty catch block; handle, log, or rethrow with context", c.path, line.n))
 		}
-		if isPy && reSwallowedPyExcept.MatchString(text) {
+		if isPy && reSwallowedPyExcept.MatchString(code) {
 			out = append(out, fmt.Sprintf("%s:%d: swallowed exception in `except: pass`; handle or re-raise explicitly", c.path, line.n))
 		}
-		if isGo && reSwallowedGoErr.MatchString(text) {
+		if isGo && reSwallowedGoErr.MatchString(code) {
 			out = append(out, fmt.Sprintf("%s:%d: empty `if err != nil {}` swallows error without handling or comment", c.path, line.n))
 		}
-		if isGo && reGoTimeSleep.MatchString(text) {
+		if isGo && reGoTimeSleep.MatchString(code) {
 			out = append(out, fmt.Sprintf("%s:%d: `time.Sleep` in non-test Go code; prefer context/timer synchronization or ticker with cancellation", c.path, line.n))
 		}
-		if isGo && !isGoMain && reGoPanic.MatchString(text) {
+		if isGo && !isGoMain && reGoPanic.MatchString(code) {
 			out = append(out, fmt.Sprintf("%s:%d: raw `panic(...)` in non-main Go package; return an explicit error instead", c.path, line.n))
 		}
 

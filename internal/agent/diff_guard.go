@@ -50,6 +50,48 @@ var (
 	codeish         = regexp.MustCompile(`[;{}()=]|\breturn\b|\bif\b`)
 )
 
+// stripQuotedLiterals replaces the contents of single, double and backtick
+// string literals with nothing so text inside them is not mistaken for source
+// code or markers (for example a checker that asserts on upstream TODO text).
+func stripQuotedLiterals(line string) string {
+	var b strings.Builder
+	var quote rune
+	escaped := false
+	for _, r := range line {
+		if quote != 0 {
+			if escaped {
+				escaped = false
+				continue
+			}
+			if r == '\\' && quote != '`' {
+				escaped = true
+				continue
+			}
+			if r == quote {
+				quote = 0
+			}
+			continue
+		}
+		if r == '"' || r == '\'' || r == '`' {
+			quote = r
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// markerLine keeps whole-line comments as written (an apostrophe in prose
+// must not hide a trailing marker) and strips string literals from code.
+func markerLine(text string) string {
+	trimmed := strings.TrimSpace(text)
+	if commentLine.MatchString(text) || strings.HasPrefix(trimmed, "/*") || strings.HasPrefix(trimmed, "*") ||
+		strings.HasPrefix(trimmed, "<!--") || strings.HasPrefix(trimmed, ";") {
+		return text
+	}
+	return stripQuotedLiterals(text)
+}
+
 // debugPatterns are debug statements by file extension. A pattern is only
 // reported when the file had no match before the request, so a project
 // that logs this way on purpose is left alone.
@@ -246,7 +288,7 @@ func hygieneFindings(c fileChange) []string {
 		if !testFile && (debug != nil && !debugBefore && debug.MatchString(text) || jsLog && jsLogPattern.MatchString(text)) {
 			out = append(out, fmt.Sprintf("%s:%d: debug statement `%s`", c.path, line.n, clipLine(text)))
 		}
-		if !prose && todoPattern.MatchString(text) {
+		if !prose && todoPattern.MatchString(markerLine(text)) {
 			todos = append(todos, line.n)
 		}
 		if !prose && commentLine.MatchString(text) && line.n == lastLine+1 {

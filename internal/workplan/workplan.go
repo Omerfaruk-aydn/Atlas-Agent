@@ -235,6 +235,23 @@ func (p *Plan) validate() error {
 	return nil
 }
 
+// featureVerifyCommand resolves a feature's verify value. Agents sometimes
+// name one of the plan's checks ("snapshot-pinned-clean") instead of repeating
+// its command; treat that as a reference to the named check so it does not
+// become a second, impossible requirement.
+func (p *Plan) featureVerifyCommand(verify string) string {
+	verify = normalize(verify)
+	if verify == "" {
+		return ""
+	}
+	for _, check := range p.Verify {
+		if name := normalize(check.Name); name != "" && name == verify {
+			return check.Command
+		}
+	}
+	return verify
+}
+
 // Requirements lists the commands that must pass for the work to count as
 // verified: every contract check, plus the check of each feature marked
 // done. A feature still open is work in progress, so its command is not yet
@@ -261,7 +278,7 @@ func (p *Plan) Requirements() []Requirement {
 	}
 	for _, feature := range p.Features {
 		if feature.Done && feature.Verify != "" {
-			add(feature.Verify, "feature "+feature.ID+" is marked done")
+			add(p.featureVerifyCommand(feature.Verify), "feature "+feature.ID+" is marked done")
 		}
 	}
 	return out

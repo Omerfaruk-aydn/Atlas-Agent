@@ -80,7 +80,7 @@ func (p *Plan) CheckProblems() []string {
 	}
 	for _, feature := range p.Features {
 		if feature.Verify != "" {
-			add(feature.Verify)
+			add(p.featureVerifyCommand(feature.Verify))
 		}
 	}
 	return out

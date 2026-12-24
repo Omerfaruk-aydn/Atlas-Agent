@@ -164,6 +164,28 @@ func TestSatisfies(t *testing.T) {
 	}
 }
 
+func TestFeatureVerifyResolvesNamedCheck(t *testing.T) {
+	t.Parallel()
+	plan := &Plan{
+		Verify: []Check{
+			{Name: "js-kernel-tests", Command: "node --test tests/skydive.test.mjs"},
+			{Name: "lint", Command: "npm run lint"},
+		},
+		Features: []Feature{
+			{ID: "F1", Title: "Tests", Verify: "js-kernel-tests", Done: true},
+			{ID: "F2", Title: "Lint", Verify: "npm run lint", Done: true},
+			{ID: "F3", Title: "Open", Verify: "js-kernel-tests"},
+		},
+	}
+	reqs := plan.Requirements()
+	require.Len(t, reqs, 2, "a named check must not become a duplicate impossible requirement")
+	require.Equal(t, "node --test tests/skydive.test.mjs", reqs[0].Command)
+	require.Contains(t, reqs[0].Reason, "feature F1 is marked done")
+	require.Equal(t, "npm run lint", reqs[1].Command)
+	require.Contains(t, reqs[1].Reason, "feature F2 is marked done")
+	require.Empty(t, plan.CheckProblems())
+}
+
 func TestIsPlanFile(t *testing.T) {
 	t.Parallel()
 

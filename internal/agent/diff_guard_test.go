@@ -65,6 +65,24 @@ func TestHygieneFindings(t *testing.T) {
 	require.Contains(t, joined, "commented-out code")
 }
 
+func TestHygieneFindingsIgnoreMarkersInStringLiterals(t *testing.T) {
+	t.Parallel()
+	after := strings.Join([]string{
+		"const expected = [",
+		"  ['F-4', 'TODO: Match ANDROID'],",
+		"  ['F-5', 'catch {}'],",
+		"];",
+		"export function check(expected, actual) {",
+		"  return expected === actual;",
+		"}",
+		"",
+	}, "\n")
+	change := fileChange{path: "check-deliverables.mjs", after: after, exists: true}
+	joined := strings.Join(append(hygieneFindings(change), craftsmanshipFindings(change)...), "\n")
+	require.NotContains(t, joined, "TODO/FIXME")
+	require.NotContains(t, joined, "swallowed error")
+}
+
 func TestHygieneFindingsDebugStatementsRespectTheFileStyle(t *testing.T) {
 	t.Parallel()
 	findings := hygieneFindings(fileChange{path: "src/a.js", before: "let a = 1\n", after: "let a = 1\nconsole.log(a)\ndebugger;\n", existed: true, exists: true})

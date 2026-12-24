@@ -40,6 +40,21 @@ func snapshotProject(ctx context.Context, root string) (map[string]fileBaseline,
 				if path != root && slices.Contains([]string{".git", ".atlas", "node_modules", "vendor", ".venv", "__pycache__"}, d.Name()) {
 					return filepath.SkipDir
 				}
+				if path != root && hasNestedGitDir(path) {
+					// A repository cloned into the workspace is an imported
+					// snapshot, not an edit the request made. Track only its
+					// working-tree changes so a pristine clone does not enter
+					// the diff guard or the work plan gates.
+					if dirty, err := nestedRepoDirtyPaths(ctx, path); err == nil {
+						for _, rel := range dirty {
+							p, relErr := filepath.Rel(root, filepath.Join(path, filepath.FromSlash(rel)))
+							if relErr == nil {
+								paths = append(paths, p)
+							}
+						}
+						return filepath.SkipDir
+					}
+				}
 				return nil
 			}
 			p, err := filepath.Rel(root, path)
@@ -103,6 +118,41 @@ func snapshotProject(ctx context.Context, root string) (map[string]fileBaseline,
 			}
 		}
 		out[abs] = b
+	}
+	return out, nil
+}
+
+// hasNestedGitDir reports whether dir is the root of its own git repository.
+// The workspace itself is walked only when it has no git ancestor, so a
+// nested repository here is an imported or cloned project.
+func hasNestedGitDir(dir string) bool {
+	_, err := os.Lstat(filepath.Join(dir, ".git"))
+	return err == nil
+}
+
+// nestedRepoDirtyPaths lists the changed and untracked files of a nested
+// repository relative to its root. A clean checkout returns no paths.
+func nestedRepoDirtyPaths(ctx context.Context, dir string) ([]string, error) {
+	cmd := exec.CommandContext(ctx, "git", "status", "--porcelain=v1", "-z", "--untracked-files=all")
+	cmd.Dir = dir
+	data, err := cmd.Output()
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	parts := strings.Split(string(data), "\x00")
+	for i := 0; i < len(parts); i++ {
+		entry := parts[i]
+		if len(entry) < 4 {
+			continue
+		}
+		out = append(out, filepath.ToSlash(entry[3:]))
+		if entry[0] == 'R' || entry[0] == 'C' || entry[1] == 'R' || entry[1] == 'C' {
+			if i+1 < len(parts) && parts[i+1] != "" {
+				out = append(out, filepath.ToSlash(parts[i+1]))
+				i++
+			}
+		}
 	}
 	return out, nil
 }

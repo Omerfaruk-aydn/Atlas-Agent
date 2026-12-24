@@ -190,6 +190,214 @@ export interface Settings {
   lsp: { name: string; state: string; diagnostics?: number }[];
 }
 
+export interface AgentDefinition {
+  name: string;
+  description: string;
+  model?: string;
+  instructions: string;
+  tools?: string[];
+  read_only?: boolean;
+  allow_commands?: boolean;
+  contract?: unknown;
+  path?: string;
+}
+
+export interface SaveSubagentRequest {
+  subagent: AgentDefinition;
+  user_scope?: boolean;
+}
+
+export interface SkillSummary {
+  id: string;
+  name: string;
+  description: string;
+  label: string;
+  source: string;
+  user_invocable: boolean;
+}
+
+export interface SkillReadResponse {
+  content: string;
+  result: { name: string; description: string; source: string; builtin: boolean };
+}
+
+export interface MCPServerConfig {
+  name: string;
+  type: string;
+  command?: string;
+  args?: string[];
+  url?: string;
+  oauth?: boolean;
+  timeout?: number;
+  disabled?: boolean;
+  env_keys?: string[];
+  header_keys?: string[];
+}
+
+export interface ProjectInfo {
+  path: string;
+  name: string;
+  data_directory: string;
+  config_exists: boolean;
+  needs_init: boolean;
+  instructions_file: string;
+  instructions_path: string;
+  instructions_exists: boolean;
+  context_files: string[];
+  workspace_session_mode: string;
+  effective_session_mode: string;
+  detect_toolchains: boolean;
+  workspace_models: Record<string, SelectedModel>;
+}
+
+export interface UsageInfo {
+  sessions: number;
+  side_chats: number;
+  messages: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  cost: number;
+  top: { id: string; title: string; message_count: number; prompt_tokens: number; completion_tokens: number; cost: number; updated_at: number }[];
+}
+
+export interface EnvironmentInfo {
+  os: string;
+  arch: string;
+  go_version: string;
+  workspace_path: string;
+  data_directory: string;
+  detect_toolchains: boolean;
+  toolchains: { name: string; version: string }[];
+  missing: string[];
+  scanning: boolean;
+  server_version?: string;
+  server_platform?: string;
+  agent_ready: boolean;
+  agent_busy: boolean;
+  active_mode?: string;
+}
+
+export interface VoiceInfo {
+  language: string;
+  backend: string;
+  max_seconds: number;
+  status?: { backend?: string; language: string; installed?: string[] };
+  status_error?: string;
+}
+
+export interface DeveloperInfo {
+  debug: boolean;
+  debug_lsp: boolean;
+  workspace_path: string;
+  config_file: string;
+}
+
+export interface ConnectionView {
+  id: string;
+  name: string;
+  description: string;
+  kind: string;
+  configured: boolean;
+  available: boolean;
+  fields?: Record<string, string>;
+  secrets?: Record<string, boolean>;
+}
+
+export interface ConnectionSave {
+  api_key?: string;
+  voice_id?: string;
+  stt_model?: string;
+  tts_model?: string;
+  account_sid?: string;
+  auth_token?: string;
+  phone_number?: string;
+  owner_number?: string;
+  whatsapp_from?: string;
+  public_base_url?: string;
+  bot_token?: string;
+  chat_id?: string;
+  client_id?: string;
+  client_secret?: string;
+  token?: string;
+  channel_id?: string;
+  repository?: string;
+  tenant?: string;
+  voice_enabled?: boolean;
+  mail_address?: string;
+  mail_secret?: string;
+}
+
+export interface ChatImportSource {
+  id: string;
+  name: string;
+  description: string;
+  kind: "local" | "file";
+  available: boolean;
+  conversations: number;
+  error?: string;
+}
+
+export interface ChatImportSummary {
+  id: string;
+  source: string;
+  title: string;
+  cwd?: string;
+  project?: string;
+  created_at?: number;
+  updated_at?: number;
+  message_count: number;
+  preview?: string;
+}
+
+export interface ChatImportResult {
+  imported: { id: string; title: string; messages: number; source: string; source_id?: string; cwd?: string }[];
+  errors?: { title?: string; source_id?: string; error: string }[];
+}
+
+export interface DaemonStats {
+  total: number;
+  queued: number;
+  running: number;
+  paused: number;
+  succeeded: number;
+  failed: number;
+  cancelled: number;
+  interrupted: number;
+  used_tokens: number;
+  used_cost_usd: number;
+  active_workers: number;
+  max_concurrent: number;
+  max_workspace_slots: number;
+  pid?: number;
+  started_at?: number;
+}
+
+export interface DaemonJob {
+  id: string;
+  kind: string;
+  workspace: string;
+  prompt: string;
+  agent?: string;
+  model?: string;
+  permissions: string;
+  status: string;
+  priority: number;
+  max_attempts: number;
+  attempts: number;
+  timeout_seconds?: number;
+  token_budget?: number;
+  cost_budget_usd?: number;
+  used_tokens: number;
+  used_cost_usd: number;
+  created_at: number;
+  queued_at: number;
+  started_at?: number;
+  finished_at?: number;
+  error?: string;
+  result?: string;
+  session_id?: string;
+}
+
 export interface DirectoryEntry {
   name: string;
   path: string;
@@ -298,6 +506,31 @@ export interface GitStatus {
   behind: number;
   /** The branch it follows, like origin/main; empty without one. */
   upstream?: string;
+}
+
+export type GitReviewStatus = "added" | "modified" | "deleted" | "renamed";
+
+export interface GitReviewFile {
+  path: string;
+  status: GitReviewStatus;
+  origPath?: string;
+  additions: number;
+  removals: number;
+  binary?: boolean;
+}
+
+export type GitReviewResult =
+  | { ok: true; branch: string; files: GitReviewFile[] }
+  | { ok: false; noRepo?: boolean; error?: string };
+
+export interface GitFileResult {
+  ok: boolean;
+  oldContent?: string;
+  newContent?: string;
+  binary?: boolean;
+  tooLarge?: boolean;
+  size?: number;
+  error?: string;
 }
 
 export interface HubEvent {
@@ -432,13 +665,15 @@ declare global {
   interface Window {
     __atlasBoot?: { theme: "system" | "light" | "dark"; dark: boolean; motion: "system" | "full" | "reduce"; ui: Record<string, unknown> } | null;
     atlas?: {
-      appInfo(): Promise<{ version: string; core: string; platform: string; packaged: boolean; electron: string }>;
+      appInfo(): Promise<{ version: string; core: string; platform: string; packaged: boolean; electron: string; userData?: string; logs?: string }>;
       rendererReady?(): void;
       setTheme(theme: "system" | "light" | "dark"): Promise<void>;
       onTheme(cb: (scheme: "light" | "dark") => void): () => void;
       setMotion(motion: "system" | "full" | "reduce"): Promise<void>;
       setUI(key: string, value: unknown): Promise<void>;
       pickFolder(): Promise<string>;
+      /** Opens a file dialog and reads the chosen UTF-8 text file (up to 32 MB). */
+      pickFile(options?: { title?: string; extensions?: string[] }): Promise<{ name: string; content: string } | { error: string } | null>;
       openProject(project: string): Promise<boolean>;
       openExternal(url: string): Promise<boolean>;
       /** Asks where to save, then writes the text. Resolves to the path, or "" when cancelled. */
@@ -451,8 +686,11 @@ declare global {
       designExport?(name: string, format: "png" | "svg" | "pdf", payload: { data: string; width?: number; height?: number }): Promise<string>;
       reveal(target: string): Promise<void>;
       gitStatus(project: string): Promise<GitStatus | null>;
+      gitReview?(project: string, source: "git"): Promise<GitReviewResult>;
+      gitFile?(project: string, source: "git", path: string, status: GitReviewStatus): Promise<GitFileResult>;
+      gitInit?(project: string): Promise<{ ok: boolean; error?: string }>;
       favicon(host: string): Promise<string>;
-      notify(note: { title: string; body: string; session: string }): Promise<void>;
+      notify(note: { title: string; body: string; session: string; silent?: boolean }): Promise<void>;
       setBadge(count: number, image: string): Promise<void>;
       onOpenSession(cb: (session: string) => void): () => void;
       setPanel(key: string, panel: unknown): Promise<boolean>;
@@ -641,4 +879,69 @@ export interface SwarmStatus {
   alerts: string[];
   budget?: SwarmBudget;
   max_workers?: number;
+}
+
+export interface SageSettings {
+  enabled?: boolean;
+  evidence_gates?: boolean;
+  decision_record?: boolean;
+  reasoning_boost?: boolean;
+  disabled_personas?: string[];
+  pinned_personas?: string[];
+}
+
+export interface SageStatus {
+  enabled: boolean;
+  active?: string[];
+  pinned?: string[];
+  override?: boolean;
+  revision?: number;
+  reason?: string;
+  config_enabled: boolean;
+  evidence_gates: boolean;
+  decision_record: boolean;
+  reasoning_boost: boolean;
+}
+
+export interface SagePersona {
+  name: string;
+  title: string;
+  summary: string;
+  triggers?: string[];
+  globs?: string[];
+  evidence?: string[];
+  order?: number;
+  priority?: number;
+  builtin?: boolean;
+  path?: string;
+  playbook?: string;
+}
+
+export interface SageOverview {
+  session_id?: string;
+  settings: SageSettings;
+  status: SageStatus;
+  personas: SagePersona[];
+}
+
+export interface SageSettingsPatch {
+  enabled?: boolean;
+  evidence_gates?: boolean;
+  decision_record?: boolean;
+  reasoning_boost?: boolean;
+  disabled_personas?: string[];
+  pinned_personas?: string[];
+}
+
+export interface SagePersonaInput {
+  name: string;
+  title: string;
+  summary: string;
+  triggers?: string[];
+  globs?: string[];
+  evidence?: string[];
+  order?: number;
+  priority?: number;
+  playbook: string;
+  scope?: "project" | "user";
 }

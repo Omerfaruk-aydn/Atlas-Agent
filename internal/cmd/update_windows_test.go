@@ -13,6 +13,33 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestMoveRunningBinaryAsideFreesPackagePath(t *testing.T) {
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "atlas-agent-windows-x64.exe")
+	require.NoError(t, os.WriteFile(exe, []byte("binary"), 0o755))
+
+	moved, err := moveRunningBinaryAside(exe)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.Remove(moved) })
+	require.NoFileExists(t, exe)
+	require.FileExists(t, moved)
+	require.Contains(t, filepath.Base(moved), "atlas-agent-old-")
+	require.NotEqual(t, filepath.Dir(exe), filepath.Dir(moved))
+}
+
+func TestCleanupStaleNPMLeftovers(t *testing.T) {
+	root := t.TempDir()
+	scope := filepath.Join(root, "@atlas-coder")
+	retired := filepath.Join(scope, ".atlas-agent-abc123")
+	active := filepath.Join(scope, "atlas-agent")
+	require.NoError(t, os.MkdirAll(filepath.Join(retired, "bin"), 0o755))
+	require.NoError(t, os.MkdirAll(active, 0o755))
+
+	cleanupStaleNPMLeftovers(root)
+	require.NoDirExists(t, retired)
+	require.DirExists(t, active)
+}
+
 func TestNpmCommandWindowsRunsNodeWithoutShellQuoting(t *testing.T) {
 	if _, err := exec.LookPath("node.exe"); err != nil {
 		t.Skip("A directly executable node.exe is required for the npm update integration fixture")

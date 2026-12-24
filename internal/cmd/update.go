@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -13,6 +14,20 @@ import (
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/update"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/version"
 	"github.com/spf13/cobra"
+	"golang.org/x/mod/semver"
+)
+
+// npmVersionWait is how long `atlas-agent update` waits for the npm wrapper
+// package to catch up with a release that was published first. The Release
+// workflow finishes before Release NPM runs, so there is a window where the
+// GitHub release exists while the npm registry's latest tag still points at
+// the previous version.
+var (
+	npmVersionWait  = 5 * time.Minute
+	npmVersionPoll  = 5 * time.Second
+	fetchNPMVersion = func(ctx context.Context) (string, error) {
+		return update.LatestNPMVersion(ctx, update.NPMRegistry())
+	}
 )
 
 // updateCmd upgrades the npm-distributed wrapper package to the latest
@@ -58,7 +73,24 @@ If you installed Atlas Agent via 'go install' instead, run:
 		// Windows component downloads can take longer than the registry check.
 		installCtx, installCancel := context.WithTimeout(cmd.Context(), 20*time.Minute)
 		defer installCancel()
-		installCmd, err := npmCommand(installCtx, "install", "-g", "@atlas-coder/atlas-agent@latest")
+
+		npmVersion, err := waitForNPMVersion(installCtx, info.Latest)
+		if err != nil {
+			return err
+		}
+		if npmVersion != "" && semver.Compare("v"+npmVersion, "v"+info.Latest) < 0 {
+			return fmt.Errorf(
+				"release v%s is published, but the npm package is still at v%s. "+
+					"Publishing can take a few minutes; run `atlas-agent update` again shortly",
+				info.Latest, npmVersion,
+			)
+		}
+
+		// Install the exact release version instead of @latest: @latest can
+		// still resolve to the previous package if npm's tag has not been
+		// updated yet, which would install the old binary and then fail the
+		// version check below with a misleading Windows-EPERM message.
+		installCmd, err := npmCommand(installCtx, "install", "-g", "@atlas-coder/atlas-agent@"+info.Latest)
 		if err != nil {
 			return err
 		}
@@ -70,14 +102,26 @@ If you installed Atlas Agent via 'go install' instead, run:
 			// installed to a non-default location.
 			"NPM_CONFIG_UPDATE_NOTIFIER=false",
 		)
+
+		root, rootErr := npmGlobalRoot(installCtx)
+		if rootErr == nil {
+			cleanupStaleNPMLeftovers(root)
+		}
+
+		var moved *binaryMove
 		if runtime.GOOS == "windows" {
 			// Resolve npm before renaming the running image. Windows permits
 			// renaming a mapped executable but refuses to overwrite it.
-			if err := freeRunningBinaryForReplacement(); err != nil {
-				fmt.Printf("Warning: could not free the running binary for replacement (%v); update may fail with EPERM.\n", err)
+			var moveErr error
+			moved, moveErr = freeRunningBinaryForReplacement()
+			if moveErr != nil {
+				fmt.Printf("Warning: could not free the running binary for replacement (%v); update may fail with EPERM.\n", moveErr)
 			}
 		}
 		if err := installCmd.Run(); err != nil {
+			if moved != nil {
+				moved.restore()
+			}
 			return fmt.Errorf("npm install failed: %w", err)
 		}
 
@@ -88,39 +132,174 @@ If you installed Atlas Agent via 'go install' instead, run:
 		// otherwise ignores. Confirm the installed binary actually reports
 		// the new version before declaring success, instead of trusting
 		// npm's exit code alone.
-		if installedVersion, err := installedBinaryVersion(installCtx); err == nil && installedVersion != "" && installedVersion != info.Latest {
-			return fmt.Errorf(
-				"npm reported success, but the installed binary still reports v%s (expected v%s). "+
-					"This usually means Windows couldn't replace the running executable. "+
-					"Close every Atlas Agent window/session and run `atlas-agent update` again",
-				installedVersion, info.Latest,
-			)
+		if rootErr == nil {
+			installedVersion, err := installedBinaryVersion(installCtx, root)
+			if err == nil && installedVersion != "" && installedVersion != info.Latest {
+				if moved != nil {
+					moved.restore()
+				}
+				if pkgVersion := installedPackageVersion(root); pkgVersion != "" && pkgVersion != info.Latest {
+					return fmt.Errorf(
+						"npm installed the wrapper at v%s instead of v%s. "+
+							"The npm release may still be publishing; run `atlas-agent update` again shortly",
+						pkgVersion, info.Latest,
+					)
+				}
+				return fmt.Errorf(
+					"the installed binary still reports v%s (expected v%s). "+
+						"This usually means Windows couldn't replace the running executable. "+
+						"Close every Atlas Agent window/session and run `atlas-agent update` again",
+					installedVersion, info.Latest,
+				)
+			}
 		}
 
+		if moved != nil {
+			scheduleOldBinaryCleanup(moved.moved)
+		}
 		fmt.Printf("\nUpdated to v%s. Restart any running Atlas Agent sessions.\n", info.Latest)
 		return nil
 	},
 }
 
-// freeRunningBinaryForReplacement renames this process's own executable
-// aside (to a ".old" sibling) so its original path is free for npm's
-// install step to write the new binary to. Windows allows renaming a file
-// that's still mapped into a running process -- the running image keeps
-// working from the renamed file -- but never allows overwriting it in
-// place. The ".old" file is left behind; it can't be deleted until this
-// process exits, and the next update's rename simply replaces it.
-func freeRunningBinaryForReplacement() error {
+// waitForNPMVersion polls the npm registry until the wrapper package reaches
+// target (or a newer version). It returns the last version it saw, which an
+// empty string means the registry could not be queried.
+func waitForNPMVersion(ctx context.Context, target string) (string, error) {
+	deadline := time.Now().Add(npmVersionWait)
+	announced := false
+	lastVersion := ""
+	var lastErr error
+	for {
+		current, err := fetchNPMVersion(ctx)
+		if err == nil {
+			lastErr = nil
+			lastVersion = current
+			if current == target || semver.Compare("v"+current, "v"+target) > 0 {
+				return current, nil
+			}
+		} else {
+			lastErr = err
+		}
+		if time.Now().After(deadline) {
+			if lastVersion == "" && lastErr != nil {
+				return "", fmt.Errorf("could not check the npm registry for v%s: %w", target, lastErr)
+			}
+			return lastVersion, nil
+		}
+		if !announced {
+			fmt.Printf("Release v%s is published; waiting for the npm package to become available...\n", target)
+			announced = true
+		}
+		select {
+		case <-ctx.Done():
+			return lastVersion, ctx.Err()
+		case <-time.After(npmVersionPoll):
+		}
+	}
+}
+
+type binaryMove struct {
+	original string
+	moved    string
+}
+
+// restore puts the old binary back when an update fails before npm finishes
+// replacing the package. It never overwrites a newly installed binary.
+func (m *binaryMove) restore() {
+	if m == nil || m.moved == "" {
+		return
+	}
+	if _, err := os.Stat(m.original); err == nil {
+		return
+	}
+	_ = os.Rename(m.moved, m.original)
+}
+
+// freeRunningBinaryForReplacement moves this process's own executable out of
+// the npm package directory so npm can replace the package cleanly. Windows
+// allows renaming a file that is still mapped into a running process, but
+// never allows overwriting it or deleting it; the moved file keeps the
+// process running and is removed after exit.
+//
+// Moving it into the temp directory (rather than a ".old" sibling) also keeps
+// npm's cleanup of the retired package directory from failing on the locked
+// file, which previously left EPERM warnings and hidden leftover folders.
+func freeRunningBinaryForReplacement() (*binaryMove, error) {
 	exe, err := os.Executable()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	exe, err = filepath.EvalSymlinks(exe)
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = resolved
+	}
+	moved, err := moveRunningBinaryAside(exe)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	old := exe + ".old"
-	os.Remove(old) // best-effort cleanup of a previous update's leftover
-	return os.Rename(exe, old)
+	return &binaryMove{original: exe, moved: moved}, nil
+}
+
+func moveRunningBinaryAside(exe string) (string, error) {
+	cleanupStaleTempBinaries()
+	tempDir := os.TempDir()
+	dest := filepath.Join(tempDir, fmt.Sprintf("atlas-agent-old-%d-%d-%s", os.Getpid(), time.Now().UnixNano(), filepath.Base(exe)))
+	if err := os.Rename(exe, dest); err == nil {
+		return dest, nil
+	}
+
+	// The temp folder may be on another volume, where rename is not allowed.
+	// Fall back to a uniquely named sibling: it still frees the package path.
+	cleanupSiblingOldBinaries(filepath.Dir(exe), filepath.Base(exe))
+	old := fmt.Sprintf("%s.%d.old", exe, os.Getpid())
+	if err := os.Rename(exe, old); err != nil {
+		return "", err
+	}
+	return old, nil
+}
+
+func cleanupStaleTempBinaries() {
+	dir := os.TempDir()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasPrefix(entry.Name(), "atlas-agent-old-") {
+			continue
+		}
+		_ = os.Remove(filepath.Join(dir, entry.Name()))
+	}
+}
+
+func cleanupSiblingOldBinaries(dir, base string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasPrefix(name, base+".") || !strings.HasSuffix(name, ".old") {
+			continue
+		}
+		_ = os.Remove(filepath.Join(dir, name))
+	}
+}
+
+// cleanupStaleNPMLeftovers removes hidden package folders npm retired during
+// an earlier update but could not delete because the old executable was still
+// locked. They are safe to remove once no process is running from them.
+func cleanupStaleNPMLeftovers(root string) {
+	scope := filepath.Join(root, "@atlas-coder")
+	entries, err := os.ReadDir(scope)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		if entry.IsDir() && strings.HasPrefix(entry.Name(), ".atlas-agent-") {
+			_ = os.RemoveAll(filepath.Join(scope, entry.Name()))
+		}
+	}
 }
 
 // installedBinaryVersion shells out to `npm root -g` to find where the npm
@@ -130,17 +309,7 @@ func freeRunningBinaryForReplacement() error {
 // ("", nil) if the binary cannot be located or run, so callers treat that
 // as "could not verify" rather than a hard failure: this check is a bonus
 // safety net, not the update's success criterion.
-func installedBinaryVersion(ctx context.Context) (string, error) {
-	rootCmd, err := npmCommand(ctx, "root", "-g")
-	if err != nil {
-		return "", err
-	}
-	rootOut, err := rootCmd.Output()
-	if err != nil {
-		return "", err
-	}
-	root := strings.TrimSpace(string(rootOut))
-
+func installedBinaryVersion(ctx context.Context, root string) (string, error) {
 	arch := "x64"
 	if runtime.GOARCH == "arm64" {
 		arch = "arm64"
@@ -164,6 +333,32 @@ func installedBinaryVersion(ctx context.Context) (string, error) {
 		return "", nil
 	}
 	return strings.TrimPrefix(fields[len(fields)-1], "v"), nil
+}
+
+func npmGlobalRoot(ctx context.Context) (string, error) {
+	rootCmd, err := npmCommand(ctx, "root", "-g")
+	if err != nil {
+		return "", err
+	}
+	rootOut, err := rootCmd.Output()
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(rootOut)), nil
+}
+
+func installedPackageVersion(root string) string {
+	data, err := os.ReadFile(filepath.Join(root, "@atlas-coder", "atlas-agent", "package.json"))
+	if err != nil {
+		return ""
+	}
+	var pkg struct {
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(data, &pkg); err != nil {
+		return ""
+	}
+	return strings.TrimPrefix(strings.TrimSpace(pkg.Version), "v")
 }
 
 // npmCommand executes npm without passing paths or arguments through a shell.

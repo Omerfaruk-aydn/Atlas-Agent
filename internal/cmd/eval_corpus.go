@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -88,7 +89,7 @@ the work it actually struggles with.`,
 	export.Flags().StringVar(&suite, "suite", "", "Suite directory to write the tasks into")
 	export.Flags().StringSliceVar(&check, "check", nil, "Judge command as comma-separated argv, replacing the case's recorded checks")
 	command.AddCommand(export, &cobra.Command{
-		Use: "suggest", Short: "Cluster recurring failures and print evidence-bound, review-only improvement proposals", Args: cobra.NoArgs,
+		Use: "suggest", Short: "Build a review-only improvement plan from the failure corpus, trace/gate metrics and prior A/B runs", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			dataDir, err := corpusDataDir(cmd)
 			if err != nil {
@@ -98,10 +99,20 @@ the work it actually struggles with.`,
 			if err != nil {
 				return err
 			}
-			return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{
-				"proposals": harnessmetrics.ProposeImprovements(cases),
-				"policy":    "No proposal is applied automatically. Export the evidence cases and run an A/B bench only with explicit user approval.",
-			})
+			ctx := cmd.Context()
+			if ctx == nil {
+				ctx = context.Background()
+			}
+			traces, err := harnessmetrics.LoadTraceEvents(ctx, dataDir, time.Unix(0, 0))
+			if err != nil {
+				return err
+			}
+			runs, err := harnessmetrics.LoadImprovementRuns(dataDir)
+			if err != nil {
+				return err
+			}
+			plan := harnessmetrics.BuildImprovementPlan(cases, traces, runs, time.Now())
+			return json.NewEncoder(cmd.OutOrStdout()).Encode(plan)
 		},
 	})
 	return command

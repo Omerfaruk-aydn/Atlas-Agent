@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/evaluation"
@@ -135,6 +136,13 @@ func runEvalImprove(cmd *cobra.Command, f improveFlags) error {
 	}
 	fmt.Fprint(out, evaluation.FormatProposal(proposal))
 	fmt.Fprintf(out, "Proposal written to %s; raw records in %s.\n", f.proposal, f.results)
+	if dataDir := improveHistoryDir(cmd); dataDir != "" {
+		if recordErr := evaluation.RecordImprovementOutcome(dataDir, proposal); recordErr != nil {
+			fmt.Fprintf(out, "Could not record the A/B outcome for the closed loop: %v\n", recordErr)
+		} else {
+			fmt.Fprintf(out, "A/B outcome recorded in %s for future improvement plans.\n", dataDir)
+		}
+	}
 	return runErr
 }
 
@@ -168,6 +176,22 @@ func mineIntoSuite(cmd *cobra.Command, f improveFlags) ([]evaluation.MinedTask, 
 	return evaluation.MineCorpus(cmd.Context(), cases, f.suite, evaluation.MineOptions{
 		MinHardness: f.minHardness, MaxTasks: f.maxTasks, Check: f.check, Recurring: recurring, Runner: improveRunner,
 	})
+}
+
+// improveHistoryDir resolves where the closed-loop A/B history lives without
+// initializing a global config during tests: an explicit --data-dir wins,
+// otherwise an existing project .atlas directory is used.
+func improveHistoryDir(cmd *cobra.Command) string {
+	if value, _ := cmd.Flags().GetString("data-dir"); strings.TrimSpace(value) != "" {
+		return value
+	}
+	if info, err := os.Stat(".atlas"); err == nil && info.IsDir() {
+		if abs, err := filepath.Abs(".atlas"); err == nil {
+			return abs
+		}
+		return ".atlas"
+	}
+	return ""
 }
 
 // readConfigFragment reads a variant's config and checks it is a JSON object.

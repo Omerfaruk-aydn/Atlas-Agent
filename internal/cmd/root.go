@@ -85,6 +85,7 @@ func init() {
 		loginCmd,
 		statsCmd,
 		sessionCmd,
+		catalogCmd,
 		updateCmd,
 		cornersCmd,
 		voiceCmd,

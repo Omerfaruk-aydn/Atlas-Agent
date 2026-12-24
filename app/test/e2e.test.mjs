@@ -3124,7 +3124,7 @@ describe("a sub-agent's work", () => {
     await gateway.emit("session_status", { session_id: "s1", busy: true });
     await row().first().waitFor();
     await page.waitForSelector(".subagent-note");
-    expect(await page.locator(".subagent-note").innerText()).toContain("Loading");
+    await expect.poll(() => page.locator(".subagent-note").innerText()).toContain("Loading");
   });
 
   test("with nothing kept of its work the answer is what opens", async () => {

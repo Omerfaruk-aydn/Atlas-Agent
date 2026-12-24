@@ -56,6 +56,7 @@ const (
 	ContextPruned      Kind = "context_pruned"
 	PromptCache        Kind = "prompt_cache"
 	ModelStage         Kind = "model_stage"
+	PhaseRoute         Kind = "phase_route"
 	OracleConsulted    Kind = "oracle_consulted"
 	FeatureHandoff     Kind = "feature_handoff"
 	OutputSpilled      Kind = "output_spilled"

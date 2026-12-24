@@ -50,6 +50,9 @@ type TraceEvent struct {
 	Cost                 float64 `json:"cost_usd,omitempty"`
 	CostSource           string  `json:"cost_source,omitempty"`
 	Estimated            bool    `json:"estimated,omitempty"`
+	// Meta carries bounded, redacted key-value attributes for events whose
+	// shape is not shared by every kind (for example a phase routing decision).
+	Meta map[string]string `json:"meta,omitempty"`
 }
 
 // Trace binds asynchronous observations to the run that started them.
@@ -159,6 +162,26 @@ func (t *Trace) recordLocked(event TraceEvent) {
 		if len(*value) > 512 {
 			*value = strings.ToValidUTF8((*value)[:512], "")
 		}
+	}
+	if len(event.Meta) > 0 {
+		clean := make(map[string]string, len(event.Meta))
+		keys := 0
+		for key, value := range event.Meta {
+			if keys >= 32 {
+				break
+			}
+			keys++
+			key = vault.Redact(t.Session, key)
+			if len(key) > 64 {
+				key = strings.ToValidUTF8(key[:64], "")
+			}
+			value = vault.Redact(t.Session, value)
+			if len(value) > 512 {
+				value = strings.ToValidUTF8(value[:512], "")
+			}
+			clean[key] = value
+		}
+		event.Meta = clean
 	}
 	line, err := json.Marshal(event)
 	if err == nil {

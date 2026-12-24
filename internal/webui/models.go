@@ -159,6 +159,22 @@ func (g *Gateway) handleSelectModel(w http.ResponseWriter, r *http.Request, h *h
 	}
 	model := cfg.GetModel(req.Provider, req.Model)
 	if model == nil {
+		// The small role is optional: an empty selection clears it and
+		// the agent falls back to an automatic free/cheap pick, then
+		// to the large model (see internal/agent/small_model.go).
+		if modelType == config.SelectedModelTypeSmall && req.Provider == "" && req.Model == "" {
+			id := url.PathEscape(h.workspaceID())
+			if err := g.sendJSON(ctx, http.MethodPost, "/workspaces/"+id+"/config/model", nil, proto.ConfigModelRequest{Scope: scope, ModelType: modelType, Model: config.SelectedModel{}}, nil); err != nil {
+				writeUpstreamError(w, err)
+				return
+			}
+			if err := g.sendJSON(ctx, http.MethodPost, "/workspaces/"+id+"/agent/update", nil, nil, nil); err != nil {
+				writeUpstreamError(w, err)
+				return
+			}
+			g.handleModels(w, r, h)
+			return
+		}
 		writeError(w, http.StatusBadRequest, "unknown provider or model")
 		return
 	}
@@ -405,12 +421,18 @@ func (g *Gateway) handleCompaction(w http.ResponseWriter, r *http.Request, h *hu
 // prompt.
 func (g *Gateway) handleSessionMode(w http.ResponseWriter, r *http.Request, h *hub) {
 	var req struct {
-		Mode string `json:"mode"`
+		Mode  string `json:"mode"`
+		Scope string `json:"scope"`
 	}
 	if !decodeJSON(w, r, maxJSONBody, &req) {
 		return
 	}
 	mode := strings.TrimSpace(req.Mode)
+	scope, ok := parseScope(req.Scope)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "scope must be global or workspace")
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*upstreamTimeout)
 	defer cancel()
 	id := url.PathEscape(h.workspaceID())
@@ -430,7 +452,7 @@ func (g *Gateway) handleSessionMode(w http.ResponseWriter, r *http.Request, h *h
 		writeError(w, http.StatusConflict, "the agent is busy; switch modes when it is idle")
 		return
 	}
-	if err := g.sendJSON(ctx, http.MethodPost, "/workspaces/"+id+"/config/set", nil, proto.ConfigSetRequest{Scope: config.ScopeGlobal, Key: "options.session_mode", Value: mode}, nil); err != nil {
+	if err := g.sendJSON(ctx, http.MethodPost, "/workspaces/"+id+"/config/set", nil, proto.ConfigSetRequest{Scope: scope, Key: "options.session_mode", Value: mode}, nil); err != nil {
 		writeUpstreamError(w, err)
 		return
 	}
@@ -452,6 +474,6 @@ func (g *Gateway) handleSessionMode(w http.ResponseWriter, r *http.Request, h *h
 	writeJSON(w, http.StatusOK, map[string]any{
 		"session_mode": applied,
 		"active_mode":  strings.TrimSpace(updatedAgent.ActiveMode),
-		"scope":        "global",
+		"scope":        scope.String(),
 	})
 }

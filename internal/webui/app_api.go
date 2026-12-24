@@ -37,6 +37,7 @@ const (
 // shares with the web client: searching project files by name and connecting
 // a model provider. None of it changes an existing route.
 func (g *Gateway) registerAppActions(api *http.ServeMux) {
+	api.HandleFunc("GET /api/workspaces/{id}/files/tree", g.withHub(g.handleFileTree))
 	api.HandleFunc("GET /api/workspaces/{id}/files/search", g.withHub(g.handleFileSearch))
 	api.HandleFunc("POST /api/workspaces/{id}/sessions/{sid}/run", g.withHub(g.handleRunCommand))
 	api.HandleFunc("GET /api/workspaces/{id}/providers", g.withHub(g.handleProviders))
@@ -136,6 +137,17 @@ func searchFiles(files []string, query string, limit int) []string {
 		out = append(out, h.file)
 	}
 	return out
+}
+
+// handleFileTree lists every file in the project, relative to its root,
+// respecting its ignore files. The Files panel builds its tree from it.
+func (g *Gateway) handleFileTree(w http.ResponseWriter, r *http.Request, h *hub) {
+	files, err := projectFiles(r.Context(), h.path)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not list the project's files")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"files": files})
 }
 
 func (g *Gateway) handleFileSearch(w http.ResponseWriter, r *http.Request, h *hub) {

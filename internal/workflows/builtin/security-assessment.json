@@ -1,0 +1,41 @@
+{
+  "id": "security-assessment",
+  "version": 1,
+  "parameters": [{"name": "target", "type": "string", "required": true}],
+  "steps": [
+    {
+      "id": "scope",
+      "role": "security",
+      "prompt": "Confirm authorization and define the minimal target scope for ${target}. If this is a bug bounty engagement, record the program profile with security_scope program_* actions (platform, handle, in-scope/out-of-scope assets) and sync it; otherwise add the minimal targets and exclusions. Set allow_active only for authorized active testing and record rate, timeout and stop conditions. Stop if authorization is unclear.",
+      "owned_paths": [".atlas/security"],
+      "criteria": ["Authorization, program profile and minimal in-scope targets/exclusions are recorded", "Constraints and stop conditions are explicit"]
+    },
+    {
+      "id": "discover",
+      "role": "security",
+      "prompt": "For ${target}, review relevant source paths and security_reference topics (checks and harmless probes), then run the narrowest useful security_run adapter(s) or a preset (web, recon, network, content, full): built-in web/templates/crawl/ports/dns plus browser for JavaScript-heavy or authenticated flows (use browser_script for proof checks) and script for agent-authored workspace scripts. Native templates may use raw/extractor/payload/headless features and oob callback matchers. Review security_results findings, assets, coverage, templates and notifications to close gaps. Auto-create or save workspace scripts with security_scope script_save when a custom check is needed. Keep findings evidence-backed and unconfirmed.",
+      "depends_on": ["scope"],
+      "owned_paths": [".atlas/security"],
+      "criteria": ["Reference guidance and source review precede active probes", "Findings cite run ids, evidence hashes and stable triage keys"]
+    },
+    {
+      "id": "validate",
+      "role": "security",
+      "prompt": "Independently validate each candidate finding from ${target}: use security_run action validate (auto template-matcher replay, explicit request expectations or OOB callback) and source analysis, then record triage metadata with action triage (status, CVSS 3.1 vector, CWE, impact, steps, PoC, notes). Separate confirmed issues from rejected/duplicate/false-positive and unresolved items.",
+      "depends_on": ["discover"],
+      "owned_paths": [".atlas/security"],
+      "criteria": ["Every confirmed finding has validation evidence with a SHA-256 hash", "Rejected, duplicate and inconclusive findings are labeled honestly"]
+    },
+    {
+      "id": "report",
+      "role": "security",
+      "prompt": "Retest previously confirmed findings with security_run action retest when a fix landed, then produce the submission report for ${target} with security_results report format bounty (or bounty-html) plus a Markdown/SARIF technical report: program header, severity/CVSS/CWE, impact, reproduction steps, PoC, validation history, evidence hashes and remediation. Summarize resolved/still-present/new findings and coverage gaps.",
+      "depends_on": ["validate"],
+      "owned_paths": [".atlas/security", "reports"],
+      "criteria": ["Report separates confirmed, unconfirmed, rejected and fixed results", "Submission report is evidence-backed and remediation is specific to the observed configuration"]
+    }
+  ],
+  "requirements": [
+    {"id": "assessment", "description": "Authorized, evidence-backed security assessment of ${target}", "step_ids": ["scope", "discover", "validate", "report"]}
+  ]
+}

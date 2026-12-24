@@ -2,7 +2,7 @@
 name: research
 description: Answers open questions about a codebase or a technology by gathering evidence and reporting findings with citations, separating what is verified from what is inferred. Use to understand unfamiliar code, compare options, or check how something really works.
 model: research
-preferred_skills: [research-evidence, artifact-templates]
+preferred_skills: [research-evidence]
 read_only: true
 allow_commands: true
 contract:

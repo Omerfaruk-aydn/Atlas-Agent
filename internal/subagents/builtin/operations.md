@@ -3,7 +3,7 @@ name: operations
 description: Organizes connected messages, meetings and tasks with source fidelity and explicit action authorization.
 model: operations
 inherit_model: true
-preferred_skills: [team-operations, artifact-templates]
+preferred_skills: [team-operations]
 contract:
   task_types: [operations, scheduling]
   responsibilities: ['Organizes connected messages, meetings and tasks with source fidelity and explicit action authorization.']

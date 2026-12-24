@@ -211,7 +211,7 @@ func (s *Subagent) SupportsTool(tool string) bool {
 
 var (
 	CommandTools = []string{"bash", "test_run", "lint_run", "verify", "job_output", "job_kill"}
-	ReadTools    = []string{"view", "glob", "grep", "ls", "lsp_symbols", "lsp_definition", "lsp_call_hierarchy", "lsp_references", "lsp_edit_plan", "git_status", "git_diff", "git_log", "git_blame", "import_graph", "impact_analysis", "api_surface", "design_search", "project_map", "sourcegraph", "web_search", "fetch", "usage", "session_search"}
+	ReadTools    = []string{"view", "glob", "grep", "ls", "lsp_symbols", "lsp_definition", "lsp_call_hierarchy", "lsp_references", "lsp_edit_plan", "git_status", "git_diff", "git_log", "git_blame", "import_graph", "impact_analysis", "api_surface", "project_map", "sourcegraph", "web_search", "fetch", "usage", "session_search"}
 )
 
 // foldTurkish lowercases s and folds Turkish diacritics to ASCII equivalents

@@ -113,6 +113,9 @@ type (
 	ActionShowSwarm struct {
 		SessionID string
 	}
+	// ActionToggleSage toggles Sage deep-expertise mode from the commands
+	// palette. Detailed control is inline: "/sage on|off|status|list|pin".
+	ActionToggleSage struct{}
 	// ActionReview starts a review of the uncommitted changes. Reviews of
 	// other targets are typed inline: "/review <target> [effort]".
 	ActionReview struct{}

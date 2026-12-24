@@ -498,6 +498,7 @@ func (c *Commands) defaultCommands() []*CommandItem {
 		NewCommandItem(c.com.Styles, "btw", "Ask a Side Question", "", ActionShowSideQuestionHelp{}).WithAliases("aside", "side question").WithSlash("/btw").WithSummary("Ask a quick question in a separate read-only context, without touching this conversation"),
 		NewCommandItem(c.com.Styles, "goal", "Set Session Goal", "", ActionShowGoal{SessionID: c.sessionID}).WithAliases("objective", "autonomous").WithSlash("/goal").WithSummary("Work towards a goal, taking turns unprompted until it is reached"),
 		NewCommandItem(c.com.Styles, "swarm", "Swarm", "", ActionShowSwarm{SessionID: c.sessionID}).WithAliases("team", "parallel").WithSlash("/swarm").WithSummary("Run a task as a swarm of parallel agents"),
+		NewCommandItem(c.com.Styles, "sage", "Sage", "", ActionToggleSage{}).WithAliases("expert", "deep", "usta").WithSlash("/sage").WithSummary("Turn deep-expertise thinking on or off"),
 	}
 
 	commands = append(commands, NewCommandItem(c.com.Styles, "review", "Review Changes", "", ActionReview{}).WithSlash("/review").WithSummary("Review uncommitted changes, a branch or a PR: /review [target] [effort]"))

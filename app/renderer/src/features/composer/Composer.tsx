@@ -19,10 +19,9 @@ import { ProviderLogo } from "../models/ProviderLogo";
 import { ModelPicker } from "../models/ModelPicker";
 import { IconSteer } from "../thread/chatIcons";
 import { QueueList } from "../thread/QueueList";
-import { ContextMeter } from "./ContextMeter";
 import { ContextMenu, WORK_MODES, type WorkMode } from "./ContextMenu";
 import { VoiceInput } from "./VoiceInput";
-import { reducedMotion, tokenMs } from "../../lib/motion";
+import { reducedMotion, springKeyframes, usePresence } from "../../lib/motion";
 
 /** Taller than this and the text has wrapped: one 22px line plus its padding. */
 const ONE_LINE = 36;
@@ -93,7 +92,6 @@ function PermissionChip() {
 function ModelChip() {
   const catalog = useApp((s) => s.catalog);
   const current = catalog?.active ?? catalog?.selected?.large;
-  const auto = useApp((s) => s.ui.autoModel);
   const name = catalog?.providers?.flatMap((p) => p.models).find((m) => m.id === current?.model)?.name ?? current?.model ?? t("composer.noModel");
   const effort = current?.reasoning_effort;
   const keys = useKeys("models");
@@ -101,7 +99,7 @@ function ModelChip() {
     <ModelPicker trigger={
       <button type="button" className="chip-button model-trigger" title={`${t("composer.model")}${keys ? ` (${keys})` : ""}`}>
         {current?.provider && <ProviderLogo id={current.provider} size={14} />}
-        <span>{auto ? t("compose.auto") : name}</span>
+        <span>{name}</span>
         {effort && <span className="chip-note">{effort === "auto" ? t("models.effortAuto") : effort}</span>}
         <IconChevronDown />
       </button>
@@ -309,7 +307,7 @@ export function Composer({ sessionId, autoFocus }: { sessionId: string | null; a
       { name: "rc", label: "slash.remote", run: () => app().openSettings("remote") },
       { name: "mobile", label: "slash.remote", run: () => app().openSettings("remote") },
       { name: "model", label: "slash.model", run: () => app().openDialog("models") },
-      { name: "mcp", label: "settings.mcp", run: () => app().openSettings("integrations") },
+      { name: "mcp", label: "settings.mcp", run: () => app().openSettings("customizations") },
       { name: "settings", label: "slash.settings", run: () => app().openSettings() },
       { name: "help", label: "slash.help", run: () => app().openSettings("shortcuts") },
     ];
@@ -354,6 +352,32 @@ export function Composer({ sessionId, autoFocus }: { sessionId: string | null; a
 
   // The list opens toward the room there is and scrolls inside it.
   const suggesting = suggestions.length > 0;
+  // Keep the last list mounted briefly after it closes so it can leave
+  // with the exit animation instead of vanishing mid-keystroke.
+  const lastSuggestions = useRef<Suggestion[]>([]);
+  const lastSuggestKind = useRef<"@" | "/">("/");
+  useEffect(() => {
+    if (suggestions.length > 0) lastSuggestions.current = suggestions;
+    if (token) lastSuggestKind.current = token.kind;
+  }, [suggestions, token]);
+  const suggestPresence = usePresence(suggesting, 120);
+  const [suggestEverOn, setSuggestEverOn] = useState(false);
+  useEffect(() => {
+    if (suggestPresence.on) setSuggestEverOn(true);
+    else if (!suggestPresence.mounted) setSuggestEverOn(false);
+  }, [suggestPresence.on, suggestPresence.mounted]);
+  const shownSuggestions = suggestions.length > 0 ? suggestions : lastSuggestions.current;
+  const shownSelected = Math.min(selected, Math.max(0, shownSuggestions.length - 1));
+  const [pill, setPill] = useState({ top: 0, left: 6, width: 0, height: 0, opacity: 0 });
+  useLayoutEffect(() => {
+    const list = suggestList.current;
+    const row = list?.querySelector<HTMLElement>("[data-selected]");
+    if (!list || !row) {
+      setPill((p) => (p.opacity ? { ...p, opacity: 0 } : p));
+      return;
+    }
+    setPill({ top: row.offsetTop, left: row.offsetLeft, width: row.offsetWidth, height: row.offsetHeight, opacity: 1 });
+  }, [shownSelected, shownSuggestions.length, suggestPresence.mounted]);
   useLayoutEffect(() => {
     if (!suggesting || !root.current) return;
     const box = root.current.getBoundingClientRect();
@@ -365,7 +389,7 @@ export function Composer({ sessionId, autoFocus }: { sessionId: string | null; a
 
   useEffect(() => {
     suggestList.current?.querySelector("[data-selected]")?.scrollIntoView({ block: "nearest" });
-  }, [selected]);
+  }, [shownSelected]);
 
   const take = (list: File[]) => {
     const { next, error } = addFiles(pending, list);
@@ -485,13 +509,25 @@ export function Composer({ sessionId, autoFocus }: { sessionId: string | null; a
     const before = drawn.current;
     drawn.current = now;
     if (!before || reducedMotion() || Math.abs(before.height - now.height) < 1) return;
-    const timing = { duration: tokenMs("--atlas-dur-moderate", 220), easing: "cubic-bezier(0.2, 0, 0, 1)" };
-    glides.current.push(el.animate([{ height: `${before.height}px` }, { height: `${now.height}px` }], timing));
+    // Spring samples rather than a fixed-duration tween: when the box
+    // retargets mid-glide (fast typing), the motion keeps its velocity
+    // instead of restarting, which reads as materially smoother.
+    const spring = { stiffness: 260, damping: 32, mass: 1 };
+    const heightSpring = springKeyframes(before.height, now.height, spring);
+    glides.current.push(
+      el.animate(heightSpring.values.map((v) => ({ height: `${v}px` })), { duration: heightSpring.duration, easing: "linear" }),
+    );
+    const glide = springKeyframes(0, 1, spring);
     parts.forEach((part, i) => {
       const from = before.parts[i];
       const to = now.parts[i];
       if (!part || !from || !to || (from.x === to.x && from.y === to.y)) return;
-      glides.current.push(part.animate([{ transform: `translate(${from.x - to.x}px, ${from.y - to.y}px)` }, { transform: "none" }], timing));
+      glides.current.push(
+        part.animate(
+          glide.values.map((v) => ({ transform: `translate(${(from.x - to.x) * (1 - v)}px, ${(from.y - to.y) * (1 - v)}px)` })),
+          { duration: glide.duration, easing: "linear" },
+        ),
+      );
     });
   }, [text, workMode, expanded]);
 
@@ -514,17 +550,28 @@ export function Composer({ sessionId, autoFocus }: { sessionId: string | null; a
       }}
       onDrop={onDrop}
     >
-      {suggestions.length > 0 && (
-        <div className="suggest" ref={suggestList} data-kind={token?.kind === "/" ? "commands" : "files"} data-side={place.side} style={{ maxBlockSize: place.height }} role="listbox" aria-label={t(token?.kind === "@" ? "suggest.files" : "suggest.commands")}>
-          {suggestions.map((s, i) => (
+      {suggestPresence.mounted && shownSuggestions.length > 0 && (
+        <div
+          className="suggest"
+          ref={suggestList}
+          data-kind={(token?.kind ?? lastSuggestKind.current) === "/" ? "commands" : "files"}
+          data-side={place.side}
+          data-on={suggestPresence.on || undefined}
+          data-leaving={suggestEverOn && !suggestPresence.on || undefined}
+          style={{ maxBlockSize: place.height }}
+          role="listbox"
+          aria-label={t((token?.kind ?? lastSuggestKind.current) === "@" ? "suggest.files" : "suggest.commands")}
+        >
+          <span className="suggest-pill" aria-hidden="true" style={pill} />
+          {shownSuggestions.map((s, i) => (
             <button
               key={s.id}
               type="button"
               role="option"
-              aria-selected={i === selected}
+              aria-selected={i === shownSelected}
               className="suggest-row"
-              data-selected={i === selected || undefined}
-              data-divider={i > 0 && s.kind !== "builtin" && suggestions[i - 1]?.kind === "builtin" || undefined}
+              data-selected={i === shownSelected || undefined}
+              data-divider={i > 0 && s.kind !== "builtin" && shownSuggestions[i - 1]?.kind === "builtin" || undefined}
               onMouseEnter={() => setSelected(i)}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => s.run()}
@@ -532,7 +579,7 @@ export function Composer({ sessionId, autoFocus }: { sessionId: string | null; a
               {s.file && <IconFile />}
               <span className="suggest-label">{s.label}</span>
               <span className="suggest-hint">{s.hint}</span>
-              {i === selected && <span className="suggest-key" aria-hidden="true">↵</span>}
+              {i === shownSelected && <span className="suggest-key" aria-hidden="true">↵</span>}
             </button>
           ))}
         </div>
@@ -642,7 +689,17 @@ export function Composer({ sessionId, autoFocus }: { sessionId: string | null; a
           title={state === "streaming" ? t("composer.stop") : state === "disabled" ? t("compose.record") : busy ? `${t("composer.queue")} · ${t("composer.busyHint")}` : t("composer.send")}
           onClick={() => (state === "streaming" ? void cancel(sessionId ?? undefined) : state === "disabled" ? voice.current?.start() : void submit(false))}
         >
-          {state === "streaming" ? <IconStop key="stop" className="icon-in stop-icon" /> : state === "disabled" ? <IconWave /> : <IconArrowUp key="send" className="icon-in" />}
+          {/* All three glyphs stay mounted stacked; the active one morphs
+              in (scale + blur out) while the old one dissolves — no remount. */}
+          <span className="send-icon" data-on={state === "ready" || undefined} aria-hidden={state !== "ready"}>
+            <IconArrowUp />
+          </span>
+          <span className="send-icon" data-on={state === "streaming" || undefined} aria-hidden={state !== "streaming"}>
+            <IconStop className="stop-icon" />
+          </span>
+          <span className="send-icon" data-on={state === "disabled" || undefined} aria-hidden={state !== "disabled"}>
+            <IconWave />
+          </span>
         </button>
       </div>
       </div>
@@ -665,8 +722,6 @@ export function Composer({ sessionId, autoFocus }: { sessionId: string | null; a
           {t("mode.active").replace("{mode}", activeMode)}
         </span>
       )}
-        <span className="composer-gap" />
-        <ContextMeter sessionId={sessionId} />
     </div>
     </>
   );

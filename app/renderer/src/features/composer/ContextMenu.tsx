@@ -59,7 +59,7 @@ export function MCPPanel({ onBack, manage = true }: { onBack?: () => void; manag
     <div className="context-menu-search">
       {onBack ? <button type="button" className="icon-button" aria-label={t("compose.back")} onClick={onBack}><IconArrowUp className="back-icon" /></button> : <IconSearch />}
       <input autoFocus={!!onBack} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("compose.mcpSearch")} aria-label={t("compose.mcpSearch")} />
-      {manage && <button type="button" className="link-button" onClick={() => openSettings("integrations")}>{t("compose.manage")} ↗</button>}
+      {manage && <button type="button" className="link-button" onClick={() => openSettings("customizations")}>{t("compose.manage")} ↗</button>}
     </div>
     <div className="context-menu-list">
       {servers.map((server) => {

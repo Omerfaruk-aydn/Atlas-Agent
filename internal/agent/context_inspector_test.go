@@ -92,6 +92,46 @@ func TestContextInspectorRecordsSentToolTokens(t *testing.T) {
 	require.Less(t, payload.ToolResultTokens["call-1"], 30)
 }
 
+func TestContextInspectorRecordsSentMessageInventory(t *testing.T) {
+	t.Parallel()
+	store := engineering.NewStore(t.TempDir())
+	a := &sessionAgent{engineering: store}
+	var pins []string
+	messages := []fantasy.Message{
+		fantasy.NewSystemMessage("system prompt"),
+		fantasy.NewUserMessage("hello"),
+		{Role: fantasy.MessageRoleAssistant, Content: []fantasy.MessagePart{
+			fantasy.ReasoningPart{Text: strings.Repeat("r", 40)},
+			fantasy.TextPart{Text: "answer"},
+			fantasy.ToolCallPart{ToolCallID: "call-1", ToolName: "bash", Input: `{"command":"echo hi"}`},
+		}},
+		{Role: fantasy.MessageRoleTool, Content: []fantasy.MessagePart{
+			fantasy.ToolResultPart{ToolCallID: "call-1", Output: fantasy.ToolResultOutputContentText{Text: strings.Repeat("x", 400)}},
+		}},
+	}
+	_, err := a.inspectContext(t.Context(), "session", "provider/model", 3, messages, nil, 0, &pins)
+	require.NoError(t, err)
+	payload, err := store.ReadContextPayload(t.Context(), "session")
+	require.NoError(t, err)
+	require.Len(t, payload.Messages, 4)
+	require.Equal(t, "system", payload.Messages[0].Role)
+	require.Equal(t, "text", payload.Messages[1].Parts[0].Kind)
+	assistant := payload.Messages[2].Parts
+	require.Len(t, assistant, 3)
+	require.Equal(t, "reasoning", assistant[0].Kind)
+	require.Equal(t, 10, assistant[0].Tokens)
+	require.Equal(t, "text", assistant[1].Kind)
+	require.Equal(t, "tool_call", assistant[2].Kind)
+	require.Equal(t, "bash", assistant[2].ToolName)
+	require.Equal(t, "call-1", assistant[2].ToolCallID)
+	result := payload.Messages[3].Parts[0]
+	require.Equal(t, "tool_result", result.Kind)
+	require.Equal(t, "call-1", result.ToolCallID)
+	require.Equal(t, "bash", result.ToolName, "results are linked back to their tool call")
+	require.Equal(t, 100, result.Tokens)
+	require.Len(t, result.Text, 400)
+}
+
 func TestContextInspectorRecordsRawSystemAndToolPayload(t *testing.T) {
 	t.Parallel()
 	store := engineering.NewStore(t.TempDir())
@@ -104,7 +144,8 @@ func TestContextInspectorRecordsRawSystemAndToolPayload(t *testing.T) {
 	}
 	tool := fantasy.NewAgentTool("echo", "Echo text.", func(_ context.Context, in struct {
 		Text string `json:"text"`
-	}, _ fantasy.ToolCall) (fantasy.ToolResponse, error) {
+	}, _ fantasy.ToolCall,
+	) (fantasy.ToolResponse, error) {
 		return fantasy.NewTextResponse(in.Text), nil
 	})
 	_, err := a.inspectContext(t.Context(), "session", "provider/model", 2, input, []fantasy.AgentTool{tool}, 0, &pins)

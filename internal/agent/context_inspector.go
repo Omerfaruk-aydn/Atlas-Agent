@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -145,6 +146,134 @@ func (a *sessionAgent) inspectContext(ctx context.Context, id, model string, ste
 
 const maxContextPayloadPart = 1 << 20
 
+// maxContextPayloadPartText bounds the copy of one sent message part kept
+// for the Raw context dialog. Token counts are computed before this cap, so a
+// clipped copy never changes the breakdown.
+const maxContextPayloadPartText = 128 << 10
+
+func contextTextTokens(text string) int {
+	if text == "" {
+		return 0
+	}
+	return (utf8.RuneCountInString(text) + 3) / 4
+}
+
+// clipPayloadText returns a UTF-8 safe prefix of text that fits the remaining
+// payload budget and reports whether anything was left out.
+func clipPayloadText(text string, budget *int) (string, bool) {
+	if text == "" {
+		return "", false
+	}
+	limit := min(maxContextPayloadPartText, *budget)
+	if limit <= 0 {
+		return "", true
+	}
+	if len(text) <= limit {
+		*budget -= len(text)
+		return text, false
+	}
+	cut := limit
+	for cut > 0 && cut < len(text) && !utf8.RuneStart(text[cut]) {
+		cut--
+	}
+	clipped := text[:cut]
+	*budget -= len(clipped)
+	return clipped, true
+}
+
+// contextPayloadMessages records the message parts actually sent in this
+// request. Condensed records and masked observations exist only here, not in
+// persisted history, so this is the inventory the context breakdown prices.
+func contextPayloadMessages(messages []fantasy.Message, budget *int) []engineering.ContextPayloadMessage {
+	toolNames := map[string]string{}
+	for _, message := range messages {
+		for _, part := range message.Content {
+			if call, ok := toolCallPart(part); ok {
+				toolNames[call.ToolCallID] = call.ToolName
+			}
+		}
+	}
+	out := make([]engineering.ContextPayloadMessage, 0, len(messages))
+	for _, message := range messages {
+		entry := engineering.ContextPayloadMessage{Role: string(message.Role)}
+		for _, part := range message.Content {
+			converted, ok := contextPayloadPart(part, toolNames, budget)
+			if !ok {
+				continue
+			}
+			entry.Parts = append(entry.Parts, converted)
+		}
+		if len(entry.Parts) > 0 {
+			out = append(out, entry)
+		}
+	}
+	return out
+}
+
+func contextPayloadPart(part fantasy.MessagePart, toolNames map[string]string, budget *int) (engineering.ContextPayloadPart, bool) {
+	if text, ok := fantasy.AsMessagePart[fantasy.TextPart](part); ok {
+		tokens := contextTextTokens(text.Text)
+		if tokens == 0 {
+			return engineering.ContextPayloadPart{}, false
+		}
+		clipped, truncated := clipPayloadText(text.Text, budget)
+		return engineering.ContextPayloadPart{Kind: "text", Text: clipped, Chars: utf8.RuneCountInString(text.Text), Tokens: tokens, Truncated: truncated}, true
+	}
+	if reasoning, ok := fantasy.AsMessagePart[fantasy.ReasoningPart](part); ok {
+		tokens := contextTextTokens(reasoning.Text)
+		if len(reasoning.ProviderOptions) > 0 {
+			if data, err := json.Marshal(reasoning.ProviderOptions); err == nil {
+				tokens += contextTextTokens(string(data))
+			}
+		}
+		if tokens == 0 {
+			return engineering.ContextPayloadPart{}, false
+		}
+		clipped, truncated := clipPayloadText(reasoning.Text, budget)
+		return engineering.ContextPayloadPart{Kind: "reasoning", Text: clipped, Chars: utf8.RuneCountInString(reasoning.Text), Tokens: tokens, Truncated: truncated}, true
+	}
+	if call, ok := toolCallPart(part); ok {
+		tokens := max(1, contextTextTokens(call.ToolName+call.Input))
+		clipped, truncated := clipPayloadText(call.Input, budget)
+		return engineering.ContextPayloadPart{Kind: "tool_call", Text: clipped, Chars: utf8.RuneCountInString(call.Input), Tokens: tokens, ToolName: call.ToolName, ToolCallID: call.ToolCallID, Truncated: truncated}, true
+	}
+	if result, ok := toolResultPart(part); ok {
+		cp := engineering.ContextPayloadPart{Kind: "tool_result", ToolCallID: result.ToolCallID, ToolName: toolNames[result.ToolCallID]}
+		if media, ok := mediaOutput(result.Output); ok {
+			cp.MediaType = media.MediaType
+			if decoded, err := base64.StdEncoding.DecodeString(media.Data); err == nil {
+				cp.MediaBytes = len(decoded)
+			} else {
+				cp.MediaBytes = len(media.Data)
+			}
+			cp.Tokens = epochImageTokens + contextTextTokens(media.Text)
+			cp.Chars = utf8.RuneCountInString(media.Text)
+			cp.Text, cp.Truncated = clipPayloadText(media.Text, budget)
+			return cp, true
+		}
+		text, ok := toolResultText(result.Output)
+		if !ok {
+			text = toolResultOutputString(result.Output)
+			cp.IsError = true
+		}
+		tokens := contextTextTokens(text)
+		if tokens == 0 {
+			return engineering.ContextPayloadPart{}, false
+		}
+		cp.Tokens = tokens
+		cp.Chars = utf8.RuneCountInString(text)
+		cp.Text, cp.Truncated = clipPayloadText(text, budget)
+		return cp, true
+	}
+	if file, ok := fantasy.AsMessagePart[fantasy.FilePart](part); ok {
+		return engineering.ContextPayloadPart{
+			Kind: "media", Text: file.Filename, Chars: utf8.RuneCountInString(file.Filename),
+			MediaType: file.MediaType, MediaBytes: len(file.Data), Tokens: epochImageTokens,
+		}, true
+	}
+	return engineering.ContextPayloadPart{}, false
+}
+
 // contextPayload records the exact system messages and tool definitions sent
 // so the Raw context dialog can show them instead of only an estimate.
 func contextPayload(id, model string, step int, capturedAt int64, messages []fantasy.Message, palette []fantasy.AgentTool) engineering.ContextPayload {
@@ -156,7 +285,9 @@ func contextPayload(id, model string, step int, capturedAt int64, messages []fan
 		System:     []engineering.ContextPayloadSystem{},
 		Tools:      []engineering.ContextPayloadTool{},
 	}
-	budget := 7 << 20
+	// Leave headroom under the 8 MiB payload record limit for JSON escaping
+	// of the system, tool and sent-message text.
+	budget := 6 << 20
 	for _, msg := range messages {
 		if msg.Role != fantasy.MessageRoleSystem {
 			continue
@@ -226,6 +357,7 @@ func contextPayload(id, model string, step int, capturedAt int64, messages []fan
 			break
 		}
 	}
+	payload.Messages = contextPayloadMessages(messages, &budget)
 	return payload
 }
 

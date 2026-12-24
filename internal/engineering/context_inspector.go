@@ -65,17 +65,46 @@ type ContextPayloadTool struct {
 	EstimatedTokens int             `json:"estimated_tokens,omitempty"`
 }
 
+// ContextPayloadPart is one part of a message as it was actually sent in the
+// last request, after observation masking, condensation and reasoning
+// filtering. Text holds a bounded copy of the sent content for the Raw context
+// dialog; Tokens is the estimate of the full part before any display cap.
+type ContextPayloadPart struct {
+	Kind       string `json:"kind"`
+	Text       string `json:"text,omitempty"`
+	Tokens     int    `json:"tokens"`
+	Chars      int    `json:"chars,omitempty"`
+	ToolName   string `json:"tool_name,omitempty"`
+	ToolCallID string `json:"tool_call_id,omitempty"`
+	IsError    bool   `json:"is_error,omitempty"`
+	MediaType  string `json:"media_type,omitempty"`
+	MediaBytes int    `json:"media_bytes,omitempty"`
+	Data       string `json:"data,omitempty"`
+	Truncated  bool   `json:"truncated,omitempty"`
+}
+
+// ContextPayloadMessage is one message of the last request's wire inventory.
+// Persisted history keeps what the user saw; condensed records and masked
+// observations only exist here, so the desktop breakdown prices this
+// inventory instead of the full stored conversation.
+type ContextPayloadMessage struct {
+	Role  string               `json:"role"`
+	Parts []ContextPayloadPart `json:"parts"`
+}
+
 // ContextPayload is the raw system and tool wire content of the last request
-// for a session. It backs the Raw context dialog; provider messages are not
-// stored here because they already live in the session history.
+// for a session. It backs the Raw context dialog and the context breakdown;
+// the message inventory mirrors the request after condensation and masking so
+// the displayed cost matches what the provider was actually sent.
 type ContextPayload struct {
-	SessionID  string                 `json:"session_id"`
-	Model      string                 `json:"model"`
-	Step       int                    `json:"step"`
-	CapturedAt int64                  `json:"captured_at"`
-	Truncated  bool                   `json:"truncated,omitempty"`
-	System     []ContextPayloadSystem `json:"system"`
-	Tools      []ContextPayloadTool   `json:"tools"`
+	SessionID  string                  `json:"session_id"`
+	Model      string                  `json:"model"`
+	Step       int                     `json:"step"`
+	CapturedAt int64                   `json:"captured_at"`
+	Truncated  bool                    `json:"truncated,omitempty"`
+	System     []ContextPayloadSystem  `json:"system"`
+	Tools      []ContextPayloadTool    `json:"tools"`
+	Messages   []ContextPayloadMessage `json:"messages,omitempty"`
 	// ToolCallTokens and ToolResultTokens hold the estimated tokens of each
 	// tool part actually sent in this request, after masking or elision.
 	// Persisted history keeps the full results, so the desktop breakdown uses
@@ -84,9 +113,23 @@ type ContextPayload struct {
 	ToolResultTokens map[string]int `json:"tool_result_tokens,omitempty"`
 }
 
+func validContextPayload(payload ContextPayload) bool {
+	if len(payload.System) > 4096 || len(payload.Tools) > 2048 || len(payload.Messages) > 8192 {
+		return false
+	}
+	parts := 0
+	for _, message := range payload.Messages {
+		parts += len(message.Parts)
+		if parts > 32768 {
+			return false
+		}
+	}
+	return true
+}
+
 // SaveContextPayload stores the raw system and tool content for a session.
 func (s *Store) SaveContextPayload(ctx context.Context, id string, payload ContextPayload) error {
-	if len(payload.System) > 4096 || len(payload.Tools) > 2048 {
+	if !validContextPayload(payload) {
 		return fmt.Errorf("context payload exceeds entry bounds")
 	}
 	release, err := s.WorkflowLock(ctx, "context:"+id)
@@ -122,7 +165,7 @@ func (s *Store) ReadContextPayload(ctx context.Context, id string) (ContextPaylo
 	if err := json.Unmarshal(data, &payload); err != nil {
 		return payload, err
 	}
-	if len(payload.System) > 4096 || len(payload.Tools) > 2048 {
+	if !validContextPayload(payload) {
 		return payload, fmt.Errorf("context payload exceeds entry bounds")
 	}
 	return payload, nil

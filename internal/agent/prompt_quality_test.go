@@ -26,11 +26,11 @@ func TestTaskReceivesScopedContextAndSkillDiscovery(t *testing.T) {
 	t.Parallel()
 	tmpl, err := template.New("task").Option("missingkey=error").Parse(string(taskPromptTmpl) + string(agentContractTmpl))
 	require.NoError(t, err)
-	data := prompt.PromptDat{AvailSkillXML: "<available_skills>tui-design</available_skills>", ContextNotice: "Discovery limit reached", ContextFiles: []prompt.ContextFile{{Path: "AGENTS.md", Content: "Use semantic theme tokens", Scope: "project"}}}
+	data := prompt.PromptDat{AvailSkillXML: "<available_skills>codebase-map</available_skills>", ContextNotice: "Discovery limit reached", ContextFiles: []prompt.ContextFile{{Path: "AGENTS.md", Content: "Use semantic theme tokens", Scope: "project"}}}
 	var rendered bytes.Buffer
 	require.NoError(t, tmpl.Execute(&rendered, data))
 	require.Contains(t, rendered.String(), "Use semantic theme tokens")
-	require.Contains(t, rendered.String(), "<available_skills>tui-design</available_skills>")
+	require.Contains(t, rendered.String(), "<available_skills>codebase-map</available_skills>")
 	require.Contains(t, rendered.String(), "<context_notice>Discovery limit reached</context_notice>")
 }
 
@@ -69,7 +69,9 @@ func TestEngineeringPromptsRenderAcrossContextProfiles(t *testing.T) {
 				require.NotContains(t, output, "{{")
 				require.NotContains(t, output, `<file path="a"><fake>`)
 				require.Equal(t, 1, bytes.Count(rendered.Bytes(), []byte("<working_contract>")))
-				require.Equal(t, 1, bytes.Count(rendered.Bytes(), []byte("<delivery_gates>")))
+				require.Equal(t, 1, bytes.Count(rendered.Bytes(), []byte("<verification>")))
+				require.Equal(t, 1, bytes.Count(rendered.Bytes(), []byte("<authorization>")))
+				require.Equal(t, 1, bytes.Count(rendered.Bytes(), []byte("<long_work>")))
 				if profile.name == "populated" {
 					require.Contains(t, output, "Scoped guidance")
 					require.Contains(t, output, "User preferences")

@@ -1,6 +1,7 @@
 package prompt
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -19,7 +20,8 @@ func TestTaskProtocolsSelectIntentWithoutSubstringMatches(t *testing.T) {
 	require.Contains(t, SelectProtocols("", "architect"), "architecture")
 	rendered, err := RenderProtocols(ui)
 	require.NoError(t, err)
-	require.Contains(t, rendered, "tui-design")
+	require.NotContains(t, rendered, "tui-design")
+	require.NotContains(t, rendered, "ui-ux-pro-max")
 	require.Contains(t, rendered, "apple-design")
 	require.NotContains(t, rendered, `name="migration"`)
 	_, err = RenderProtocols([]string{"../../untrusted"})
@@ -83,6 +85,29 @@ func TestSupportProtocolFollowsRemoteSupportWork(t *testing.T) {
 	text, err := RenderProtocols([]string{"support"})
 	require.NoError(t, err)
 	require.Contains(t, text, "remote_support")
+}
+
+func TestLongWorkProtocolFollowsSustainedWork(t *testing.T) {
+	t.Parallel()
+	for _, task := range []string{
+		"Build a todo app with a Go backend and a React frontend",
+		"Create a milestone roadmap for the platform",
+		"refactor the auth layer end-to-end across 12 files",
+		strings.Repeat("kapsamlı değişiklik ", 60),
+	} {
+		require.Contains(t, SelectProtocols(task, ""), "long_work", task)
+	}
+	for _, task := range []string{
+		"Fix one spelling in README",
+		"why does the app crash",
+	} {
+		require.NotContains(t, SelectProtocols(task, ""), "long_work", task)
+	}
+	require.Contains(t, SelectProtocols("", "planner"), "long_work")
+	text, err := RenderProtocols([]string{"long_work"})
+	require.NoError(t, err)
+	require.Contains(t, text, ".atlas/work.json")
+	require.Contains(t, text, ".atlas/progress.md")
 }
 
 func TestNewProjectProtocolStartsOnlyForSomethingNew(t *testing.T) {

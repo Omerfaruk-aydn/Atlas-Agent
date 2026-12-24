@@ -7,14 +7,15 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
-const ProtocolVersion = "atlas-prompt-v4"
+const ProtocolVersion = "atlas-prompt-v5"
 
 //go:embed protocols/*.md
 var protocols embed.FS
 
-var protocolOrder = []string{"new_project", "large_project", "architecture", "migration", "debug", "research", "ui", "automation", "artifacts", "data_analysis", "security", "integration", "operations", "support", "platform"}
+var protocolOrder = []string{"new_project", "large_project", "planning", "long_work", "architecture", "migration", "debug", "research", "ui", "automation", "artifacts", "data_analysis", "security", "integration", "operations", "support", "platform"}
 
 type protocolKey struct{}
 
@@ -61,6 +62,7 @@ func SelectProtocols(task, role string) []string {
 		"support":       role == "it-support" || has("remote_support", "helpdesk") || containsAny(strings.ToLower(task), "uzak destek", "uzaktan destek", "remote support", "it support", "bt destek", "karşı bilgisayar", "karşıdaki bilgisayar", "bağlı bilgisayar", "destek oturumu", "support session"),
 		"new_project":   startsSomethingNew(strings.FieldsFunc(strings.ToLower(task), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_' })),
 		"large_project": has("platform", "modules", "modüller", "modülleri", "orchestrate", "workflow", "planner", "planning", "roadmap", "mimari", "architect", "architecture") || len(task) > 1600,
+		"planning":      role == "planner" || role == "orchestrator" || has("plan", "planla", "planlar", "planlama", "planning", "planner", "workplan", "roadmap", "milestone", "milestones", "strategy", "strateji"),
 		"architecture":  has("architect", "architecture", "mimari", "mimarisini", "contract", "contracts", "sözleşme", "api", "backend"),
 		"migration":     has("migration", "migrate", "migrasyon", "schema", "şema", "backfill", "upgrade", "sqlite", "database", "veritabanı"),
 		"debug":         has("debug", "diagnose", "bug", "regression", "hata", "hatayı", "hataları", "deadlock", "race"),
@@ -68,6 +70,13 @@ func SelectProtocols(task, role string) []string {
 		"ui":            has("ui", "ux", "frontend", "tui", "arayüz", "arayüzü", "arayüzünü", "tasarım", "tasarımı", "tasarımını", "tasarla", "tasarlayın", "mockup", "wireframe", "prototip", "prototype", "responsive", "animation", "animasyon", "swiftui", "figma") || slices.Contains([]string{"product-designer", "visual-qa", "motion-designer"}, role),
 		"platform":      has("agent_jobs", "task_board", "source_memory", "tool_pipeline", "vault", "heartbeat", "cron", "kasa", "hedef", "goal", "pipeline"),
 	}
+	// Long work needs the detailed work-plan procedure. It is selected for
+	// requests that shape up as multi-step work: planning-style intents, a
+	// long request body, or explicit work-plan language.
+	selected["long_work"] = selected["new_project"] || selected["large_project"] || selected["planning"] ||
+		utf8.RuneCountInString(task) > 800 ||
+		containsAny(strings.ToLower(task), "work.json", "workplan", "work plan", "iş planı", "milestone", "roadmap",
+			"multi-step", "multistep", "multi-file", "multifile", "end-to-end", "uçtan uca", "çok adımlı", "çok dosyalı")
 	var out []string
 	for _, id := range protocolOrder {
 		if selected[id] {

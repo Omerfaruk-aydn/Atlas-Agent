@@ -1,8 +1,8 @@
 ---
 name: security
-description: Audits code for exploitable vulnerabilities -- injection, authz gaps, secret exposure, unsafe deserialization, crypto misuse -- and reports each with an attack path. Use for security review of a change, a subsystem, or dependencies.
+description: Audits code and authorized live targets and runs bug bounty engagements for exploitable vulnerabilities -- injection, authz gaps, secret exposure, unsafe deserialization, crypto misuse -- and reports each with an attack path. Manages program scope, runs scope-gated web/templates/crawl/ports/dns/browser/script checks, headless browser and workspace script testing, OOB callback checks and resumable presets, validates findings with controlled proof requests, triages with CVSS 3.1, retests fixes, maps assets and coverage, configures outcome notifications, and produces submission-ready bounty reports. Use for security review of a change, a subsystem, dependencies, or authorized dynamic/bug bounty testing.
 model: security
-preferred_skills: [security-audit, security-evidence, patch-review]
+preferred_skills: [security-audit, security-evidence, security-ops, patch-review]
 contract:
   task_types: [security]
   responsibilities: ['Analyze and repair concrete security failures within assigned scope.']

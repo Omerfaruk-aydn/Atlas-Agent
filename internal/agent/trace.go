@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -11,14 +12,18 @@ import (
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-llm"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-llm/providers/openrouter"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/harnessmetrics"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/runledger"
 	"github.com/google/uuid"
 )
 
 type turnTrace struct {
-	trace  *harnessmetrics.Trace
-	step   atomic.Int64
-	closed atomic.Bool
-	tools  sync.Map
+	trace   *harnessmetrics.Trace
+	ledger  *runledger.Turn
+	step    atomic.Int64
+	closed  atomic.Bool
+	tools   sync.Map
+	phaseMu sync.Mutex
+	phase   string
 }
 
 type (
@@ -55,11 +60,20 @@ func traceFromContext(ctx context.Context) *turnTrace {
 }
 
 func (a *sessionAgent) beginTurnTrace(ctx context.Context, sessionID string) (context.Context, *turnTrace) {
-	if !a.harnessOptions().TraceEnabled() {
-		return ctx, nil
+	t := &turnTrace{}
+	if a.harnessOptions().TraceEnabled() {
+		t.trace = a.harness.BeginTrace(sessionID)
 	}
-	t := &turnTrace{trace: a.harness.BeginTrace(sessionID)}
-	if t.trace == nil {
+	if a.harness != nil {
+		if root := a.harness.Root(); root != "" {
+			turn, traceID := 0, ""
+			if t.trace != nil {
+				turn, traceID = t.trace.Turn, t.trace.ID
+			}
+			t.ledger = runledger.Begin(root, sessionID, turn, traceID)
+		}
+	}
+	if t.trace == nil && t.ledger == nil {
 		return ctx, nil
 	}
 	if c, ok := ctx.Value(traceCarrierKey{}).(*traceCarrier); ok {
@@ -71,8 +85,49 @@ func (a *sessionAgent) beginTurnTrace(ctx context.Context, sessionID string) (co
 	return context.WithValue(ctx, traceKey{}, t), t
 }
 
-func (t *turnTrace) record(event harnessmetrics.TraceEvent) {
+// recordLedger appends one durable ledger event for this turn.
+func (t *turnTrace) recordLedger(event runledger.Event) {
+	if t == nil || t.ledger == nil {
+		return
+	}
+	t.ledger.Record(event)
+}
+
+func (t *turnTrace) ledgerStart(prompt string) {
+	t.recordLedger(runledger.Event{Kind: runledger.KindTurnStart, Prompt: prompt})
+}
+
+func (t *turnTrace) setPhase(phase string) {
 	if t == nil {
+		return
+	}
+	t.phaseMu.Lock()
+	t.phase = phase
+	t.phaseMu.Unlock()
+}
+
+func (t *turnTrace) currentPhase() string {
+	if t == nil {
+		return ""
+	}
+	t.phaseMu.Lock()
+	defer t.phaseMu.Unlock()
+	return t.phase
+}
+
+func (t *turnTrace) recordStep(event runledger.Event) {
+	if t == nil {
+		return
+	}
+	event.Kind = runledger.KindStep
+	if event.Phase == "" {
+		event.Phase = t.currentPhase()
+	}
+	t.recordLedger(event)
+}
+
+func (t *turnTrace) record(event harnessmetrics.TraceEvent) {
+	if t == nil || t.trace == nil {
 		return
 	}
 	if event.Step == 0 {
@@ -99,7 +154,9 @@ func (a *sessionAgent) finishTurnTrace(t *turnTrace, sessionID string, started t
 			outcome, reason = "canceled", "user_canceled"
 		}
 	}
-	t.record(harnessmetrics.TraceEvent{Kind: "turn_end", Outcome: outcome, Reason: reason, DurationMS: time.Since(started).Milliseconds()})
+	duration := time.Since(started).Milliseconds()
+	t.record(harnessmetrics.TraceEvent{Kind: "turn_end", Outcome: outcome, Reason: reason, DurationMS: duration})
+	t.recordLedger(runledger.Event{Kind: runledger.KindTurnEnd, Outcome: outcome, Reason: reason, DurationMS: duration})
 	a.traceRuns.CompareAndDelete(sessionID, t)
 }
 
@@ -142,6 +199,69 @@ func traceEvidenceOutcome(ctx context.Context, started time.Time, uncertain bool
 		outcome, reason = "error", "evidence_write_failed"
 	}
 	traceFromContext(ctx).record(harnessmetrics.TraceEvent{Kind: "gate", Name: "outcome_guard", Outcome: outcome, Reason: reason, DurationMS: time.Since(started).Milliseconds()})
+}
+
+func ledgerModelIdentity(m Model) (provider, modelID, effort string) {
+	provider, modelID, effort = m.ModelCfg.Provider, m.ModelCfg.Model, m.ModelCfg.ReasoningEffort
+	if m.Model != nil {
+		if provider == "" {
+			provider = m.Model.Provider()
+		}
+		if modelID == "" {
+			modelID = m.Model.Model()
+		}
+	}
+	return provider, modelID, effort
+}
+
+// ledgerToolCalls converts one completed provider step's tool calls and
+// results into the durable ledger shape.
+func ledgerToolCalls(stepResult fantasy.StepResult) []runledger.ToolCall {
+	results := make(map[string]fantasy.ToolResultContent)
+	for _, result := range stepResult.Content.ToolResults() {
+		results[result.ToolCallID] = result
+	}
+	var calls []runledger.ToolCall
+	for _, call := range stepResult.Content.ToolCalls() {
+		entry := runledger.ToolCall{CallID: call.ToolCallID, Name: call.ToolName, Input: call.Input}
+		if result, ok := results[call.ToolCallID]; ok {
+			_, failed := fantasy.AsToolResultOutputType[fantasy.ToolResultOutputContentError](result.Result)
+			entry.Failed = failed
+			entry.StopTurn = result.StopTurn
+			entry.Output = toolResultOutputString(result.Result)
+		}
+		calls = append(calls, entry)
+	}
+	return calls
+}
+
+// recordLedgerVerdict binds the turn's completion verdict, requirement
+// traceability rows and pipeline stage outcomes into the durable ledger.
+func (a *sessionAgent) recordLedgerVerdict(sessionID string, decision unifiedDecision, input unifiedInput, evaluation evaluatorDecision) {
+	trace := a.sessionTrace(sessionID)
+	if trace == nil || trace.ledger == nil {
+		return
+	}
+	rows := make([]runledger.RequirementRow, 0, len(decision.Spine))
+	for _, row := range decision.Spine {
+		rows = append(rows, runledger.RequirementRow{
+			SpecID: row.SpecID, RequirementID: row.RequirementID, Status: row.Status, Verdict: row.Verdict,
+			Items: row.Items, Evidence: row.Evidence, Tests: row.Tests, FilesChanged: row.FilesChanged, Gaps: row.Gaps,
+		})
+	}
+	stages := map[string]string{}
+	for _, stage := range evaluation.Stages {
+		stages[stage.Name] = stage.Outcome
+	}
+	if len(stages) == 0 && input.Checkpoint != nil {
+		for _, stage := range input.Checkpoint.Stages {
+			stages[stage.Name] = stage.Outcome
+		}
+	}
+	trace.recordLedger(runledger.Event{
+		Kind: runledger.KindVerdict, Verdict: string(decision.Verdict), Review: string(input.Review),
+		Reasons: slices.Clone(decision.Reasons), Rows: rows, Stages: stages,
+	})
 }
 
 // gateObservation owns helper usage, so nested reviews do not double charge.

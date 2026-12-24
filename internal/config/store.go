@@ -64,6 +64,7 @@ type fileSnapshot struct {
 type RuntimeOverrides struct {
 	UsageProfile           *string
 	SessionMode            *string
+	ComputerUse            *bool
 	PreserveSelectedModel  bool
 	SkipPermissionRequests bool
 	// EnabledChannels lists the MCP servers opted in as channels for this
@@ -96,16 +97,18 @@ type RuntimeOverrides struct {
 // as immutable: a mutator clones, mutates the clone, and swaps it in under
 // writeMu rather than mutating the live Config in place.
 type ConfigStore struct {
-	config             *Config
-	workingDir         string
-	resolver           VariableResolver
-	globalDataPath     string   // ~/.local/share/Atlas-Agent/atlas.json
-	workspacePath      string   // .atlas/atlas.json
-	loadedPaths        []string // config files that were successfully loaded
-	knownProviders     []catwalk.Provider
-	overrides          RuntimeOverrides
-	trackedConfigPaths []string                // unique, normalized config file paths
-	snapshots          map[string]fileSnapshot // path -> snapshot at last capture
+	config              *Config
+	workingDir          string
+	resolver            VariableResolver
+	globalDataPath      string   // ~/.local/share/Atlas-Agent/atlas.json
+	workspacePath       string   // .atlas/atlas.json
+	loadedPaths         []string // config files that were successfully loaded
+	knownProviders      []catwalk.Provider
+	accountDiscovery    bool
+	overrides           RuntimeOverrides
+	computerUseBaseline *bool
+	trackedConfigPaths  []string                // unique, normalized config file paths
+	snapshots           map[string]fileSnapshot // path -> snapshot at last capture
 
 	// configMu guards the config pointer field against concurrent
 	// readers (Config) and the writeMu-serialised swap (setConfig). It
@@ -181,7 +184,9 @@ func (s *ConfigStore) Scoped(dir string) *ConfigStore {
 		config: s.Config(), workingDir: dir, resolver: s.resolver,
 		globalDataPath: s.globalDataPath, workspacePath: filepath.Join(dir, ".atlas", "atlas.json"),
 		knownProviders: slices.Clone(s.knownProviders), loadedPaths: slices.Clone(s.loadedPaths),
+		computerUseBaseline: cloneBool(s.computerUseBaseline),
 		overrides: RuntimeOverrides{
+			ComputerUse: cloneBool(s.overrides.ComputerUse),
 			SessionMode: s.overrides.SessionMode, PreserveSelectedModel: s.overrides.PreserveSelectedModel,
 			SkipPermissionRequests: s.overrides.SkipPermissionRequests,
 			EnabledChannels:        slices.Clone(s.overrides.EnabledChannels), Models: maps.Clone(s.overrides.Models),
@@ -491,6 +496,38 @@ func (s *ConfigStore) OverrideSessionMode(name string, preserveSelectedModel boo
 	})
 }
 
+// SetRuntimeComputerUse overrides desktop control without writing config files.
+// Clearing restores the disk setting, including an unset Enabled pointer.
+func (s *ConfigStore) SetRuntimeComputerUse(enabled *bool) {
+	s.mutateInMemory(func(c *Config) {
+		if s.overrides.ComputerUse == nil {
+			s.computerUseBaseline = cloneBool(c.Tools.Computer.Enabled)
+		}
+		s.overrides.ComputerUse = cloneBool(enabled)
+		if enabled == nil {
+			c.Tools.Computer.Enabled = cloneBool(s.computerUseBaseline)
+			s.computerUseBaseline = nil
+		} else {
+			c.Tools.Computer.Enabled = cloneBool(enabled)
+		}
+	})
+}
+
+// RuntimeComputerUse returns the effective flag and a copy of its override.
+func (s *ConfigStore) RuntimeComputerUse() (enabled bool, override *bool) {
+	s.writeMu.RLock()
+	defer s.writeMu.RUnlock()
+	return s.Config().Tools.Computer.IsEnabled(), cloneBool(s.overrides.ComputerUse)
+}
+
+func cloneBool(value *bool) *bool {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	return &copy
+}
+
 // pinPreferredModelLocked records a model choice made in this instance so
 // that a later config reload cannot replace it with a choice made
 // somewhere else. Several Atlas-Agent instances share one global config file, so
@@ -550,6 +587,15 @@ func (s *ConfigStore) UpdatePreferredModel(scope Scope, modelType SelectedModelT
 func (s *ConfigStore) updatePreferredModelFields(c *Config, modelType SelectedModelType, model SelectedModel) map[string]any {
 	if c.Models == nil {
 		c.Models = make(map[SelectedModelType]SelectedModel)
+	}
+	// An empty selection clears the role (the small role is optional):
+	// the key is removed from the in-memory config and persisted as
+	// null, which reloads as unset.
+	if model.Provider == "" || model.Model == "" {
+		delete(c.Models, modelType)
+		return map[string]any{
+			fmt.Sprintf("models.%s", modelType): nil,
+		}
 	}
 	c.Models[modelType] = model
 	s.pinPreferredModelLocked(modelType, model)
@@ -1339,6 +1385,10 @@ func (s *ConfigStore) reloadFromDiskLocked(ctx context.Context) error {
 	// models and agents are filled in, so a failed reload leaves the
 	// previous config in place.
 	overrides := s.overrides
+	computerUseBaseline := cloneBool(cfg.Tools.Computer.Enabled)
+	if overrides.ComputerUse != nil {
+		cfg.Tools.Computer.Enabled = cloneBool(overrides.ComputerUse)
+	}
 
 	// Reapply model choices made in this instance. The global config file is
 	// shared, so it may now name a model a sibling instance selected; a
@@ -1366,6 +1416,7 @@ func (s *ConfigStore) reloadFromDiskLocked(ctx context.Context) error {
 		slog.Warn("Reload continuing with the previously known providers", "error", err)
 	}
 
+	s.accountDiscovery = cfg.catalogDiscoveryEnabled()
 	if err := cfg.configureProviders(ctx, s, env, resolver, providers); err != nil {
 		return fmt.Errorf("failed to configure providers during reload: %w", err)
 	}
@@ -1389,6 +1440,7 @@ func (s *ConfigStore) reloadFromDiskLocked(ctx context.Context) error {
 	s.resolver = resolver
 	s.knownProviders = providers
 	s.overrides = overrides
+	s.computerUseBaseline = computerUseBaseline
 	s.workspacePath = workspacePath
 
 	// Rebuild staleness tracking. Track every discovered config path, not

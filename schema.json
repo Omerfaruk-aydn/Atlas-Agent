@@ -169,6 +169,45 @@
       "additionalProperties": false,
       "type": "object"
     },
+    "CatalogOptions": {
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "description": "Remote catalog document URL. Defaults to the Atlas-Agent repository catalog; the ATLAS_CATALOG_URL environment variable overrides it (set it to off to disable)."
+        },
+        "disable_remote": {
+          "type": "boolean",
+          "description": "Do not fetch the remote curated model catalog. Embedded metadata",
+          "default": false
+        },
+        "ttl_hours": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Hours a fetched remote catalog stays fresh before it is revalidated with the server. 0 uses the default of 24.",
+          "default": 24
+        },
+        "timeout_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Seconds to wait for one remote catalog fetch. 0 uses the default of 8.",
+          "default": 8
+        },
+        "disable_discovery": {
+          "type": "boolean",
+          "description": "Do not query configured providers' model-listing endpoints to discover models that are missing from the catalog.",
+          "default": false
+        },
+        "discovery_ttl_hours": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Hours a live provider model listing stays cached. 0 uses the default of 12.",
+          "default": 12
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
     "Completions": {
       "properties": {
         "max_depth": {
@@ -1709,6 +1748,14 @@
           "$ref": "#/$defs/Router",
           "description": "Automatic model router. Per agent step it sends reading, searching and simple edits to a cheap fast model and design, debugging and failing-test work to the strong model, using a deterministic heuristic. Off by default."
         },
+        "phase_routing": {
+          "$ref": "#/$defs/PhaseRouting",
+          "description": "Transition policy for phase model roles (exploration, planning, implementation, verification, review). Weighs prompt cache priming and latency against the expected savings and quality value of each phase model."
+        },
+        "catalog": {
+          "$ref": "#/$defs/CatalogOptions",
+          "description": "Live model catalog. The remote curated model metadata and catalog additions are fetched and merged automatically, and configured providers are queried for models missing from the catalog. Both are on by default outside tests."
+        },
         "harness_autotune": {
           "$ref": "#/$defs/HarnessAutotune",
           "description": "Repository-specific harness auto-tuner. Mines this repository's failure corpus into replayable tasks, A/B tests bounded harness variants on them in disposable copies and adopts a variant into .atlas/tuned.json only when it wins significantly without lowering the success rate. Off by default."
@@ -1809,6 +1856,86 @@
           },
           "type": "array",
           "description": "List of tools that don't require permission prompts"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "PhaseRouting": {
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Turn phase model routing on. Roles named exploration, planning, implementation, verification or review opt a phase in; this switch disables the policy while keeping the roles configured.",
+          "default": true
+        },
+        "min_dwell_steps": {
+          "type": "integer",
+          "description": "Fewest model steps between two phase model switches; keeps a short phase from bouncing the prompt cache. 0 uses the default.",
+          "default": 2,
+          "examples": [
+            3
+          ]
+        },
+        "max_switches_per_turn": {
+          "type": "integer",
+          "description": "Maximum phase model switches in one turn. 0 uses the default.",
+          "default": 6
+        },
+        "default_horizon_steps": {
+          "type": "integer",
+          "description": "Assumed remaining steps in a phase when estimating whether a switch earns back its cache and latency cost. 0 uses the default.",
+          "default": 3
+        },
+        "horizon_steps": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "type": "object",
+          "description": "Per-phase expected remaining steps, keyed by phase name (exploration, planning, implementation, verification, review)."
+        },
+        "expected_output_tokens": {
+          "type": "integer",
+          "description": "Expected output tokens per step used to compare model prices. 0 uses the default.",
+          "default": 800
+        },
+        "latency_usd_per_ms": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Dollar value of one millisecond of step latency when comparing models. 0 uses the default.",
+          "default": 0.000002
+        },
+        "cross_provider_latency_ms": {
+          "type": "integer",
+          "description": "One-off first-step latency penalty in milliseconds for switching to a different provider. 0 uses the default.",
+          "default": 1500
+        },
+        "cross_provider_cache_scale": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Multiplier on cache priming cost when a switch crosses providers. 0 or below 1 uses the default.",
+          "default": 1.25
+        },
+        "phase_value_usd": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "type": "object",
+          "description": "USD-equivalent quality value per step of using the configured model for a phase. Omitted phases use built-in defaults; an explicit 0 disables the bonus."
+        },
+        "hysteresis_usd": {
+          "type": "number",
+          "description": "Minimum net benefit in dollars that justifies a phase model switch. 0 accepts any positive benefit.",
+          "default": 0
+        },
+        "oscillation_window": {
+          "type": "integer",
+          "description": "How many recent model steps count when detecting the same model pair being switched back and forth. 0 uses the default.",
+          "default": 6
+        },
+        "oscillation_limit": {
+          "type": "integer",
+          "description": "How often the same model pair may switch inside the oscillation window before a larger benefit is required. 0 uses the default.",
+          "default": 3
         }
       },
       "additionalProperties": false,
@@ -2983,7 +3110,7 @@
         "enabled": {
           "type": "boolean",
           "description": "Turn on the computer-use tool so the agent can screenshot the screen and click / drag / scroll / type / press keys on the real desktop. When on",
-          "default": false
+          "default": true
         },
         "action_timeout": {
           "type": "integer",

@@ -60,6 +60,14 @@
   --atlas-part-user: #2f9e72;
   --atlas-part-assistant: #c79a2e;
   --atlas-part-tools: #c9607a;
+  --atlas-cat-blue: #4f7fe0;
+  --atlas-cat-cyan: #2a8e9e;
+  --atlas-cat-purple: #7b65c4;
+  --atlas-cat-pink: #c2557d;
+  --atlas-cat-orange: #c2682a;
+  --atlas-cat-yellow: #a8871f;
+  --atlas-cat-green: #157347;
+  --atlas-cat-amber: #9a6400;
 }
 
 /* The port always resolves the scheme in JS and writes data-color-scheme
@@ -102,6 +110,14 @@
   --atlas-part-user: #55c79a;
   --atlas-part-assistant: #e3b95a;
   --atlas-part-tools: #e6849c;
+  --atlas-cat-blue: #7ea2ff;
+  --atlas-cat-cyan: #62c7d6;
+  --atlas-cat-purple: #b4a0ed;
+  --atlas-cat-pink: #e58cb0;
+  --atlas-cat-orange: #f0a068;
+  --atlas-cat-yellow: #e0c15c;
+  --atlas-cat-green: #3dd68c;
+  --atlas-cat-amber: #f5b83d;
 }
 
 /* ── 2. Type, radius, spacing, layout ─────────────────────────────────── */

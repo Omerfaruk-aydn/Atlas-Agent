@@ -74,8 +74,27 @@ kbd { font: inherit; }
   transition: background-color var(--atlas-dur-fast) var(--atlas-ease-standard), color var(--atlas-dur-fast) var(--atlas-ease-standard), transform var(--atlas-dur-micro) var(--atlas-ease-standard);
 }
 .icon-button[data-size="sm"] { inline-size: 24px; block-size: 24px; }
-.icon-button:hover { background: var(--atlas-hover); color: var(--atlas-ink); }
+.icon-button:hover, .icon-button[data-state="open"] { background: var(--atlas-hover); color: var(--atlas-ink); }
 .icon-button:active { transform: scale(0.92); background: var(--atlas-press); }
+.icon-button.panel-toggle { border-radius: 8px; }
+
+/* The panel toggle's right column fills in once the panel is open, sweeping
+   out from the divider. */
+.icon-panel-pane {
+  opacity: 0;
+  transform: scaleX(0.35);
+  transform-box: fill-box;
+  transform-origin: left center;
+  transition: opacity var(--atlas-dur-fast) var(--atlas-ease-standard), transform var(--atlas-dur-move) var(--atlas-ease-move);
+}
+.icon-panel-pane[data-open] {
+  opacity: 1;
+  transform: none;
+  animation: panel-pane-in var(--atlas-dur-move) var(--atlas-ease-move) both;
+}
+@keyframes panel-pane-in {
+  from { opacity: 0; transform: scaleX(0.35); }
+}
 
 .button {
   display: inline-flex; align-items: center; gap: var(--atlas-space-1_5);
@@ -145,44 +164,6 @@ kbd { font: inherit; }
 .sidebar-empty { padding: var(--atlas-space-4) var(--atlas-space-2); color: var(--atlas-ink-3); }
 .sidebar-foot { display: flex; gap: var(--atlas-space-1); padding-block-start: var(--atlas-space-1); }
 
-/* Section navigation */
-.section-nav { display: flex; flex-direction: column; gap: 1px; padding-block: var(--atlas-space-1); }
-.section-row {
-  display: flex; align-items: center; gap: var(--atlas-space-2);
-  block-size: 30px; padding-inline: var(--atlas-space-2);
-  border-radius: var(--atlas-radius-sm);
-  color: var(--atlas-ink-2);
-  text-align: start;
-  transition: background-color var(--atlas-dur-fast) var(--atlas-ease-standard), color var(--atlas-dur-fast) var(--atlas-ease-standard);
-}
-.section-row:hover { background: var(--atlas-hover); color: var(--atlas-ink); }
-.section-row[data-current] { background: var(--atlas-press); color: var(--atlas-ink); font-weight: var(--atlas-weight-medium); }
-.section-icon { flex: none; inline-size: 16px; block-size: 16px; color: var(--atlas-ink-3); }
-.section-row[data-current] .section-icon { color: var(--atlas-ink); }
-
-/* Section pages */
-.page { block-size: 100%; display: flex; flex-direction: column; gap: var(--atlas-space-4); padding: var(--atlas-space-6) var(--atlas-space-6) var(--atlas-space-4); overflow-y: auto; }
-.page-head { display: flex; flex-direction: column; gap: var(--atlas-space-1); }
-.page-title { font-size: var(--atlas-text-h1); line-height: var(--atlas-lh-h1); font-weight: var(--atlas-weight-semibold); }
-.page-hint { color: var(--atlas-ink-3); font-size: var(--atlas-text-small); overflow-wrap: anywhere; user-select: text; }
-.page-body { display: flex; flex-direction: column; gap: var(--atlas-space-4); }
-.page-actions { display: flex; gap: var(--atlas-space-2); }
-.page-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.page-row {
-  display: flex; align-items: center; gap: var(--atlas-space-2);
-  inline-size: 100%; block-size: 32px; padding-inline: var(--atlas-space-2);
-  border-radius: var(--atlas-radius-sm); text-align: start;
-  transition: background-color var(--atlas-dur-fast) var(--atlas-ease-standard);
-}
-.page-row:not([data-static]):hover { background: var(--atlas-hover); }
-.page-row[data-current] { background: var(--atlas-press); }
-.page-row-name { flex: 0 1 auto; min-inline-size: 0; max-inline-size: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--atlas-ink); }
-.page-row-path { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--atlas-ink-3); font-size: var(--atlas-text-small); }
-.page-group { display: flex; flex-direction: column; gap: var(--atlas-space-1); }
-.page-empty { display: flex; flex-direction: column; gap: var(--atlas-space-2); padding: var(--atlas-space-6); border-radius: var(--atlas-radius-lg); background: var(--atlas-surface-1); color: var(--atlas-ink-2); }
-.page-empty strong { font-weight: var(--atlas-weight-medium); color: var(--atlas-ink); }
-.page-empty p { margin: 0; font-size: var(--atlas-text-small); line-height: var(--atlas-lh-ui-loose); user-select: text; }
-
 /* Home */
 .home { block-size: 100%; display: grid; place-items: center; padding: var(--atlas-space-6); overflow-y: auto; }
 .home-center { inline-size: 100%; max-inline-size: var(--atlas-composer-w); display: flex; flex-direction: column; align-items: center; gap: var(--atlas-space-8); margin-block-end: 10vh; }
@@ -210,6 +191,7 @@ kbd { font: inherit; }
 .thread { position: relative; min-block-size: 0; }
 .thread-scroll {
   block-size: 100%; overflow-y: auto;
+  overscroll-behavior: contain;
   /* Anchoring fights the pin and the sticky-bubble compensation, so a
      wheel tick is pulled back and the column vibrates in place. */
   overflow-anchor: none;
@@ -228,20 +210,30 @@ kbd { font: inherit; }
   display: grid; place-items: center;
   background: var(--atlas-surface); color: var(--atlas-ink-2);
   box-shadow: var(--atlas-shadow-floating);
+  transition: opacity var(--atlas-dur-pop-out) var(--atlas-ease-exit), translate var(--atlas-dur-move-out) var(--atlas-ease-exit), scale var(--atlas-dur-pop-out) var(--atlas-ease-exit), visibility 0s linear var(--atlas-dur-move-out);
 }
+.to-bottom[data-away] {
+  transition: opacity var(--atlas-dur-pop) var(--atlas-ease-enter), translate var(--atlas-dur-move) var(--atlas-ease-move), scale var(--atlas-dur-moderate) var(--atlas-ease-spring-soft), visibility 0s;
+}
+.to-bottom:not([data-away]) { opacity: 0; translate: -50% 8px; scale: 0.9; visibility: hidden; pointer-events: none; }
 .to-bottom:hover { color: var(--atlas-ink); }
 
-/* Paint containment would clip the rows' -6px hover margin, hence the padding. */
+/* Paint containment would clip the rows' -6px hover margin, hence the padding.
+   Off-screen turns skip rendering entirely; `auto` remembers each turn's
+   last real height, so the estimate converges instead of guessing. */
 .turn {
   display: flex; flex-direction: column; gap: var(--atlas-space-3);
   margin-inline: -8px; padding-inline: 8px;
+  content-visibility: auto; contain-intrinsic-size: auto 180px;
 }
 .turn-body { display: flex; flex-direction: column; gap: var(--atlas-space-2); min-inline-size: 0; }
-/* Sticky over the turn; the opaque row keeps passing text from showing beside the bubble. */
+/* Sticky over the turn; the opaque bubble keeps passing text from showing
+   through it. The height it gives up when stuck moves into the row margin
+   (see surfaces.css) so the thread below does not jump. */
 .user-row {
   display: flex; justify-content: flex-end;
-  /* Not pinned: the message scrolls away with its turn. */
   overflow-anchor: none;
+  transition: margin-block-end var(--atlas-dur-moderate) var(--atlas-ease-emphasized);
 }
 .user-bubble {
   max-inline-size: 560px; max-block-size: 90vh; overflow: hidden;
@@ -251,6 +243,7 @@ kbd { font: inherit; }
   font-size: var(--atlas-text-body); line-height: var(--atlas-lh-body);
   white-space: pre-wrap; overflow-wrap: anywhere;
   user-select: text; cursor: text;
+  transition: max-block-size var(--atlas-dur-moderate) var(--atlas-ease-emphasized), padding-block var(--atlas-dur-moderate) var(--atlas-ease-emphasized), box-shadow var(--atlas-dur-base) var(--atlas-ease-standard);
 }
 
 .working { display: flex; align-items: center; gap: var(--atlas-space-2); block-size: 24px; font-size: var(--atlas-text-ui); }
@@ -330,7 +323,8 @@ kbd { font: inherit; }
   border-radius: var(--atlas-radius-md); background: var(--atlas-surface-1);
   font-family: var(--atlas-font-mono); font-size: var(--atlas-text-code); line-height: var(--atlas-lh-code);
 }
-.diff > div { padding-inline: var(--atlas-space-3); white-space: pre; min-inline-size: max-content; }
+.diff > div { padding-inline: var(--atlas-space-3); white-space: pre; min-inline-size: max-content; animation: diff-line-in 200ms var(--atlas-ease-out) both; animation-delay: calc(var(--i, 0) * 18ms); }
+@keyframes diff-line-in { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
 .diff > [data-kind="add"] { background: var(--atlas-diff-add-bg); }
 .diff > [data-kind="del"] { background: var(--atlas-diff-del-bg); }
 .diff > [data-kind="hunk"] { color: var(--atlas-ink-3); }
@@ -394,6 +388,17 @@ kbd { font: inherit; }
 .send[data-state="ready"], .send[data-state="streaming"] { background: var(--atlas-ink); color: var(--atlas-surface); }
 .send:active:not(:disabled) { transform: scale(0.92); }
 .stop-icon { inline-size: 12px; block-size: 12px; }
+/* Send/stop/record glyphs stacked in one cell: the active one settles in,
+   the leaving one dissolves with a touch of blur — a morph, not a swap. */
+.send-icon {
+  grid-area: 1 / 1; display: grid; place-items: center; pointer-events: none;
+  opacity: 0; transform: scale(0.6); filter: blur(2px);
+  transition: opacity var(--atlas-dur-fast) var(--atlas-ease-in), transform var(--atlas-dur-fast) var(--atlas-ease-in), filter var(--atlas-dur-fast) var(--atlas-ease-in);
+}
+.send-icon[data-on] {
+  opacity: 1; transform: none; filter: none;
+  transition: opacity var(--atlas-dur-base) var(--atlas-ease-out), transform var(--atlas-dur-moderate) var(--atlas-ease-spring-soft), filter var(--atlas-dur-base) var(--atlas-ease-out);
+}
 
 .model-chip { position: relative; min-inline-size: 0; }
 .chip-button {
@@ -439,3 +444,10 @@ kbd { font: inherit; }
 .choice:hover { background: var(--atlas-hover); }
 .choice[aria-pressed="true"] { background: var(--atlas-ink); color: var(--atlas-surface); box-shadow: none; }
 .question-input { inline-size: 100%; padding: var(--atlas-space-2); border: 0; border-radius: var(--atlas-radius-md); background: var(--atlas-surface-1); outline: 0; resize: vertical; user-select: text; cursor: text; line-height: var(--atlas-lh-ui-loose); }
+
+/* Sage settings page */
+.sage-toggle-line { display: flex; align-items: center; gap: 10px; }
+.sage-persona-title { margin-top: 2px; font-size: var(--atlas-text-sm, 13px); font-weight: 500; color: var(--atlas-ink-2); }
+.sage-persona-evidence { opacity: 0.85; }
+.sage-persona-row[data-disabled] .agent-main { opacity: 0.62; }
+.sage-persona-actions { flex-wrap: wrap; justify-content: flex-end; }

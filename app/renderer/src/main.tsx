@@ -8,7 +8,9 @@ import "./design/motion.css";
 import "./design/app.css";
 import "./design/surfaces.css";
 import "./design/panel.css";
+import "./design/review.css";
 import "./design/chat.css";
+import "./design/context.css";
 import { installVisibilityGate } from "./lib/motion";
 import { useApp } from "./stores/app";
 

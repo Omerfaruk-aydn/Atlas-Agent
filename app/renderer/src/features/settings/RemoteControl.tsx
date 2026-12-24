@@ -279,7 +279,7 @@ export function RemoteControl() {
               {t("remote.stop")}
             </button>
           ) : (
-            <button type="button" className="button button-primary" disabled={busy} onClick={() => void handleStart()}>
+            <button type="button" className="button" data-variant="primary" disabled={busy} onClick={() => void handleStart()}>
               {t("remote.start")}
             </button>
           )}
@@ -391,7 +391,7 @@ export function RemoteControl() {
                   <button type="button" className="button" onClick={() => void handleCopy(pairing.url)}>
                     {copied ? `✓ ${t("panel.copied")}` : t("remote.copyLink")}
                   </button>
-                  <button type="button" className="button" onClick={() => window.open(pairing.url, "_blank", "noopener")}>
+                  <button type="button" className="button" onClick={() => window.atlas?.openExternal(pairing.url)}>
                     {t("panel.openBrowser")}
                   </button>
                 </div>
@@ -436,7 +436,7 @@ export function RemoteControl() {
                 ))}
               </div>
               <div className="remote-pending-actions">
-                <button type="button" className="button button-primary" disabled={busy} onClick={() => void handleDecidePending(p.id, true)}>
+                <button type="button" className="button" data-variant="primary" disabled={busy} onClick={() => void handleDecidePending(p.id, true)}>
                   {t("remote.approve")}
                 </button>
                 <button type="button" className="button" disabled={busy} onClick={() => void handleDecidePending(p.id, false)}>

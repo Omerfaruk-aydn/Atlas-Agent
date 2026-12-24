@@ -1,13 +1,12 @@
-import { memo, useEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { Session } from "../../api/types";
 import { relative, toMs } from "../../lib/format";
 import { t, type Key } from "../../lib/i18n";
 import { useKeys } from "../../lib/shortcuts";
-import { IconActivity, IconArchive, IconAutomation, IconCalendar, IconChevron, IconFolder, IconGear, IconLibrary, IconMemory, IconMoon, IconPencil, IconPin, IconPilot, IconPlugin, IconPlus, IconPullRequest, IconSearch, IconSite, IconSkills, IconSun, IconTrash } from "../../primitives/icons";
+import { IconArchive, IconChevron, IconFolder, IconGear, IconMoon, IconPencil, IconPin, IconPlus, IconSearch, IconSun, IconTrash } from "../../primitives/icons";
 import { Collapse } from "../../primitives/motion";
 import { Hover, Kbd, Modal, ResizeHandle, RightClick, Tip, useDebounced } from "../../primitives/ui";
 import { useApp } from "../../stores/app";
-import { useNav, type PageId } from "../../stores/nav";
 
 const DAY = 86_400_000;
 const SHOW_LIMIT = 20;
@@ -60,12 +59,7 @@ const Row = memo(function Row({ session, current, onDelete }: { session: Session
   const waiting = useApp((s) => s.permissions.some((p) => p.session_id === session.id) || s.questions.some((q) => q.session_id === session.id));
   const pinned = useApp((s) => s.ui.pinned.includes(session.id));
   const archived = useApp((s) => s.ui.archived.includes(session.id));
-  const selectSession = useApp((s) => s.selectSession);
-  const go = useNav((s) => s.go);
-  const select = (id: string | null) => {
-    go("chat");
-    return selectSession(id);
-  };
+  const select = useApp((s) => s.selectSession);
   const togglePin = useApp((s) => s.togglePin);
   const toggleArchive = useApp((s) => s.toggleArchive);
   const [renaming, setRenaming] = useState(false);
@@ -133,55 +127,10 @@ function Group({ label, items, currentId, onDelete }: { label: string; items: Se
   );
 }
 
-const SECTIONS: { id: PageId; label: Key; icon: ComponentType<{ className?: string }> }[] = [
-  { id: "library", label: "nav.library", icon: IconLibrary },
-  { id: "projects", label: "nav.projects", icon: IconFolder },
-  { id: "scheduled", label: "nav.scheduled", icon: IconCalendar },
-  { id: "automations", label: "nav.automations", icon: IconAutomation },
-  { id: "skills", label: "nav.skills", icon: IconSkills },
-  { id: "memories", label: "nav.memories", icon: IconMemory },
-  { id: "sites", label: "nav.sites", icon: IconSite },
-  { id: "pull-requests", label: "nav.pullRequests", icon: IconPullRequest },
-  { id: "activity", label: "nav.activity", icon: IconActivity },
-  { id: "plugins", label: "nav.plugins", icon: IconPlugin },
-  { id: "pilot", label: "nav.pilot", icon: IconPilot },
-];
-
-function SectionNav() {
-  const page = useNav((s) => s.page);
-  const go = useNav((s) => s.go);
-  const select = useApp((s) => s.selectSession);
-  return (
-    <div className="section-nav" role="navigation" aria-label={t("nav.sections")}>
-      {SECTIONS.map(({ id, label, icon: Icon }) => (
-        <button
-          key={id}
-          type="button"
-          className="section-row"
-          data-current={(page === id && id !== "chat") || undefined}
-          aria-current={page === id ? "page" : undefined}
-          onClick={() => {
-            if (id !== "chat") void select(null);
-            go(id);
-          }}
-        >
-          <Icon className="section-icon" />
-          <span>{t(label)}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
 export function Sidebar() {
   const sessions = useApp((s) => s.sessions);
   const currentId = useApp((s) => s.currentId);
-  const selectSession = useApp((s) => s.selectSession);
-  const go = useNav((s) => s.go);
-  const select = (id: string | null) => {
-    go("chat");
-    return selectSession(id);
-  };
+  const select = useApp((s) => s.selectSession);
   const pinned = useApp((s) => s.ui.pinned);
   const archived = useApp((s) => s.ui.archived);
   const openSettings = useApp((s) => s.openSettings);
@@ -238,8 +187,6 @@ export function Sidebar() {
         <IconSearch />
         <input value={query} placeholder={t("sidebar.search")} aria-label={t("sidebar.search")} onChange={(e) => setQuery(e.target.value)} />
       </label>
-      <SectionNav />
-      <div className="group-label">{t("nav.chats")}</div>
       <div className="session-list">
         {results ? (
           results.length > 0 ? (

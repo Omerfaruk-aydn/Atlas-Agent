@@ -143,6 +143,18 @@ func firstLine(s string) string {
 	return ""
 }
 
+// Snapshot returns the latest background detection results without blocking.
+// The third result reports whether detection has finished.
+func Snapshot() ([]Tool, []string, bool) {
+	Start()
+	mu.Lock()
+	defer mu.Unlock()
+	if !done {
+		return nil, nil, false
+	}
+	return slices.Clone(detected), slices.Clone(missing), true
+}
+
 // Block is the system prompt part listing the detected toolchains, or ""
 // while detection is still running.
 func Block() string {

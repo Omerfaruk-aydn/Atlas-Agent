@@ -260,7 +260,19 @@ func NewVerifyTool(root string, store *engineering.Store, invoke ToolInvoker, av
 				output = err.Error()
 			}
 			output = truncateVerification(output, 4096)
-			results = append(results, map[string]any{"name": c.Name, "passed": passed, "observed": ToolOutcomeObserved(c.Tool, resp, err), "outcome_hash": ToolEvidenceHash(c.Tool, resp, err), "evidence": evidence, "output": output})
+			result := map[string]any{"name": c.Name, "passed": passed, "observed": ToolOutcomeObserved(c.Tool, resp, err), "outcome_hash": ToolEvidenceHash(c.Tool, resp, err), "evidence": evidence, "output": output, "tool": c.Tool}
+			if c.Tool == BashToolName {
+				var bash BashParams
+				if json.Unmarshal(c.Input, &bash) == nil {
+					if command := cmp.Or(strings.TrimSpace(bash.Command), strings.Join(bash.Argv, " ")); command != "" {
+						result["command"] = command
+					}
+					if dir := strings.TrimSpace(bash.WorkingDir); dir != "" {
+						result["working_dir"] = dir
+					}
+				}
+			}
+			results = append(results, result)
 			if !passed {
 				data, _ := json.Marshal(map[string]any{"passed": false, "checks": results, "remaining": len(checks) - i - 1})
 				return fantasy.NewTextErrorResponse(string(data)), nil

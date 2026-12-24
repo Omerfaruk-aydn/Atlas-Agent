@@ -320,24 +320,6 @@ func IsAtlasPath(path string) bool {
 	return strings.HasPrefix(path, Dir+"/") || strings.Contains(path, "/"+Dir+"/")
 }
 
-// Satisfies reports whether a command that was run counts as running the
-// required one. The run may wrap it (cd into a directory first, set an
-// environment variable, pipe the output to a pager), but it must not
-// discard the exit status with "|| ..." after it, since then a passing run
-// proves nothing. Whitespace differences are ignored.
-func Satisfies(ran, required string) bool {
-	ran, required = normalize(ran), normalize(required)
-	if required == "" {
-		return false
-	}
-	at := strings.Index(ran, required)
-	if at < 0 {
-		return false
-	}
-	rest := ran[at+len(required):]
-	return !strings.Contains(rest, "||") && !strings.Contains(rest, "; exit 0") && !strings.Contains(ran[:at], "! ")
-}
-
 func normalize(command string) string {
 	return strings.Join(strings.Fields(command), " ")
 }

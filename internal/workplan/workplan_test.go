@@ -154,11 +154,32 @@ func TestSatisfies(t *testing.T) {
 		{"go test ./...", "go test ./...", true},
 		{"cd app &&  go   test ./...", "go test ./...", true},
 		{"CI=1 npm test 2>&1 | tail -20", "npm test", true},
+		{"timeout 60 npm test", "npm test", true},
+		{"env CI=1 npm test", "npm test", true},
+		{"go test ./... && echo ok", "go test ./...", true},
 		{"go test ./... || true", "go test ./...", false},
 		{"go test ./...; exit 0", "go test ./...", false},
 		{"! go test ./...", "go test ./...", false},
 		{"go vet ./...", "go test ./...", false},
 		{"anything", "", false},
+		// Text inside a heredoc is data, not a command.
+		{"cat > check.mjs <<'EOF'\nnode check.mjs\nEOF", "node check.mjs", false},
+		{"cat > check.mjs <<EOF\ncd app && node check.mjs\nEOF", "node check.mjs", false},
+		{"cat > check.mjs <<'EOF'\nnode check.mjs\nEOF\nnode check.mjs", "node check.mjs", true},
+		{"cat > check.mjs <<'EOF'\nnode check.mjs\nEOF\ncd app && node check.mjs", "node check.mjs", true},
+		// Quoted strings and comments are not executed as commands.
+		{`echo "npm test"`, "npm test", false},
+		{`node -e "console.log('npm test')"`, "npm test", false},
+		{`grep -n "go test ./..." README.md`, "go test ./...", false},
+		{`# npm test`, "npm test", false},
+		{"echo ok # npm test", "npm test", false},
+		{"echo npm test", "npm test", false},
+		// Environment values are part of the required command's contract.
+		{"CI=1 npm test", "CI=2 npm test", false},
+		{`node --test "tests/a b.test.mjs"`, `node --test "tests/a b.test.mjs"`, true},
+		// A required sequence across control operators must keep its shape.
+		{"cd app && go test ./...", "cd app && go test ./...", true},
+		{"cd app && go test ./...", "cd app ; go test ./...", false},
 	} {
 		require.Equal(t, tc.want, Satisfies(tc.ran, tc.required), "%q vs %q", tc.ran, tc.required)
 	}

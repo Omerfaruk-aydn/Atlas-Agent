@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -40,6 +41,20 @@ func bashStep(id, command string, exit int) []fantasy.Content {
 	return []fantasy.Content{
 		fantasy.ToolCallContent{ToolCallID: id, ToolName: "bash", Input: `{"command":"` + command + `"}`},
 		fantasy.ToolResultContent{ToolCallID: id, ToolName: "bash", Result: fantasy.ToolResultOutputContentText{Text: "out"}, ClientMetadata: meta},
+	}
+}
+
+func verifyStep(id, result string, isError bool) []fantasy.Content {
+	out := fantasy.ToolResultOutputContentText{Text: result}
+	if isError {
+		return []fantasy.Content{
+			fantasy.ToolCallContent{ToolCallID: id, ToolName: "verify", Input: `{"action":"run"}`},
+			fantasy.ToolResultContent{ToolCallID: id, ToolName: "verify", Result: fantasy.ToolResultOutputContentError{Error: errors.New(result)}},
+		}
+	}
+	return []fantasy.Content{
+		fantasy.ToolCallContent{ToolCallID: id, ToolName: "verify", Input: `{"action":"run"}`},
+		fantasy.ToolResultContent{ToolCallID: id, ToolName: "verify", Result: out},
 	}
 }
 
@@ -89,6 +104,59 @@ func TestContractGapsJudgeTheLatestRunAfterTheLastEdit(t *testing.T) {
 			require.Contains(t, gaps[0].String(), "contract check unit")
 		})
 	}
+}
+
+func TestVerifyToolResultsSatisfyTheContractLedger(t *testing.T) {
+	t.Parallel()
+
+	reqs := []workplan.Requirement{{Command: "node check.mjs", Reason: "contract check deliverable"}}
+	passing := `{"passed":true,"checks":[{"name":"deliverable","tool":"bash","command":"node check.mjs","observed":true,"passed":true,"output":"ok"}]}`
+	failing := `{"passed":false,"checks":[{"name":"deliverable","tool":"bash","command":"node check.mjs","observed":true,"passed":false,"output":"FAIL missing file"}]}`
+	unobserved := `{"passed":false,"checks":[{"name":"deliverable","tool":"bash","command":"node check.mjs","observed":false,"passed":false,"output":"background"}]}`
+	cases := []struct {
+		name string
+		run  []fantasy.StepResult
+		want string
+	}{
+		{"verify passes after edit", steps(editStep("1", "a.go"), verifyStep("v", passing, false)), ""},
+		{"verify before edit is stale", steps(verifyStep("v", passing, false), editStep("2", "a.go")), "before the latest code change"},
+		{"verify reports failure", steps(editStep("1", "a.go"), verifyStep("v", failing, true)), "failed"},
+		{"verify observed nothing", steps(editStep("1", "a.go"), verifyStep("v", unobserved, false)), "not run"},
+		{"verify failure then pass", steps(editStep("1", "a.go"), verifyStep("v1", failing, true), editStep("2", "a.go"), verifyStep("v2", passing, false)), ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var l evaluatorLedger
+			l.record(tc.run)
+			gaps := l.contractGaps(reqs)
+			if tc.want == "" {
+				require.Empty(t, gaps)
+				return
+			}
+			require.Len(t, gaps, 1)
+			require.Contains(t, gaps[0].String(), tc.want)
+		})
+	}
+}
+
+func TestVerifyToolBatchPassesClearEveryContractRequirement(t *testing.T) {
+	t.Parallel()
+
+	reqs := []workplan.Requirement{
+		{Command: "node check-deliverables.mjs", Reason: "contract check deliverables"},
+		{Command: "node check-snapshot.mjs", Reason: "contract check snapshot"},
+		{Command: "node --test check-snapshot.test.mjs", Reason: "contract check snapshot-selftest"},
+	}
+	batch := `{"passed":true,"checks":[` +
+		`{"name":"deliverables-check","tool":"bash","command":"node check-deliverables.mjs","observed":true,"passed":true,"output":"ok"},` +
+		`{"name":"snapshot-pinned-clean","tool":"bash","command":"node check-snapshot.mjs","observed":true,"passed":true,"output":"ok"},` +
+		`{"name":"snapshot-selftest","tool":"bash","command":"node --test check-snapshot.test.mjs","observed":true,"passed":true,"output":"ok"}]}`
+	var l evaluatorLedger
+	l.record(steps(editStep("1", "a.go"), verifyStep("v", batch, false)))
+	require.Empty(t, l.contractGaps(reqs))
+	require.Greater(t, l.lastEdit, 0)
+	require.Len(t, l.commands, 3, "the reviewer sees the checks the verify tool actually ran")
 }
 
 func TestPlanEditsAloneDoNotOpenTheGate(t *testing.T) {

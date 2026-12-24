@@ -262,6 +262,21 @@ type evaluatorDecision struct {
 	// limit, so the next turn counts against maxTruncationContinuations.
 	truncated     bool
 	lightThinking bool
+	// ContinueKind names the gate that sent the turn back and ContinueReason
+	// is a short explanation shown in the UI with the automatic message.
+	ContinueKind   string
+	ContinueReason string
+}
+
+// shortContinuationReason trims a gate prompt to its first line for the UI
+// status line under an automatic continuation.
+func shortContinuationReason(text string) string {
+	line := strings.TrimSpace(strings.SplitN(strings.TrimSpace(text), "\n", 2)[0])
+	runes := []rune(line)
+	if len(runes) > 160 {
+		return string(runes[:159]) + "…"
+	}
+	return line
 }
 
 // SetEvaluatorOptions updates the completion gate in place so a
@@ -464,6 +479,12 @@ func (l *evaluatorLedger) record(steps []fantasy.StepResult) {
 					l.remember(run)
 					l.trackError(run, toolResultOutputString(tr.Result))
 				}
+			case tc.ToolName == "verify":
+				// The verify tool runs its checks through nested tool calls,
+				// so they never appear as bash steps of their own. Its result
+				// carries what actually ran; feed those runs into the contract
+				// ledger as well instead of pretending the checks never ran.
+				l.recordVerifyEvidence(toolResultOutputString(tr.Result))
 			}
 			l.keepImage(tr.Result)
 			l.scene.observe(l, tc, tr.Result, failed)
@@ -580,6 +601,66 @@ func evaluatorCallPath(tc fantasy.ToolCallContent) string {
 		}
 	}
 	return ""
+}
+
+// verifyCheckEvidence is one executed check reported by the verify tool.
+type verifyCheckEvidence struct {
+	Name       string `json:"name"`
+	Tool       string `json:"tool"`
+	Command    string `json:"command"`
+	WorkingDir string `json:"working_dir"`
+	Observed   bool   `json:"observed"`
+	Passed     bool   `json:"passed"`
+	Output     string `json:"output"`
+}
+
+// verifyReportEvidence is the subset of the verify tool's JSON result the
+// contract ledger needs. Both the success and the first-failure responses use
+// the same shape.
+type verifyReportEvidence struct {
+	Checks []verifyCheckEvidence `json:"checks"`
+}
+
+// recordVerifyEvidence records the foreground bash checks the verify tool
+// executed as normal command runs. A check that was not observed (for example
+// a background command without an exit status) is kept in the recent command
+// list but does not count as evidence for the verification contract.
+func (l *evaluatorLedger) recordVerifyEvidence(content string) {
+	content = strings.TrimSpace(content)
+	if content == "" || content[0] != '{' {
+		return
+	}
+	var report verifyReportEvidence
+	if json.Unmarshal([]byte(content), &report) != nil {
+		return
+	}
+	for _, check := range report.Checks {
+		command := strings.TrimSpace(check.Command)
+		if check.Tool != "bash" || command == "" {
+			continue
+		}
+		l.seq++
+		run := evaluatorCommand{
+			command: command,
+			failed:  !check.Passed,
+			tail:    evaluatorTail(check.Output),
+			seq:     l.seq,
+			dir:     strings.TrimSpace(check.WorkingDir),
+		}
+		l.commands = append(l.commands, run)
+		if len(l.commands) > evaluatorMaxCommands {
+			l.commands = l.commands[len(l.commands)-evaluatorMaxCommands:]
+		}
+		if !check.Observed {
+			continue
+		}
+		if check.Passed {
+			l.recordPassingTests(check.Output)
+		}
+		l.noteFlaky(run)
+		l.remember(run)
+		l.trackError(run, check.Output)
+	}
 }
 
 func evaluatorBashCommand(input string) string {
@@ -838,7 +919,13 @@ func (a *sessionAgent) evaluateTurn(ctx context.Context, sessionID, report strin
 			}
 			ledger.rounds++
 			slog.Info("Evaluator sent the turn back", "session_id", sessionID, "round", ledger.rounds)
-			return evaluatorDecision{Review: reviewFailed, Continue: evaluatorContinuationPrompt(findings, ledger.rounds, limit), Requirements: verdicts}, true
+			return evaluatorDecision{
+				Review:         reviewFailed,
+				Continue:       evaluatorContinuationPrompt(findings, ledger.rounds, limit),
+				Requirements:   verdicts,
+				ContinueKind:   "review",
+				ContinueReason: "The independent reviewer found problems with the work.",
+			}, true
 		}},
 	}
 

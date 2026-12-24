@@ -608,7 +608,7 @@ export function SettingsDialog() {
                     {group.items.map((item) => {
                       const Icon = item.icon;
                       return (
-                        <Tabs.Trigger key={item.id} value={item.id} className="settings-tab">
+                        <Tabs.Trigger key={item.id} value={item.id} className="settings-tab" data-page={item.id}>
                           <Icon />
                           <span>{t(item.label)}</span>
                         </Tabs.Trigger>

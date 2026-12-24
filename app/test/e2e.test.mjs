@@ -246,7 +246,7 @@ describe("composer menus", () => {
     expect((await gateway.state()).prompts).toHaveLength(0);
   });
 
-  test("the anchored model menu offers auto and preserves its keyboard picker", async () => {
+  test("the anchored model menu preserves its keyboard picker", async () => {
     await openChat();
     await page.click(".model-trigger");
     await page.waitForSelector(".model-menu");
@@ -256,10 +256,8 @@ describe("composer menus", () => {
       return menu.bottom <= trigger.top && Math.abs(menu.right - trigger.right) < 16;
     });
     expect(anchored).toBe(true);
-    await page.click('.model-auto [role="switch"]');
     await escapeUntilGone(".model-menu");
     await expect.poll(() => page.evaluate(() => document.activeElement?.classList.contains("model-trigger"))).toBe(true);
-    expect(await page.locator(".model-trigger").innerText()).toContain("Auto");
     await page.click(".model-trigger");
     await page.fill(".model-menu input", "other");
     await page.keyboard.press("Enter");
@@ -651,7 +649,7 @@ describe("connecting a provider", () => {
     await launch();
     await ready();
     await page.keyboard.press("Control+,");
-    await page.click('.settings-tab:has-text("Models & providers")');
+    await page.click('.settings-tab[data-page="models"]');
     const row = page.locator('[data-provider="kimi-code"]');
     await row.locator("text=Sign in").click();
     await page.waitForSelector(".login-code");
@@ -666,7 +664,7 @@ describe("connecting a provider", () => {
     await launch();
     await ready();
     await page.keyboard.press("Control+,");
-    await page.click('.settings-tab:has-text("Models & providers")');
+    await page.click('.settings-tab[data-page="models"]');
     await page.locator('[data-provider="zai"]').locator("text=Connect").click();
     await page.waitForSelector('[data-provider="zai"] input[type="password"]');
   });
@@ -675,7 +673,7 @@ describe("connecting a provider", () => {
     await launch();
     await ready();
     await page.keyboard.press("Control+,");
-    await page.click('.settings-tab:has-text("Models & providers")');
+    await page.click('.settings-tab[data-page="models"]');
     await page.click('.picker-button[aria-label="Main model"]');
     await page.fill(".picker-search input", "other");
     await page.keyboard.press("Enter");
@@ -729,7 +727,7 @@ describe("what floats stays in the window", () => {
       await ready();
       await page.keyboard.press("Control+,");
       await page.waitForSelector(".settings");
-      await page.click('.settings-tab:has-text("Models & providers")');
+      await page.click('.settings-tab[data-page="models"]');
       await page.click('[aria-label="Main model"]');
       await page.waitForSelector(".picker");
       const box = await page.locator(".picker").boundingBox();

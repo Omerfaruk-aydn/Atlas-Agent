@@ -17,9 +17,11 @@ const windows = require("./windows.cjs");
 const { LaunchQueue } = require("./launch-queue.cjs");
 const { record } = require("./startup-log.cjs");
 
-// This 2D desktop UI uses software rendering on Windows to avoid driver
-// failures that can leave a live renderer in an unpainted gray window.
-if (process.platform === "win32") app.disableHardwareAcceleration();
+// Hardware acceleration stays on for smooth scrolling and animations. A
+// machine with a broken driver can be forced to software rendering with
+// ATLAS_APP_SOFTWARE=1 (or --software), which was the old Windows default.
+const softwareGraphics = process.platform === "win32" && (process.env.ATLAS_APP_SOFTWARE === "1" || process.argv.includes("--software"));
+if (softwareGraphics) app.disableHardwareAcceleration();
 
 function argValue(argv, name) {
   const prefix = `--${name}=`;
@@ -145,7 +147,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.whenReady().then(async () => {
-    record("graphics-mode", { mode: process.platform === "win32" ? "software" : "default" });
+    record("graphics-mode", { mode: softwareGraphics ? "software" : "default" });
     Menu.setApplicationMenu(null);
     nativeTheme.themeSource = prefs.load().theme;
     nativeTheme.on("updated", windows.syncTheme);

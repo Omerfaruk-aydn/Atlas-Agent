@@ -18,7 +18,7 @@
 
 /* Tabs: the active one a bordered card, the others flat with a thin line
    between them; they shrink evenly; the plus follows the last. */
-.panel-head { flex: none; display: flex; align-items: center; gap: var(--atlas-space-1); block-size: 48px; padding: 0 var(--atlas-space-2) 0 var(--atlas-space-3); border-block-end: 1px solid var(--atlas-line-1); }
+.panel-head { flex: none; display: flex; align-items: center; gap: var(--atlas-space-1); block-size: 48px; padding: 0 var(--atlas-space-3) 0 20px; border-block-end: 1px solid var(--atlas-line-2); }
 .ptabs { flex: 1; min-inline-size: 0; display: flex; align-items: center; gap: 0; overflow: hidden; }
 .ptab { position: relative; display: flex; align-items: center; flex: 1 1 0; max-inline-size: 238px; min-inline-size: 60px; block-size: 32px; border-radius: var(--atlas-radius-md); color: var(--atlas-ink-2); border: 1px solid transparent; transition: background-color var(--atlas-dur-fast) var(--atlas-ease-standard), color var(--atlas-dur-fast) var(--atlas-ease-standard); }
 .ptab:not([data-active])::after { content: ""; position: absolute; inset-inline-end: -1px; inset-block: 8px; inline-size: 1px; background: var(--atlas-line-2); }
@@ -34,6 +34,12 @@
 .ptab-close:hover { background: var(--atlas-press); color: var(--atlas-ink); }
 .ptab-add { flex: none; margin-inline-start: var(--atlas-space-1); }
 .panel-sep { flex: none; inline-size: 1px; block-size: 18px; background: var(--atlas-line-2); margin-inline: var(--atlas-space-1); }
+.menu.panel-add-menu { min-inline-size: 300px; max-inline-size: 340px; padding: 6px; border: 1px solid var(--atlas-line-2); }
+.panel-add-menu .menu-item { min-block-size: 36px; padding: 0 10px; gap: 10px; border-radius: var(--atlas-radius-md); font-size: 14px; line-height: 20px; font-weight: var(--atlas-weight-medium); letter-spacing: -0.01em; }
+.panel-add-menu .menu-item > svg { color: var(--atlas-ink-3); }
+.panel-add-menu .menu-item[data-highlighted] { background: var(--atlas-surface-2); }
+.panel-add-menu .kbds { gap: 3px; }
+.panel-add-menu .menu-text { flex-direction: row; align-items: center; }
 .favicon, .favicon-fallback { inline-size: 14px; block-size: 14px; flex: none; border-radius: 3px; object-fit: contain; }
 .favicon-fallback { color: var(--atlas-ink-3); }
 .favicon[data-invert] { filter: invert(1); }
@@ -117,21 +123,37 @@
 .note-item { border-block-start: 1px solid var(--atlas-line-1); padding-block-start: var(--atlas-space-1_5); }
 .note-text { margin: 0 var(--atlas-space-2); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 
-/* New tab page */
-.newtab { flex: 1; min-block-size: 0; overflow-y: auto; display: flex; justify-content: center; padding: var(--atlas-space-6) var(--atlas-space-6) var(--atlas-space-8); }
-.newtab-body { inline-size: 100%; max-inline-size: 820px; }
-.newtab-heading { margin: 0 0 var(--atlas-space-3); font-size: var(--atlas-text-ui); line-height: var(--atlas-lh-ui); font-weight: var(--atlas-weight-semibold); color: var(--atlas-ink); }
-.newtab-heading:not(:first-child) { margin-block-start: 36px; }
-.tool-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--atlas-space-2) var(--atlas-space-4); }
-@container panel (max-width: 460px) { .tool-grid { grid-template-columns: minmax(0, 1fr); } .site-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.tool-cell { position: relative; display: flex; align-items: center; min-inline-size: 0; }
-.launch-row { display: flex; align-items: center; gap: 10px; flex: 1; min-inline-size: 0; block-size: 40px; padding-inline: var(--atlas-space-3); border-radius: var(--atlas-radius-md); background: var(--atlas-surface-2); text-align: start; transition: background-color var(--atlas-dur-fast) var(--atlas-ease-standard); }
-.launch-row:hover { background: var(--atlas-surface-3); }
-.launch-row > svg { flex: none; color: var(--atlas-ink-2); }
+/* The panel home, after OpenCode's new-tab page: one column of 41px rows,
+   560px at most, each row a bordered surface with a 16px glyph, a 14px label
+   and its keys on the right. */
+.newtab { flex: 1; min-block-size: 0; overflow-y: auto; display: flex; justify-content: center; padding: 48px var(--atlas-space-6) var(--atlas-space-8); }
+.newtab-body { inline-size: 100%; max-inline-size: 560px; }
+.browser-newtab .newtab-body { max-inline-size: 820px; }
+.newtab-heading { margin: 0 0 var(--atlas-space-4); font-size: var(--atlas-text-ui); line-height: var(--atlas-lh-ui); font-weight: var(--atlas-weight-semibold); color: var(--atlas-ink); }
+.launch-list { display: flex; flex-direction: column; gap: 12px; }
+.tool-cell { display: flex; align-items: stretch; min-inline-size: 0; animation: launch-row-in 220ms var(--atlas-ease-out) both; animation-delay: calc(var(--i, 0) * 18ms + 20ms); }
+@keyframes launch-row-in { from { opacity: 0; transform: translateY(5px); } }
+.launch-row {
+  display: flex; align-items: center; gap: var(--atlas-space-2); flex: 1; min-inline-size: 0;
+  block-size: 41px; padding-inline: 15px;
+  border: 1px solid var(--atlas-line-2); border-radius: var(--atlas-radius-md);
+  background: var(--atlas-surface-2); color: var(--atlas-ink); text-align: start;
+  font-size: 14px; line-height: 20px; font-weight: var(--atlas-weight-medium); letter-spacing: -0.01em;
+  transition: background-color var(--atlas-dur-fast) var(--atlas-ease-standard), border-color var(--atlas-dur-fast) var(--atlas-ease-standard), transform var(--atlas-dur-micro) var(--atlas-ease-standard);
+}
+.launch-row:hover { background: var(--atlas-surface-3); border-color: color-mix(in srgb, var(--atlas-ink) 14%, transparent); }
+.launch-row:active { background: var(--atlas-surface-3); transform: scale(0.994); }
+.launch-row > svg { flex: none; color: var(--atlas-ink-3); transition: color var(--atlas-dur-fast) var(--atlas-ease-standard); }
+.launch-row:hover > svg, .launch-row:focus-visible > svg { color: var(--atlas-ink-2); }
 .launch-row-name { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.launch-row .kbds kbd { background: var(--atlas-hover); }
-.tool-cell:has(.tool-more) .launch-row { padding-inline-end: 36px; }
-.tool-more { position: absolute; inset-inline-end: 4px; }
+.launch-row .kbds { gap: 3px; margin-inline-start: var(--atlas-space-2); }
+.launch-row .kbds kbd, .panel-add-menu .kbds kbd {
+  min-inline-size: 18px; block-size: 18px; padding-inline: 6px; border-radius: 5px;
+  background: var(--atlas-press); color: var(--atlas-ink-2);
+  font-size: var(--atlas-text-caption); font-weight: var(--atlas-weight-medium);
+  letter-spacing: 0.03em; text-transform: uppercase;
+}
+@container panel (max-width: 460px) { .site-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .site-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--atlas-space-4) var(--atlas-space-2); }
 .site-tile { display: flex; flex-direction: column; align-items: center; gap: 10px; min-inline-size: 0; padding: var(--atlas-space-3) var(--atlas-space-2); border-radius: var(--atlas-radius-lg); transition: background-color var(--atlas-dur-fast) var(--atlas-ease-standard); }
 .site-tile:hover { background: var(--atlas-hover); }

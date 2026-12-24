@@ -31,11 +31,15 @@
 .msg-actions .icon-button[data-on] { color: var(--atlas-ink); }
 .turn-meta:focus-within { opacity: 1; }
 
-/* ── Suggestions arrive with a little overshoot ──────────────────────── */
+/* ── Suggestions arrive with a little overshoot and leave quickly ─────── */
 .suggest { animation: suggest-in var(--atlas-dur-moderate) var(--atlas-ease-spring-soft) both; transform-origin: 50% 100%; }
 .suggest[data-side="bottom"] { animation-name: suggest-in-down; transform-origin: 50% 0; }
+.suggest[data-leaving] { animation: suggest-out 110ms var(--atlas-ease-in) both; }
+.suggest[data-side="bottom"][data-leaving] { animation-name: suggest-out-down; }
 @keyframes suggest-in { from { opacity: 0; transform: translateY(8px) scale(0.97); } }
 @keyframes suggest-in-down { from { opacity: 0; transform: translateY(-8px) scale(0.97); } }
+@keyframes suggest-out { to { opacity: 0; transform: translateY(4px) scale(0.99); } }
+@keyframes suggest-out-down { to { opacity: 0; transform: translateY(-4px) scale(0.99); } }
 
 /* ── The queue above the composer ────────────────────────────────────── */
 .queue-list {
@@ -81,7 +85,8 @@
 .edit-title:hover { color: var(--atlas-ink); }
 .edit-bulk { display: inline-flex; align-items: center; gap: var(--atlas-space-1); }
 .edit-confirm { color: var(--atlas-ink-2); font-size: var(--atlas-text-small); margin-inline-end: var(--atlas-space-1); }
-.edit-row { display: flex; align-items: center; gap: var(--atlas-space-2); block-size: 32px; padding-inline: var(--atlas-space-3) var(--atlas-space-2); font-size: var(--atlas-text-ui); }
+.edit-row { display: flex; align-items: center; gap: var(--atlas-space-2); block-size: 32px; padding-inline: var(--atlas-space-3) var(--atlas-space-2); font-size: var(--atlas-text-ui); animation: edit-row-in 220ms var(--atlas-ease-out) both; animation-delay: calc(var(--i, 0) * 35ms); }
+@keyframes edit-row-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .edit-row[data-state="undone"] .edit-name { text-decoration: line-through; color: var(--atlas-ink-3); }
 .edit-name { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--atlas-ink-2); }
 .edit-new { color: var(--atlas-success); font-size: var(--atlas-text-small); }

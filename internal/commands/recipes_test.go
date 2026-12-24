@@ -17,12 +17,14 @@ func TestRecipesLegacyCommandsAndPalette(t *testing.T) {
 	combined, err := AppendRecipes(legacy, recipes)
 	require.NoError(t, err)
 	require.Equal(t, legacy[0], combined[0])
-	require.Len(t, combined, len(legacy)+3)
+	require.Len(t, combined, len(legacy)+len(recipes))
 	counts := map[string]int{}
 	for _, command := range combined {
 		counts[command.Name]++
 	}
 	require.Equal(t, 1, counts["workflow:feature-delivery"])
+	require.Equal(t, 1, counts["workflow:debug-investigation"])
+	require.Equal(t, 1, counts["workflow:security-assessment"])
 	_, err = AppendRecipes(combined, recipes)
 	require.ErrorContains(t, err, "collision")
 	legacy[0].Name = "/workflow:feature-delivery"

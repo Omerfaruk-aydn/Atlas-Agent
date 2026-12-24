@@ -176,7 +176,10 @@ func TestDoctorAcceptsAnExistingDlvPath(t *testing.T) {
 // Computer-use is opt-in, so doctor says nothing about it unless it's
 // turned on.
 func TestDoctorSaysNothingAboutComputerWhenItIsOff(t *testing.T) {
-	got, _ := doctorOutput(t, t.TempDir(), t.TempDir())
+	workingDir := t.TempDir()
+	writeAtlasConfig(t, workingDir, `{"tools":{"computer":{"enabled":false}}}`)
+
+	got, _ := doctorOutput(t, workingDir, t.TempDir())
 	require.NotContains(t, got, "computer:")
 }
 

@@ -34,8 +34,9 @@ func TestRecipesCLIPlanOnlyDoesNotLoadConfigOrDatabase(t *testing.T) {
 	require.NoError(t, run("recipes"))
 	var recipes []workflows.Recipe
 	require.NoError(t, json.Unmarshal(output.Bytes(), &recipes))
-	require.Len(t, recipes, 3)
+	require.Len(t, recipes, 5)
 	require.NoError(t, run("validate", "release-check"))
+	require.NoError(t, run("validate", "security-assessment"))
 	require.NoError(t, run("run", "feature-delivery", "--plan-only", "--param", `feature="$(touch escaped) ; echo literal"`))
 	var compiled workflows.Compiled
 	require.NoError(t, json.Unmarshal(output.Bytes(), &compiled))

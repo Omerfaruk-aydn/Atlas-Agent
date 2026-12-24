@@ -59,6 +59,7 @@ import (
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/proto"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/pubsub"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/question"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/sage"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/sandbox"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/secretprompt"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/session"
@@ -183,6 +184,16 @@ type Coordinator interface {
 	// (or the most recent session when sessionID is empty). Empty means the
 	// ordinary coder prompt.
 	ActiveMode(sessionID string) string
+	// SageStatus reports Sage mode's effective state for sessionID.
+	SageStatus(sessionID string) proto.SageStatus
+	// SagePersonas returns the built-in and custom persona catalog.
+	SagePersonas() []*sage.Persona
+	// InvalidateSage drops the cached persona catalog after an edit.
+	InvalidateSage()
+	// SetSageOverride pins Sage on/off for one session; nil clears it.
+	SetSageOverride(sessionID string, enabled *bool) bool
+	// SetSagePinned replaces the session-only persona pins.
+	SetSagePinned(sessionID string, names []string)
 	// AskSideQuestion answers a question in a separate read-only
 	// context without touching the session's history or prompt. It is
 	// safe to call while the session is busy. See btw.go.
@@ -236,6 +247,12 @@ type coordinator struct {
 	modesCache    []*subagents.Subagent
 	modesCacheKey string
 	modeRouter    *autoModeRouter
+	// sageMu guards the Sage persona catalog cache and per-session Sage
+	// router (see sage.go).
+	sageMu         sync.RWMutex
+	sageCatalog    []*sage.Persona
+	sageCatalogKey string
+	sageRouter     *sage.Router
 	// goalJudge checks the agent's claim that a goal is reached. A nil
 	// model means none is available for it, in which case the claim is
 	// taken at face value. *csync.Value, not a plain field, so a
@@ -1026,6 +1043,7 @@ func (c *coordinator) buildAgent(ctx context.Context, prompt *prompt.Prompt, age
 		FileTracker:            c.filetracker,
 		LargeModel:             large,
 		StageModels:            c.buildStageModels(ctx, isSubAgent),
+		PhaseRouter:            c.buildPhaseRouter(isSubAgent),
 		LargeModelFallbacks:    largeFallbacks,
 		FallbackCooldown:       time.Duration(c.cfg.Config().Options.FallbackCooldown) * time.Second,
 		FallbackPolicy:         c.cfg.Config().Options.FallbackPolicy,
@@ -1058,6 +1076,9 @@ func (c *coordinator) buildAgent(ctx context.Context, prompt *prompt.Prompt, age
 		ModeOverlay:            c.modeOverlayFor,
 		ModeRevision:           c.modeRevisionFor,
 		ModeEnvelope:           c.modeEnvelopeFor,
+		SagePrepare:            c.sagePrepareTurn,
+		SageOverlay:            c.sageOverlayFor,
+		SageReasoning:          c.sageReasoningActive,
 		AdvisorModel:           advisorModel,
 		AdvisorTools:           advisorTools,
 		AdvisorEveryNTurns:     advisorEveryNTurns,
@@ -1308,13 +1329,19 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 		tools.NewUsageTool(c.sessions, c.cfg.Config().Options.MaxSessionCost, c.engineering),
 		tools.NewSourcegraphTool(nil),
 		tools.NewTodosTool(c.sessions),
-		tools.NewDesignSearchTool(),
 		fantasy.RejectUnknownInput(tools.NewDesignCanvasTool(c.cfg.WorkingDir(), c.imageGenerator())),
 		fantasy.RejectUnknownInput(tools.NewImageGenerateTool(c.cfg.WorkingDir(), c.imageMaker())),
 		tools.NewViewTool(c.lspManager, c.permissions, c.filetracker, c.skillTracker, c.cfg.WorkingDir(), tools.NewViewLimits(c.cfg.Config()), c.cfg.Config().Options.SkillsPaths...),
 		tools.NewVideoTool(c.cfg.WorkingDir(), c.permissions, c.cfg.Config().Options.Voice),
 		tools.NewBlenderTool(c.permissions, c.cfg.WorkingDir()),
 		tools.NewSecurityAuditTool(c.permissions, c.cfg.WorkingDir()),
+		tools.NewSecurityScopeTool(c.permissions, c.cfg.WorkingDir()),
+		tools.NewSecurityRunTool(c.permissions, c.cfg.WorkingDir()),
+		tools.NewSecurityReferenceTool(),
+		tools.NewSecurityResultsTool(c.cfg.WorkingDir()),
+		tools.NewDebugCaseTool(c.permissions, c.cfg.WorkingDir()),
+		tools.NewDebugRunTool(c.permissions, c.cfg.WorkingDir()),
+		tools.NewDebugResultsTool(c.cfg.WorkingDir()),
 		tools.NewVerify3DTool(c.cfg.WorkingDir()),
 		tools.NewAssets3DTool(c.cfg.WorkingDir(), nil),
 		fantasy.RejectUnknownInput(tools.NewWriteTool(c.lspManager, c.permissions, c.history, c.filetracker, c.cfg.WorkingDir(), pathPolicy)),
@@ -1435,6 +1462,9 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 			},
 			dispatchComputer,
 		))
+		if !dotWorkspace {
+			allTools = append(allTools, tools.NewScreenAnnotateTool(c.permissions, nil))
+		}
 	}
 
 	// Device tools are opt-in: they reach isolated guests, Android devices
@@ -1611,7 +1641,7 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 			tools.NewVerifyTool(c.cfg.WorkingDir(), c.engineering, invoke, verificationTools),
 			tools.NewWorktreeTool(c.cfg.WorkingDir(), c.engineering, c.permissions),
 			tools.NewUIVerifyTool(c.engineering, invoke, c.cfg.WorkingDir()),
-			tools.NewScenarioTool(c.cfg.WorkingDir(), c.engineering, c.permissions, invoke, tools.NewCommandPolicy(c.cfg.Config())), c.workflowTool(invoke))
+			tools.NewScenarioTool(c.cfg.WorkingDir(), c.engineering, c.permissions, invoke, tools.NewCommandPolicy(c.cfg.Config())), c.workflowTool(invoke), c.planTool(invoke, isSubAgent), c.specTool(invoke, isSubAgent))
 		if c.cfg.Config().Tools.Devices.IsEnabled() {
 			allTools = append(allTools, tools.NewAppLoopTool(c.cfg.WorkingDir(), filepath.Join(config.GlobalDevicesDir(), "app-loops", engineering.Hash(c.cfg.WorkingDir())[:16]), c.engineering, c.permissions, invoke))
 		}
@@ -1643,6 +1673,7 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 	if !isSubAgent {
 		allTools = append(allTools, tools.NewAttemptTool(c.cfg.WorkingDir(), c.cfg.Config().Options.DataDirectory, c.permissions, c.cfg.Config))
 		allTools = append(allTools, c.modeSwitchTool(func() []string { return agent.AllowedTools }))
+		allTools = append(allTools, c.sageControlTool())
 	}
 	allTools = append(allTools, tools.NewToolPipeline(dispatchComputer, c.engineering))
 	return allTools, nil
@@ -1661,10 +1692,14 @@ func (c *coordinator) filterToolsFor(ctx context.Context, allTools []fantasy.Age
 		// coder agent allowed it so the agent can still inspect or switch out
 		// of a read-only mode.
 		keepModeSwitch := slices.Contains(agent.AllowedTools, ModeSwitchToolName)
+		keepSageControl := slices.Contains(agent.AllowedTools, SageControlToolName)
 		if mode, ok := c.sessionModeFromContext(ctx); ok && (mode.ReadOnly || len(mode.Tools) > 0) {
 			agent.AllowedTools = subagentAllowedTools(mode, agent.AllowedTools)
 			if keepModeSwitch && !strings.EqualFold(mode.Name, subagents.OrchestratorMode) && !slices.Contains(agent.AllowedTools, ModeSwitchToolName) {
 				agent.AllowedTools = append(agent.AllowedTools, ModeSwitchToolName)
+			}
+			if keepSageControl && !slices.Contains(agent.AllowedTools, SageControlToolName) {
+				agent.AllowedTools = append(agent.AllowedTools, SageControlToolName)
 			}
 			if mode.ReadOnly {
 				agent.AllowedMCP = map[string][]string{}
@@ -1759,10 +1794,11 @@ func (c *coordinator) buildAgentModels(ctx context.Context, isSubAgent bool) (Mo
 	if !ok {
 		return Model{}, Model{}, nil, nil, errLargeModelNotSelected
 	}
-	smallModelCfg, ok := c.cfg.Config().Models[config.SelectedModelTypeSmall]
-	if !ok {
-		return Model{}, Model{}, nil, nil, errSmallModelNotSelected
-	}
+	// The small role is optional: resolveSmallSelection honors an
+	// explicit usable choice, otherwise picks a free/cheap chat model
+	// in one bulk catalog pass, and finally falls back to the large
+	// model itself (see small_model.go).
+	smallPrimary, smallBackups := resolveSmallSelection(c.cfg.Config(), largeModelCfg)
 
 	largeProviderCfg, ok := c.cfg.Config().Providers.Get(largeModelCfg.Provider)
 	if !ok {
@@ -1774,27 +1810,11 @@ func (c *coordinator) buildAgentModels(ctx context.Context, isSubAgent bool) (Mo
 		return Model{}, Model{}, nil, nil, err
 	}
 
-	smallProviderCfg, ok := c.cfg.Config().Providers.Get(smallModelCfg.Provider)
-	if !ok {
-		return Model{}, Model{}, nil, nil, errSmallModelProviderNotConfigured
-	}
-
-	smallProvider, err := c.buildProvider(smallProviderCfg, smallModelCfg, true)
-	if err != nil {
-		return Model{}, Model{}, nil, nil, err
-	}
-
 	var largeCatwalkModel *catwalk.Model
-	var smallCatwalkModel *catwalk.Model
 
 	for _, m := range largeProviderCfg.Models {
 		if m.ID == largeModelCfg.Model {
 			largeCatwalkModel = &m
-		}
-	}
-	for _, m := range smallProviderCfg.Models {
-		if m.ID == smallModelCfg.Model {
-			smallCatwalkModel = &m
 		}
 	}
 
@@ -1802,44 +1822,29 @@ func (c *coordinator) buildAgentModels(ctx context.Context, isSubAgent bool) (Mo
 		return Model{}, Model{}, nil, nil, errLargeModelNotFound
 	}
 
-	if smallCatwalkModel == nil {
-		return Model{}, Model{}, nil, nil, errSmallModelNotFound
-	}
-
 	largeModelID := largeModelCfg.Model
-	smallModelID := smallModelCfg.Model
 
 	if largeModelCfg.Provider == openrouter.Name && isExactoSupported(largeModelID) {
 		largeModelID += ":exacto"
-	}
-
-	if smallModelCfg.Provider == openrouter.Name && isExactoSupported(smallModelID) {
-		smallModelID += ":exacto"
 	}
 
 	largeModel, err := largeProvider.LanguageModel(ctx, largeModelID)
 	if err != nil {
 		return Model{}, Model{}, nil, nil, err
 	}
-	smallModel, err := smallProvider.LanguageModel(ctx, smallModelID)
+
+	small, smallFallbacks, err := c.buildSmallModel(ctx, smallPrimary, smallBackups, largeModelCfg, isSubAgent)
 	if err != nil {
 		return Model{}, Model{}, nil, nil, err
 	}
 
 	largeFallbacks := c.buildFallbackChain(ctx, config.SelectedModelTypeLarge, isSubAgent)
-	smallFallbacks := c.buildFallbackChain(ctx, config.SelectedModelTypeSmall, isSubAgent)
 
 	large := Model{
 		Model:      largeModel,
 		CatwalkCfg: *largeCatwalkModel,
 		ModelCfg:   largeModelCfg,
 		FlatRate:   largeProviderCfg.FlatRate,
-	}
-	small := Model{
-		Model:      smallModel,
-		CatwalkCfg: *smallCatwalkModel,
-		ModelCfg:   smallModelCfg,
-		FlatRate:   smallProviderCfg.FlatRate,
 	}
 
 	// An active session mode runs the main session on the model role

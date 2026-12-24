@@ -64,6 +64,7 @@ func (a *sessionAgent) saveFailureCase(ctx context.Context, sessionID string, le
 		slog.Debug("Could not save a failure corpus case", "error", err)
 		return
 	}
+	ledger.corpusSaved = true
 	a.recordHarness(harnessmetrics.CorpusSaved, sessionID, map[string]string{"reason": reason})
 }
 

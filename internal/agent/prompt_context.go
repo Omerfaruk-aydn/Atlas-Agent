@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"unicode/utf8"
 
@@ -57,6 +59,13 @@ func (c *coordinator) preparePromptContext(ctx context.Context, id, text string)
 		}
 	}
 	ids := prompt.SelectProtocols(text, role)
+	if c.cfg != nil && c.cfg.WorkingDir() != "" {
+		// A session continuing an existing work plan always keeps the
+		// long-work procedure, even when the follow-up text has no cue.
+		if _, err := os.Stat(filepath.Join(c.cfg.WorkingDir(), ".atlas", "work.json")); err == nil {
+			ids = append(ids, "long_work")
+		}
+	}
 	taskIDs := prompt.SelectProtocols(text, "")
 	if state := c.stateStore(); state != nil {
 		err := agentstate.Update[promptRecipe](ctx, state, "prompt_recipe/"+id, "active", func(saved *promptRecipe) error {

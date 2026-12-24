@@ -34,6 +34,8 @@ jobs:
         run: go test -race -count=1 -v ./internal/permission -run 'TestAutoApproveSecurityCorpus|TestAutoApproveRiskyCorpusNeverReachesModel'
       - name: Validate Windows speech installer routing
         run: node npm/cli/scripts/speech-setup.test.js
+      - name: Validate Windows Start Menu shortcut install
+        run: node npm/cli/scripts/shortcut.test.js
       - name: Enable sandboxed Chrome user namespaces on Ubuntu runner
         if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0

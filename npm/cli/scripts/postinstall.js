@@ -16,6 +16,7 @@ const https = require('https');
 const { URL } = require('url');
 const { execFileSync } = require('child_process');
 const { setupWindowsSpeech } = require('./speech-setup');
+const { installStartMenuShortcut } = require('./shortcut');
 
 const PLATFORM_MAP = { win32: 'windows', darwin: 'darwin', linux: 'linux' };
 const platform = PLATFORM_MAP[process.platform] || process.platform;
@@ -134,6 +135,7 @@ async function installDesktopApp() {
     // Windows' own tar reads zip files; one from Git or MSYS would not.
     const tar = path.join(process.env.SystemRoot || 'C:/Windows', 'System32', 'tar.exe');
     execFileSync(tar, ['-xf', archive, '-C', appDir], { stdio: 'ignore' });
+    installStartMenuShortcut(appDir);
     console.log('Atlas Agent postinstall: desktop app installed; open it with: atlas-agent app');
   } catch (err) {
     console.warn('Atlas Agent postinstall: the desktop app was not installed: ' + err.message);

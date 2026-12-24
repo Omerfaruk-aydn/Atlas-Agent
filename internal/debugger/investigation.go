@@ -86,6 +86,9 @@ type FrameRecord struct {
 	Name  string `json:"name"`
 	File  string `json:"file,omitempty"`
 	Line  int    `json:"line,omitempty"`
+	// Address is the adapter's instructionPointerReference when provided. The
+	// debug lab can resolve it against DWARF/Go symbols without external tools.
+	Address string `json:"address,omitempty"`
 }
 
 // VarRecord is one captured variable. Values are redacted and length

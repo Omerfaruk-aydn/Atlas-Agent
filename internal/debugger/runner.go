@@ -120,6 +120,8 @@ type StartResult struct {
 	// State is where the debuggee is after starting: stopped, running or exited.
 	State    string
 	Warnings []string
+	// Adapter is the human name of the backend serving the session.
+	Adapter string
 }
 
 // StopResult describes what happened after a resume.
@@ -278,6 +280,7 @@ func (r *Runner) Start(ctx context.Context, req StartRequest) (*StartResult, err
 	}
 	r.sess = sess
 	r.sessPtr.Store(sess)
+	res.Adapter = sess.AdapterLabel()
 	inv.Status = StatusActive
 	r.armTimer(time.Duration(inv.Limits.MaxDurationSeconds) * time.Second)
 
@@ -943,7 +946,7 @@ func (r *Runner) captureFrames(ctx context.Context, threadID, levels int) ([]Fra
 	out := make([]FrameRecord, len(frames))
 	ids := make([]int, len(frames))
 	for i, f := range frames {
-		out[i] = FrameRecord{Index: i, Name: f.Name, Line: f.Line}
+		out[i] = FrameRecord{Index: i, Name: f.Name, Line: f.Line, Address: f.InstructionPointerReference}
 		ids[i] = f.Id
 		if f.Source != nil {
 			out[i].File = f.Source.Path

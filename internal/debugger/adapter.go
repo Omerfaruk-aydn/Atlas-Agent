@@ -306,7 +306,12 @@ func CheckAdapters(ctx context.Context, opts Options, cwd string) []AdapterStatu
 		st := AdapterStatus{Kind: k, Adapter: k.AdapterName()}
 		cmd, err := resolveAdapter(ctx, k, opts, cwd)
 		if err != nil {
-			st.Detail = err.Error()
+			if detail, ok := NativeStatus(k, opts, LaunchSpec{Kind: k, Request: "launch", Dir: cwd}); ok {
+				st.Available = true
+				st.Detail = detail + " (no external adapter needed)"
+			} else {
+				st.Detail = err.Error()
+			}
 		} else {
 			st.Available = true
 			st.Detail = cmd.Path

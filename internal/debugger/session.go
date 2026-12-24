@@ -123,6 +123,9 @@ type Session struct {
 	opts Options
 	spec LaunchSpec
 	caps dap.Capabilities
+	// adapterLabel overrides the external adapter name in user-facing text
+	// when a built-in backend serves the session.
+	adapterLabel string
 
 	mu              sync.Mutex
 	active          *client
@@ -207,6 +210,15 @@ func StartSpec(ctx context.Context, opts Options, spec LaunchSpec) (*Session, er
 	opts = opts.withDefaults()
 	adapter, err := resolveAdapter(ctx, spec.Kind, opts, spec.Dir)
 	if err != nil {
+		var missing *AdapterMissingError
+		if errors.As(err, &missing) {
+			if native, used, nerr := startNativeSession(ctx, opts, spec); used {
+				if nerr != nil {
+					return nil, nerr
+				}
+				return native, nil
+			}
+		}
 		return nil, err
 	}
 	if adapter.Python != "" && spec.Kind == KindPython {
@@ -747,6 +759,14 @@ func (s *Session) Capabilities() dap.Capabilities {
 
 // Spec returns the launch specification the session was started with.
 func (s *Session) Spec() LaunchSpec { return s.spec }
+
+// AdapterLabel names the adapter serving the session (built-in or external).
+func (s *Session) AdapterLabel() string {
+	if s.adapterLabel != "" {
+		return s.adapterLabel
+	}
+	return s.spec.Kind.AdapterName()
+}
 
 // SetBreakpoints replaces all breakpoints in file with ones at lines.
 // Passing an empty lines clears every breakpoint in that file.

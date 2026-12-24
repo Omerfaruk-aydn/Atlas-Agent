@@ -2,10 +2,60 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/agent"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/proto"
 )
+
+func (c *controllerV1) handleGetWorkspaceComputerUse(w http.ResponseWriter, r *http.Request) {
+	state, err := c.backend.GetComputerUse(r.PathValue("id"))
+	if err != nil {
+		c.handleError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	jsonEncode(w, state)
+}
+
+func (c *controllerV1) handlePostWorkspaceComputerUse(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Enabled *bool `json:"enabled"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		jsonError(w, http.StatusBadRequest, "invalid computer-use request")
+		return
+	}
+	if err := dec.Decode(new(any)); err != io.EOF {
+		jsonError(w, http.StatusBadRequest, "invalid computer-use request")
+		return
+	}
+	if req.Enabled == nil {
+		jsonError(w, http.StatusBadRequest, "enabled is required")
+		return
+	}
+	if err := c.backend.SetRuntimeComputerUse(r.Context(), r.PathValue("id"), req.Enabled); err != nil {
+		if errors.Is(err, agent.ErrSessionBusy) {
+			jsonError(w, http.StatusConflict, err.Error())
+		} else {
+			c.handleError(w, r, err)
+		}
+		return
+	}
+	c.handleGetWorkspaceComputerUse(w, r)
+}
+
+func (c *controllerV1) handleDeleteWorkspaceComputerUse(w http.ResponseWriter, r *http.Request) {
+	if err := c.backend.SetRuntimeComputerUse(r.Context(), r.PathValue("id"), nil); err != nil {
+		c.handleError(w, r, err)
+		return
+	}
+	c.handleGetWorkspaceComputerUse(w, r)
+}
 
 // handlePostWorkspaceConfigSet sets a configuration field.
 //

@@ -54,6 +54,73 @@ func LoadSafe(workingDir, dataDir string, debug bool) (*ConfigStore, error) {
 	return load(workingDir, dataDir, debug, true)
 }
 
+// Provider consumers must not persist model fallback selections or migrations.
+func LoadProviderSnapshot(workingDir, dataDir string) (*ConfigStore, error) {
+	cfg, paths, err := loadFromConfigPaths(context.Background(), lookupConfigs(workingDir))
+	if err != nil {
+		return nil, err
+	}
+	cfg.setDefaults(workingDir, dataDir)
+	workspacePath := filepath.Join(cfg.Options.DataDirectory, appName+".json")
+	if data, err := os.ReadFile(workspacePath); err == nil && len(data) > 0 {
+		cfg, err = loadFromBytes([][]byte{mustMarshalConfig(cfg), data})
+		if err != nil {
+			return nil, fmt.Errorf("invalid workspace provider configuration")
+		}
+		cfg.setDefaults(workingDir, dataDir)
+	}
+	values := make(map[string]string)
+	for _, entry := range os.Environ() {
+		key, value, ok := strings.Cut(entry, "=")
+		if ok {
+			values[key] = value
+		}
+	}
+	keys := make([]string, 0, len(cfg.Env))
+	for key := range cfg.Env {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	for _, key := range keys {
+		resolver := NewShellVariableResolver(env.NewFromMap(values))
+		value, err := resolver.ResolveValue(cfg.Env[key])
+		if err != nil {
+			return nil, fmt.Errorf("cannot resolve provider environment")
+		}
+		values[key] = value
+	}
+	if !cfg.Options.DisableDefaultProviders {
+		for _, known := range embedded.GetAll() {
+			id := string(known.ID)
+			provider, _ := cfg.Providers.Get(id)
+			provider.ID = id
+			if provider.Type == "" {
+				provider.Type = known.Type
+			}
+			if provider.BaseURL == "" {
+				provider.BaseURL = known.APIEndpoint
+				resolved, err := NewShellVariableResolver(env.NewFromMap(values)).ResolveValue(provider.BaseURL)
+				if err == nil && resolved == "" {
+					switch known.ID {
+					case catwalk.InferenceProviderOpenAI:
+						provider.BaseURL = "https://api.openai.com/v1"
+					case catwalk.InferenceProviderGemini:
+						provider.BaseURL = "https://generativelanguage.googleapis.com/v1beta"
+					}
+				}
+			}
+			if provider.APIKey == "" {
+				provider.APIKey = known.APIKey
+			}
+			if provider.Name == "" {
+				provider.Name = known.Name
+			}
+			cfg.Providers.Set(id, provider)
+		}
+	}
+	return &ConfigStore{config: cfg, workingDir: workingDir, loadedPaths: paths, resolver: NewShellVariableResolver(env.NewFromMap(values))}, nil
+}
+
 func load(workingDir, dataDir string, debug, safeMode bool) (*ConfigStore, error) {
 	// Safe mode has no migration or shell-execution side effects.
 	if !safeMode {
@@ -73,13 +140,14 @@ func load(workingDir, dataDir string, debug, safeMode bool) (*ConfigStore, error
 	cfg.setDefaults(workingDir, dataDir)
 
 	store := &ConfigStore{
-		config:         cfg,
-		workingDir:     workingDir,
-		globalDataPath: GlobalConfigData(),
-		workspacePath:  filepath.Join(cfg.Options.DataDirectory, fmt.Sprintf("%s.json", appName)),
-		loadedPaths:    loadedPaths,
-		accountModels:  fetchAccountModels,
-		accountEmail:   fetchAccountEmail,
+		config:           cfg,
+		workingDir:       workingDir,
+		globalDataPath:   GlobalConfigData(),
+		workspacePath:    filepath.Join(cfg.Options.DataDirectory, fmt.Sprintf("%s.json", appName)),
+		loadedPaths:      loadedPaths,
+		accountModels:    fetchAccountModels,
+		accountEmail:     fetchAccountEmail,
+		accountDiscovery: cfg.catalogDiscoveryEnabled(),
 	}
 
 	if debug {
@@ -284,12 +352,24 @@ func (c *Config) configureProviders(ctx context.Context, store *ConfigStore, env
 		knownProviders = nil
 	}
 
+	declaredModels := make(map[string]map[string]bool)
 	for _, p := range knownProviders {
 		builtInEndpoint := p.APIEndpoint
 		knownProviderNames[string(p.ID)] = true
 		config, configExists := c.Providers.Get(string(p.ID))
 		// if the user configured a known provider we need to allow it to override a couple of parameters
 		if configExists {
+			if len(config.Models) > 0 {
+				declared := make(map[string]bool, len(config.Models))
+				for _, model := range config.Models {
+					if model.ID != "" {
+						declared[model.ID] = true
+					}
+				}
+				if len(declared) > 0 {
+					declaredModels[string(p.ID)] = declared
+				}
+			}
 			if config.BaseURL != "" {
 				p.APIEndpoint = config.BaseURL
 			}
@@ -497,6 +577,12 @@ func (c *Config) configureProviders(ctx context.Context, store *ConfigStore, env
 		}
 		c.Providers.Set(string(p.ID), prepared)
 	}
+
+	// Discover new models for configured known providers from their
+	// model-listing endpoints. Only models missing from the curated catalog
+	// are appended; curated metadata always wins. Models that successful
+	// listings stop reporting are hidden once repeated observations agree.
+	c.mergeKnownProviderDiscovery(ctx, store, resolver, knownProviderNames, declaredModels)
 
 	// Discover models concurrently for custom providers that need it.
 	// A provider needs discovery when discover_models is explicitly true,

@@ -44,9 +44,33 @@ func (a securityChildAgent) Run(ctx context.Context, prompt string) error {
 func newSecurityCommand() *cobra.Command {
 	command := &cobra.Command{
 		Use:   "security",
-		Short: "Defensive security audit whose findings are confirmed by failing proof tests",
+		Short: "Security audit, scope-gated dynamic scanning and application-security reference",
 	}
-	command.AddCommand(newSecurityAuditCommand())
+	command.AddCommand(
+		newSecurityAuditCommand(),
+		newSecurityScopeCommand(),
+		newSecurityToolsCommand(),
+		newSecurityTemplatesCommand(),
+		newSecurityRunCommand(),
+		newSecurityBatchCommand(),
+		newSecurityPlanCommand(),
+		newSecurityFindingsCommand(),
+		newSecurityReportCommand(),
+		newSecurityDiffCommand(),
+		newSecurityAssetsCommand(),
+		newSecurityCoverageCommand(),
+		newSecurityNotifyCommand(),
+		newSecurityOOBCommand(),
+		newSecurityProgramCommand(),
+		newSecurityTriageCommand(),
+		newSecurityValidateCommand(),
+		newSecurityRetestCommand(),
+		newSecurityScriptCommand(),
+		newSecurityProxyCommand(),
+		newSecurityTrafficCommand(),
+		newSecurityKBCommand(),
+		newSecurityMCPCommand(),
+	)
 	return command
 }
 

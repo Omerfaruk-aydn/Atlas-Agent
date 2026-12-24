@@ -56,7 +56,7 @@ func executable(path string) (string, error) {
 	return "", fmt.Errorf("opencode-cli: OpenCode is not installed; install the official CLI with npm install -g opencode-ai")
 }
 
-func runCLI(ctx context.Context, options Options, modelID, prompt string) (cliResult, error) {
+func runCLI(ctx context.Context, options Options, modelID, prompt string, attachments []attachment) (cliResult, error) {
 	// No local install? Atlas fetches its pinned CLI build into its
 	// own cache (see install.go) so a free-model turn works anywhere.
 	path, err := ensureCLI(options.Executable)
@@ -119,6 +119,16 @@ func runCLI(ctx context.Context, options Options, modelID, prompt string) (cliRe
 	if options.Variant != "" {
 		args[4] = "opencode/" + modelID + "#" + options.Variant
 	}
+	// Attachments travel as real files through the CLI's --file flag;
+	// the prompt only references them by number, so the model can inspect
+	// images and files without a direct API transport.
+	for _, attachment := range attachments {
+		attachmentPath, err := writeAttachment(directory, attachment)
+		if err != nil {
+			return cliResult{}, fmt.Errorf("opencode-cli: stage attachment %d: %w", attachment.Number, err)
+		}
+		args = append(args, "--file", attachmentPath)
+	}
 	cmd := exec.CommandContext(ctx, path, args...)
 	hideWindow(cmd)
 	cmd.Dir = directory
@@ -155,6 +165,54 @@ func runCLI(ctx context.Context, options Options, modelID, prompt string) (cliRe
 	return result, nil
 }
 
+var attachmentExtensions = map[string]string{
+	"image/png": ".png", "image/jpeg": ".jpg", "image/jpg": ".jpg",
+	"image/webp": ".webp", "image/gif": ".gif", "image/bmp": ".bmp",
+	"image/svg+xml": ".svg", "image/tiff": ".tiff", "image/avif": ".avif",
+	"application/pdf": ".pdf", "text/plain": ".txt", "text/markdown": ".md",
+	"application/json": ".json", "text/csv": ".csv",
+}
+
+func writeAttachment(directory string, attachment attachment) (string, error) {
+	name := fmt.Sprintf("atlas-attachment-%d%s", attachment.Number, attachmentExtension(attachment.Filename, attachment.MediaType))
+	path := filepath.Join(directory, name)
+	if err := os.WriteFile(path, attachment.Data, 0o600); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
+func attachmentExtension(filename, mediaType string) string {
+	mediaType = strings.ToLower(strings.TrimSpace(mediaType))
+	if ext, ok := attachmentExtensions[mediaType]; ok {
+		return ext
+	}
+	if subtype, ok := strings.CutPrefix(mediaType, "image/"); ok {
+		var sanitized strings.Builder
+		for _, r := range subtype {
+			if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+				sanitized.WriteRune(r)
+			}
+		}
+		if sanitized.Len() > 0 && sanitized.Len() <= 8 {
+			return "." + sanitized.String()
+		}
+	}
+	if ext := filepath.Ext(filename); len(ext) >= 2 && len(ext) <= 11 {
+		valid := true
+		for _, r := range ext[1:] {
+			if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9') {
+				valid = false
+				break
+			}
+		}
+		if valid {
+			return strings.ToLower(ext)
+		}
+	}
+	return ".bin"
+}
+
 func bridgeConfig() string {
 	// The genuine build agent keeps its own tool catalog. In non-interactive
 	// run mode, without --auto, all permission requests are auto-rejected.
@@ -175,10 +233,10 @@ func bridgeEnvironment(env []string, directory, configPath, config string) []str
 	overrides := map[string]string{
 		"OPENCODE_CONFIG": configPath, "OPENCODE_CONFIG_CONTENT": config,
 		"OPENCODE_CONFIG_DIR": directory, "XDG_CONFIG_HOME": filepath.Join(directory, ".config"),
-		"XDG_DATA_HOME": filepath.Join(directory, ".local", "share"),
-		"XDG_STATE_HOME": filepath.Join(directory, ".local", "state"),
-		"XDG_CACHE_HOME": filepath.Join(directory, ".cache"),
-		"HOME":          directory,
+		"XDG_DATA_HOME":                   filepath.Join(directory, ".local", "share"),
+		"XDG_STATE_HOME":                  filepath.Join(directory, ".local", "state"),
+		"XDG_CACHE_HOME":                  filepath.Join(directory, ".cache"),
+		"HOME":                            directory,
 		"OPENCODE_DISABLE_PROJECT_CONFIG": "true", "OPENCODE_DISABLE_CLAUDE_CODE": "true",
 		"OPENCODE_DISABLE_AUTOUPDATE": "true", "OPENCODE_DISABLE_AUTO_SHARE": "true",
 		"OPENCODE_PERMISSION": `{"*":"ask"}`,

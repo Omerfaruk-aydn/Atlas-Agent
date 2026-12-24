@@ -58,6 +58,12 @@ type unifiedInput struct {
 	UnknownEffects int
 	Paused         bool
 	Blocker        string
+	// Spine is the requirement traceability matrix for the request: living
+	// spec requirements, plan items, evidence, tests, changed files and the
+	// independent review's verdict per requirement. SpineGaps carries the
+	// drift and traceability blockers computed from it.
+	Spine     []engineering.RequirementTrace
+	SpineGaps []string
 }
 
 type unifiedDecision struct {
@@ -68,9 +74,10 @@ type unifiedDecision struct {
 	Open     []string `json:"open,omitempty"`
 	// ByContract lists applied requirements counted as verified only because
 	// the project contract is green, so the basis stays visible.
-	ByContract []string `json:"by_contract,omitempty"`
-	Missing    []string `json:"missing,omitempty"`
-	Reasons    []string `json:"reasons"`
+	ByContract []string                       `json:"by_contract,omitempty"`
+	Missing    []string                       `json:"missing,omitempty"`
+	Spine      []engineering.RequirementTrace `json:"spine,omitempty"`
+	Reasons    []string                       `json:"reasons"`
 }
 
 func (d unifiedDecision) Complete() bool { return d.Verdict == completeVerdict }
@@ -136,20 +143,31 @@ func decideCompletion(in unifiedInput) unifiedDecision {
 		return d
 	}
 
-	d.Missing = slices.Clone(in.ContractGaps)
+	d.Spine = slices.Clone(in.Spine)
+	spineGaps := slices.Clone(in.SpineGaps)
+	for _, row := range in.Spine {
+		for _, gap := range row.Gaps {
+			spineGaps = append(spineGaps, fmt.Sprintf("requirement %s: %s", row.RequirementID, gap))
+		}
+		if row.Verdict == "missing" || row.Verdict == "partial" {
+			spineGaps = append(spineGaps, fmt.Sprintf("requirement %s is %s per independent review", row.RequirementID, row.Verdict))
+		}
+	}
+	contractGaps := mergeRequirementStrings(slices.Clone(in.ContractGaps), spineGaps)
+	d.Missing = contractGaps
 	if len(unstarted) > 0 {
 		d.Reasons = append(d.Reasons, "not yet applied: "+strings.Join(unstarted, ", "))
 	}
 	if len(in.OpenFindings) > 0 {
 		d.Reasons = append(d.Reasons, fmt.Sprintf("%d open finding(s)", len(in.OpenFindings)))
 	}
-	if len(in.ContractGaps) > 0 {
-		d.Reasons = append(d.Reasons, fmt.Sprintf("%d required check(s) missing, stale or failing", len(in.ContractGaps)))
+	if len(contractGaps) > 0 {
+		d.Reasons = append(d.Reasons, fmt.Sprintf("%d required check(s) missing, stale or failing", len(contractGaps)))
 	}
 	if in.Review.Blocking() {
 		d.Reasons = append(d.Reasons, "the independent review failed the work")
 	}
-	if len(unstarted) > 0 || len(in.OpenFindings) > 0 || len(in.ContractGaps) > 0 || in.Review.Blocking() {
+	if len(unstarted) > 0 || len(in.OpenFindings) > 0 || len(contractGaps) > 0 || in.Review.Blocking() {
 		d.Verdict = incompleteVerdict
 		return d
 	}
@@ -248,6 +266,14 @@ func (a *sessionAgent) decideTurnCompletion(ctx context.Context, sessionID strin
 		decision.Verdict = unverifiedVerdict
 		decision.Reasons = append(decision.Reasons, "completion could not be committed against the current evidence: "+err.Error())
 	}
+	a.recordLedgerVerdict(sessionID, decision, input, evaluation)
+	finalEnd := err == nil && prompt == "" && evaluation.Continue == ""
+	if decision.Complete() {
+		a.recordOfferedMethodOutcomes(ctx, sessionID, decision, input)
+	} else if finalEnd && decision.Verdict != blockedVerdict {
+		a.saveCompletionFailureCase(ctx, sessionID, decision)
+		a.recordOfferedMethodOutcomes(ctx, sessionID, decision, input)
+	}
 	bound := bindCompletion(evaluation, decision)
 	if err == nil && prompt != "" {
 		bound.Continue = prompt
@@ -284,6 +310,7 @@ func (a *sessionAgent) persistCompletion(ctx context.Context, sessionID string, 
 	}
 	c.Verdict, c.Reasons = string(decision.Verdict), slices.Clone(decision.Reasons)
 	c.Review = string(input.Review)
+	c.Spine = slices.Clone(decision.Spine)
 	var prompt string
 	err = a.engineering.Update(ctx, scope, func(st *engineering.State) error {
 		if st.Revision != c.Revision || st.Generation != c.Generation {

@@ -7,7 +7,9 @@ import (
 	"strings"
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/engineering"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/plancore"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/session"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/speccore"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/workplan"
 )
 
@@ -94,6 +96,8 @@ func (a *sessionAgent) completionInput(ctx context.Context, sessionID string, ev
 		return unifiedInput{ContractGaps: []string{"execution state could not be read: " + err.Error()}}, true
 	}
 	root := a.projectRoot(sessionID)
+	changedFiles := a.changedFilesFor(sessionID, root)
+	spineRows, spineGaps := a.spineRequirementData(root, changedFiles, evaluation)
 	stamp, _, stampErr := a.engineering.WorkflowRecords(ctx, root, scope)
 	board, _, boardErr := a.engineering.ReadControlBoard(ctx, scope)
 	tasks, taskErr := completionTaskFingerprint(ctx, a.sessions, scope)
@@ -103,6 +107,7 @@ func (a *sessionAgent) completionInput(ctx context.Context, sessionID string, ev
 		Checkpoint: &engineering.CompletionCheckpoint{
 			Revision: state.Revision, Generation: state.Generation,
 			Root: root, RecordsFingerprint: stamp, BoardRevision: board.Revision, TasksFingerprint: tasks, SourceFingerprint: source, WorkFingerprint: engineering.WorkContractFingerprint(state.Work),
+			Stages: slices.Clone(evaluation.Stages),
 		},
 		Requirements:   requirements,
 		ContractGreen:  a.contractGreen(sessionID),
@@ -111,16 +116,24 @@ func (a *sessionAgent) completionInput(ctx context.Context, sessionID string, ev
 		Review:         evaluation.Review,
 		UnknownEffects: len(state.Outcomes.Unresolved()),
 		Paused:         state.Paused,
+		Spine:          spineRows,
+		SpineGaps:      spineGaps,
 	}
 	// Only command obligations survive a missing in-memory ledger. Delivery
 	// stage gaps are recomputed from the live plan so advancing a stage clears
 	// its former gap rather than preserving it as a permanent blocker.
+	input.ContractGaps = append(input.ContractGaps, spineGaps...)
+	input.ContractGaps = mergeRequirementStrings(input.ContractGaps, nil)
 	input.Checkpoint.ContractGaps = slices.Clone(input.ContractGaps)
 	input.ContractGaps = append(input.ContractGaps, deliveryGapLines(state)...)
 	// 3D evidence is recomputed from the live ledger like the stage gaps: a
 	// report or screenshot taken without a file change must clear it, and a
 	// persisted copy would outlive the evidence that answered it.
 	input.ContractGaps = append(input.ContractGaps, a.sceneGapLines(sessionID)...)
+	// A live plan with open items withholds completion. Like delivery and
+	// scene gaps it is recomputed from the current plan, so finishing or
+	// abandoning the plan clears it without waiting for a ledger reset.
+	input.ContractGaps = append(input.ContractGaps, plancore.GapLines(root)...)
 	for _, failure := range []error{stampErr, boardErr, taskErr, sourceErr, reqErr} {
 		if failure != nil {
 			input.ContractGaps = append(input.ContractGaps, "completion evidence could not be read: "+failure.Error())
@@ -201,6 +214,17 @@ func completionBlockers(ctx context.Context, store *engineering.Store, sessions 
 		Paused:         state.Paused,
 	}
 	input.ContractGaps = deliveryGapLines(state)
+	root := ""
+	if state.Completion != nil {
+		root = state.Completion.Root
+	}
+	if root == "" {
+		root = state.ContractRoot
+	}
+	if root != "" {
+		input.SpineGaps = append(input.SpineGaps, speccore.DriftGapLines(root, nil)...)
+		input.ContractGaps = append(input.ContractGaps, plancore.GapLines(root)...)
+	}
 	if state.Completion != nil {
 		input.Review = reviewStatus(state.Completion.Review)
 		input.ContractGaps = append(input.ContractGaps, state.Completion.ContractGaps...)

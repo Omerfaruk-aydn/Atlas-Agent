@@ -5,10 +5,10 @@ import (
 	"time"
 )
 
-func TestToolComputerDefaultsToDisabled(t *testing.T) {
+func TestToolComputerDefaultsToEnabled(t *testing.T) {
 	var c ToolComputer
-	if c.IsEnabled() {
-		t.Fatal("IsEnabled() = true, want false when unset")
+	if !c.IsEnabled() {
+		t.Fatal("IsEnabled() = false, want true when unset")
 	}
 }
 

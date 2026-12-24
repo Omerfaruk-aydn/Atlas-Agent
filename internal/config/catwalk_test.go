@@ -71,8 +71,9 @@ func TestMergeEmbeddedProvidersKeepsEmbeddedOnlyProviders(t *testing.T) {
 		if strings.HasSuffix(m.ID, ":free") {
 			free++
 		}
+		require.NotEqual(t, "meta/muse-ember-1.1:free", m.ID, "discontinued free model must stay removed")
 	}
-	require.GreaterOrEqual(t, free, 6, "commandcode free models must be present")
+	require.GreaterOrEqual(t, free, 5, "commandcode free models must be present")
 
 	// Existing providers keep their remote models, gaining only the
 	// embedded-only ones.

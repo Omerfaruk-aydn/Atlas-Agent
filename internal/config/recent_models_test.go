@@ -156,3 +156,22 @@ func TestUpdatePreferredModel_TypeIsolation(t *testing.T) {
 	require.Len(t, store.Config().RecentModels[SelectedModelTypeSmall], 1)
 	require.Equal(t, smallModel, store.Config().RecentModels[SelectedModelTypeSmall][0])
 }
+
+func TestUpdatePreferredModel_ClearingSmallRemovesIt(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	cfg := &Config{}
+	cfg.setDefaults(dir, "")
+	store := testStoreWithPath(cfg, dir)
+
+	smallModel := SelectedModel{Provider: "anthropic", Model: "claude"}
+	require.NoError(t, store.UpdatePreferredModel(ScopeGlobal, SelectedModelTypeSmall, smallModel))
+	_, ok := store.Config().Models[SelectedModelTypeSmall]
+	require.True(t, ok)
+
+	// An empty selection clears the optional small role.
+	require.NoError(t, store.UpdatePreferredModel(ScopeGlobal, SelectedModelTypeSmall, SelectedModel{}))
+	_, ok = store.Config().Models[SelectedModelTypeSmall]
+	require.False(t, ok)
+}

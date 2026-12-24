@@ -118,11 +118,11 @@ async function run(theme) {
   await page.waitForSelector(".newtab");
   await shot("01-new-tab");
   await page.click('.launch-row[data-tool="changes"]');
-  await page.waitForSelector(".work-tree .tree-row");
+  await page.waitForSelector(".rw-tree .rw-row");
   await shot("02-changes");
   await page.click('.side-panel [aria-label="Yeni sekme"]');
   await page.click('.launch-row[data-tool="files"]');
-  await page.waitForSelector(".work-tree .tree-row");
+  await page.waitForSelector(".rw-tree .rw-row");
   await shot("03-files");
   await page.click('.side-panel [aria-label="Yeni sekme"]');
   await page.click('.launch-row[data-tool="terminal"]');

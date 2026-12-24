@@ -54,10 +54,9 @@ async function run(theme, shots) {
     await page.waitForSelector(".tick");
     await page.locator(".tick").nth(5).hover();
     await shot("rail");
-    await page.hover(".context-ring");
-    await shot("context-hover");
     await page.click(".context-ring");
-    await shot("context-panel");
+    await page.waitForSelector(".ctx-tab");
+    await shot("context-tab");
     await page.keyboard.press("Escape");
     await settings("Modeller");
     await shot("providers");

@@ -16,9 +16,22 @@ const { category, groupLabel, isDenied, toolArg, toolVerb } = await import("../r
 const { addFiles, attachmentMime, MAX_ATTACHMENTS, MAX_FILE_BYTES } = await import("../renderer/src/lib/attachments");
 const { languageOf, languageOfFile } = await import("../renderer/src/lib/highlight");
 const { clock, compact, duration, money, toMs } = await import("../renderer/src/lib/format");
-const { contextShares } = await import("../renderer/src/lib/context");
+const { contextLevel, contextShares, formatPartShare, formatShare, remainingTokens } = await import("../renderer/src/lib/context");
+const {
+  buildContextSnapshot,
+  computeReconcile,
+  deriveContext,
+  fmtBytes,
+  fmtPct,
+  fmtTok,
+  layoutTreemap,
+  resolveContextPart,
+  toolViewOf,
+} = await import("../renderer/src/lib/context");
+const { mix, over, parseColor, rgbHex } = await import("../renderer/src/lib/context-palette");
 const { logoOf } = await import("../renderer/src/lib/logos");
 const { nextCut, stepSize, wordEnd } = await import("../renderer/src/lib/stream-pace");
+const { springKeyframes } = await import("../renderer/src/lib/motion");
 const { dropIndex, fileEdits, moveItem, permissionSentence, plainText } = await import("../renderer/src/lib/chat");
 const { countBySeverity, emptyMemory, findingKey, fixAllPrompt, fixPrompt, loadMemory, locationOf, saveMemory, severityRank } = await import("../renderer/src/lib/review");
 const { agentSessionId, feedOf, latestActivity, runDuration, runReport, stepCount } = await import("../renderer/src/lib/subagent");
@@ -26,6 +39,7 @@ const shortcutsModule = await import("../renderer/src/lib/shortcuts");
 const { allChords, canBind, holderOf, keysOf, rebind, SHORTCUTS } = shortcutsModule;
 const { providerGroup } = await import("../renderer/src/features/models/Providers");
 const { pcmWav } = await import("../renderer/src/features/composer/VoiceInput");
+const changes = await import("../renderer/src/lib/changes");
 const { LaunchQueue } = createRequire(import.meta.url)("../main/launch-queue.cjs");
 const { watchLoading } = createRequire(import.meta.url)("../main/window-loading.cjs");
 
@@ -341,6 +355,180 @@ describe("contextShares", () => {
     const shares = contextShares([user("u", "x".repeat(40_000))], 500);
     expect(shares.reduce((sum, s) => sum + s.tokens, 0)).toBe(500);
   });
+
+  test("levels and labels follow how full the window is", () => {
+    expect(contextLevel(0.1)).toBe("calm");
+    expect(contextLevel(0.5)).toBe("filling");
+    expect(contextLevel(0.8)).toBe("high");
+    expect(contextLevel(0.92)).toBe("critical");
+    expect(formatShare(0.02)).toBe("2%");
+    expect(formatShare(0.004)).toBe("<1%");
+    expect(formatShare(1)).toBe("100%");
+    expect(formatPartShare(22700, 22801)).toBe("99.6%");
+    expect(formatPartShare(9900, 10_000)).toBe("99%");
+    expect(formatPartShare(2, 22801)).toBe("<0.1%");
+    expect(formatPartShare(500, 10_000)).toBe("5.0%");
+    expect(formatPartShare(0, 10_000)).toBe("0%");
+    expect(remainingTokens(1_000_000, 22_801)).toBe(977_199);
+    expect(remainingTokens(100, 120)).toBe(0);
+  });
+});
+
+describe("context analysis", () => {
+  test("reconcile classifies under, tolerance, drift and mismatch", () => {
+    expect(computeReconcile(0, 100).reconcile.kind).toBe("no_request");
+    const under = computeReconcile(1000, 800).reconcile;
+    expect(under.kind).toBe("under");
+    if (under.kind === "under") expect(under.residualTok).toBe(200);
+    expect(computeReconcile(1000, 1040).reconcile.kind).toBe("tolerance");
+    expect(computeReconcile(1000, 1100).reconcile.kind).toBe("drift");
+    expect(computeReconcile(1000, 1300).reconcile.kind).toBe("mismatch");
+  });
+
+  test("builds buckets from the latest conversation and attributes the residual to System", () => {
+    const snapshot = buildContextSnapshot({
+      sid: "s1",
+      messages: [user("u1", "Hello"), assistant("a1", [{ type: "reasoning", data: { thinking: "x".repeat(40) } }, text("Hi there.")])],
+      used: 1000,
+      limit: 10_000,
+    });
+    expect(snapshot.buckets.map((b) => b.id)).toEqual(["baseline", "reasoning", "chat"]);
+    expect(snapshot.buckets.reduce((sum, b) => sum + b.displayTok, 0)).toBe(1000);
+    expect(snapshot.reconcile.kind).toBe("under");
+    const baseline = snapshot.buckets.find((b) => b.id === "baseline")!;
+    expect(baseline.items[0]?.labelKey).toBe("context.item.systemOverhead");
+    expect(snapshot.rawItems[0]?.slot).toBe("system");
+    expect(snapshot.steps).toHaveLength(1);
+    expect(snapshot.steps[0]?.prompt).toBe(1000);
+    expect(snapshot.usagePct).toBe(10);
+    const derived = deriveContext(snapshot);
+    expect(derived.activeTok).toBe(1000);
+    expect(derived.sessionBuckets.map((b) => b.id)).toEqual(["reasoning", "chat"]);
+    expect(derived.setupBuckets.map((b) => b.id)).toEqual(["baseline"]);
+  });
+
+  test("messages before the last summary are left out", () => {
+    const snapshot = buildContextSnapshot({
+      sid: "s1",
+      messages: [
+        user("old", "x".repeat(40_000)),
+        assistant("sum", [text("x".repeat(400))], { is_summary_message: true }),
+        user("u", "x".repeat(40)),
+      ],
+      used: 500,
+      limit: 1000,
+    });
+    expect(snapshot.compacted).toBe(true);
+    expect(snapshot.buckets.map((b) => b.id).sort()).toEqual(["baseline", "chat", "compaction"]);
+    expect(snapshot.rawItems.some((it) => it.ref?.messageID === "old")).toBe(false);
+    expect(snapshot.buckets.find((b) => b.id === "compaction")?.estTok).toBe(100);
+  });
+
+  test("an estimate far over the reported total hides the breakdown", () => {
+    const snapshot = buildContextSnapshot({ sid: "s1", messages: [user("u", "x".repeat(8000))], used: 1000, limit: 10_000 });
+    expect(snapshot.reconcile.kind).toBe("mismatch");
+    expect(snapshot.buckets.every((b) => b.displayTok === 0)).toBe(true);
+    expect(deriveContext(snapshot).suppressed).toBe(true);
+    expect(snapshot.usagePct).toBe(10);
+  });
+
+  test("a chat with no provider usage shows an estimate", () => {
+    const snapshot = buildContextSnapshot({ sid: "s1", messages: [user("u", "x".repeat(400))], used: 0, limit: 1000 });
+    expect(snapshot.reconcile.kind).toBe("no_request");
+    expect(snapshot.buckets).toHaveLength(1);
+    expect(snapshot.estTotal).toBe(100);
+    expect(snapshot.estPct).toBe(10);
+    expect(deriveContext(snapshot).isEst).toBe(true);
+  });
+
+  test("tool calls map to file/shell/agent buckets and resolve their text", () => {
+    const messages = [
+      user("u", "Read a file"),
+      assistant("a", [call("1", "view", { file_path: "src/app.go" }), result("1", "package main")]),
+    ];
+    const snapshot = buildContextSnapshot({ sid: "s1", messages, used: 0, limit: 10_000 });
+    expect(snapshot.buckets.map((b) => b.id)).toContain("files");
+    const files = snapshot.buckets.find((b) => b.id === "files")!;
+    expect(files.inTok).toBeGreaterThan(0);
+    expect(files.outTok).toBeGreaterThan(0);
+    const raw = snapshot.rawItems.find((it) => it.ref?.partIndex === 0 && it.cat === "files")!;
+    const resolved = resolveContextPart(raw, messages);
+    expect(resolved.sections?.map((s) => s.kind)).toEqual(["input", "output"]);
+    expect(resolved.text).toContain("package main");
+    const view = toolViewOf(resolved.sections);
+    expect(view?.inp).toContain("src/app.go");
+    expect(view?.out).toContain("package main");
+  });
+
+  test("captured wire content expands into system and tool parts with raw text", () => {
+    const messages = [user("u", "Hello")];
+    const wire = {
+      session_id: "s1",
+      model: "provider/model",
+      step: 0,
+      captured_at: 1,
+      system: [
+        { role: "system", text: "You are Atlas." },
+        { role: "system", text: "Project rules apply." },
+      ],
+      tools: [{ name: "view", description: "View a file", input_schema: { type: "object", properties: { path: { type: "string" } } }, bytes: 120 }],
+    };
+    const snapshot = buildContextSnapshot({ sid: "s1", messages, used: 1000, limit: 10_000, wire });
+    expect(snapshot.rawItems.map((it) => it.slot)).toEqual(["system", "system", "tools", "messages"]);
+    expect(snapshot.rawItems.reduce((sum, it) => sum + it.tokens, 0)).toBe(snapshot.estTotal);
+    const first = resolveContextPart(snapshot.rawItems[0]!, messages, wire);
+    expect(first.text).toBe("You are Atlas.");
+    expect(first.meta).toBe("system[0]");
+    const second = resolveContextPart(snapshot.rawItems[1]!, messages, wire);
+    expect(second.text).toBe("Project rules apply.");
+    const tool = snapshot.rawItems.find((it) => it.slot === "tools")!;
+    const resolvedTool = resolveContextPart(tool, messages, wire);
+    expect(resolvedTool.text).toContain('"name": "view"');
+    expect(resolvedTool.text).toContain('"path"');
+    expect(resolvedTool.meta).toBe("view");
+  });
+
+  test("formats token counts, bytes and percentages", () => {
+    expect(fmtTok(1_200_000)).toBe("1.2M");
+    expect(fmtTok(1_030_000)).toBe("1.03M");
+    expect(fmtTok(71_000)).toBe("71k");
+    expect(fmtTok(5500)).toBe("5.5k");
+    expect(fmtTok(540)).toBe("540");
+    expect(fmtBytes(1024)).toBe("1 KB");
+    expect(fmtBytes(2 * 1024 * 1024)).toBe("2.0 MB");
+    expect(fmtPct(0.0005)).toBe("<0.1%");
+    expect(fmtPct(0.005)).toBe("0.5%");
+    expect(fmtPct(0.5)).toBe("50%");
+  });
+});
+
+describe("context map and palette", () => {
+  test("squarified treemap fills the canonical rectangle", () => {
+    const leaves = layoutTreemap([
+      { id: "a", value: 3 },
+      { id: "b", value: 1 },
+    ]);
+    expect(leaves).toHaveLength(2);
+    expect(leaves[0]!.item.id).toBe("a");
+    const area = leaves.reduce((sum, leaf) => sum + leaf.rw * leaf.rh, 0);
+    expect(area).toBeCloseTo(1, 5);
+    for (const leaf of leaves) {
+      expect(leaf.rx).toBeGreaterThanOrEqual(0);
+      expect(leaf.ry).toBeGreaterThanOrEqual(0);
+      expect(leaf.rx + leaf.rw).toBeLessThanOrEqual(1.0001);
+      expect(leaf.ry + leaf.rh).toBeLessThanOrEqual(1.0001);
+    }
+  });
+
+  test("colors parse hex and rgb forms and mix predictably", () => {
+    expect(rgbHex(parseColor("#ff8000"))).toBe("#ff8000");
+    const rgba = parseColor("rgb(26 25 23 / 0.5)");
+    expect(rgba.r).toBe(26);
+    expect(rgba.b).toBe(23);
+    expect(rgba.a).toBeGreaterThan(120);
+    expect(rgbHex(mix({ r: 0, g: 0, b: 0, a: 255 }, { r: 255, g: 255, b: 255, a: 255 }, 0.5))).toBe("#808080");
+    expect(rgbHex(over({ r: 0, g: 0, b: 0, a: 128 }, { r: 255, g: 255, b: 255, a: 255 }))).toBe("#7f7f7f");
+  });
 });
 
 describe("shortcuts", () => {
@@ -404,6 +592,7 @@ describe("format", () => {
   test("token counts and small amounts", () => {
     expect(compact(116_300)).toBe("116.3K");
     expect(compact(1_100_000)).toBe("1.1M");
+    expect(compact(1_025_775, true)).toBe("1.03M");
     expect(money(0.0081)).toBe("$0.008");
     expect(money(1.5)).toBe("$1.50");
   });
@@ -461,9 +650,15 @@ describe("side panel", () => {
     expect(saved.width).toBe(2000);
     expect(saved.open).toBe(true);
     const empty = panel.sanitizePanel({ open: true, expanded: true, tabs: [] });
-    expect(empty.open).toBe(false);
+    // An open panel with no tabs is its home page; only tabs can be expanded.
+    expect(empty.open).toBe(true);
     expect(empty.expanded).toBe(false);
     expect(empty.width).toBe(panel.PANEL_DEFAULT);
+    // A lone blank browser tab was the old new-tab page: it becomes the home.
+    const legacy = panel.sanitizePanel({ open: true, tabs: [{ id: "n1", kind: "web" }], active: "n1" });
+    expect(legacy.tabs).toEqual([]);
+    expect(legacy.active).toBe("");
+    expect(legacy.open).toBe(true);
     expect(panel.sanitizePanel(null).tabs).toEqual([]);
   });
 
@@ -1014,6 +1209,23 @@ describe("streaming pace", () => {
     expect(stepSize(0)).toBe(0);
     expect(stepSize(5)).toBe(2);
     expect(stepSize(2800)).toBeGreaterThanOrEqual(100);
+  });
+
+  test("the step scales with the real frame time, so 120 Hz keeps the same pace", () => {
+    expect(stepSize(2800, 1000 / 120)).toBeLessThan(stepSize(2800, 1000 / 60));
+    expect(stepSize(2800, 1000 / 60) * 2).toBeGreaterThanOrEqual(stepSize(2800, 1000 / 30));
+    expect(nextCut("word ".repeat(50), 0, 1000 / 120)).toBeGreaterThan(0);
+  });
+
+  test("spring samples start at the origin and settle exactly on the target", () => {
+    const { values, duration } = springKeyframes(40, 400, { stiffness: 210, damping: 30 });
+    expect(values[0]).toBe(40);
+    expect(values[values.length - 1]).toBe(400);
+    expect(duration).toBeGreaterThan(0);
+    expect(duration).toBeLessThanOrEqual(700);
+    const short = springKeyframes(0, 10, { maxDurationMs: 120 });
+    expect(short.duration).toBeLessThanOrEqual(120);
+    expect(short.values[short.values.length - 1]).toBe(10);
   });
 
   test("a cut stops at the end of a word", () => {
@@ -2385,5 +2597,113 @@ describe("design-code sync UI helpers", async () => {
     expect(syncArtifactURL("ws 1", ".atlas/design/contracts/hero/p1/desktop/last_diff.png")).toBe(
       "/api/workspaces/ws%201/design/sync/artifact?path=.atlas%2Fdesign%2Fcontracts%2Fhero%2Fp1%2Fdesktop%2Flast_diff.png",
     );
+  });
+});
+
+describe("the review and files panels", () => {
+  test("builds a sorted folder tree that survives a path shared by a file and a folder", () => {
+    const tree = changes.buildFileTree(["src/b.ts", "README.md", "src/a/x.go", "src/a", "docs/z.md"]);
+    expect(tree.map((n) => `${n.dir ? "d" : "f"}:${n.name}`)).toEqual(["d:docs", "d:src", "f:README.md"]);
+    const src = tree[1];
+    expect(src.children.map((n) => `${n.dir ? "d" : "f"}:${n.name}`)).toEqual(["d:a", "f:b.ts"]);
+    expect(src.children[0].children.map((n) => n.name)).toEqual(["x.go"]);
+  });
+
+  test("ranks filter matches by name and keeps the end of long paths", () => {
+    const paths = ["internal/app/run.go", "src/app.tsx", "docs/app/readme.md", "src/application.ts"];
+    expect(changes.filterPaths(paths, "app.tsx")).toEqual(["src/app.tsx"]);
+    expect(changes.filterPaths(paths, "app").slice(0, 2)).toEqual(["src/app.tsx", "src/application.ts"]);
+    const short = changes.shortenPath("app/renderer/src/features/thread/ReviewPanel.tsx", 28);
+    expect(short).toHaveLength(28);
+    expect(short.startsWith("...")).toBe(true);
+    expect(short.endsWith("ReviewPanel.tsx")).toBe(true);
+    expect(changes.shortenPath("short.tsx", 28)).toBe("short.tsx");
+  });
+
+  test("rolls change kinds onto folders and orders paths depth first", () => {
+    const files = [
+      { path: "b/new.ts", status: "added" },
+      { path: "b/mix/x.ts", status: "modified" },
+      { path: "a/gone.ts", status: "deleted" },
+    ];
+    const kinds = changes.kindsOf(files);
+    expect(kinds["b"]).toBe("mix");
+    expect(kinds["b/new.ts"]).toBe("add");
+    expect(kinds["a"]).toBe("del");
+    expect(kinds["a/gone.ts"]).toBe("del");
+    expect(changes.marksOf(kinds)).toEqual({ "a": "del", "a/gone.ts": "del", "b/new.ts": "add" });
+    expect(changes.sortedPaths(files.map((f) => f.path))).toEqual(["a/gone.ts", "b/mix/x.ts", "b/new.ts"]);
+  });
+
+  test("reads changed files from the last turn and keeps the first old and last new content", () => {
+    const call = (id, file, before, after, name = "edit", error = false) => [
+      { type: "tool_call", data: { id, name, input: JSON.stringify({ file_path: file }), finished: true } },
+      {
+        type: "tool_result",
+        data: {
+          tool_call_id: id,
+          name,
+          content: "ok",
+          metadata: JSON.stringify({ old_content: before, new_content: after }),
+          is_error: error,
+        },
+      },
+    ];
+    const messages = [
+      { id: "u1", role: "user", session_id: "s", created_at: "t", updated_at: "t", parts: [{ type: "text", data: { text: "old" } }] },
+      { id: "a1", role: "assistant", session_id: "s", created_at: "t", updated_at: "t", parts: [...call("c1", "src/a.ts", "one\ntwo\n", "one\nTWO\n")] },
+      { id: "u2", role: "user", session_id: "s", created_at: "t", updated_at: "t", parts: [{ type: "text", data: { text: "new" } }] },
+      {
+        id: "a2",
+        role: "assistant",
+        session_id: "s",
+        created_at: "t",
+        updated_at: "t",
+        parts: [
+          ...call("c2", "C:\\proj\\src\\a.ts", "one\nTWO\n", "one\nTWO\nthree\n"),
+          ...call("c3", "src/b.ts", "", "fresh\n", "write"),
+          ...call("c4", "src/c.ts", "x", "y", "edit", true),
+        ],
+      },
+    ];
+    const review = changes.reviewFromMessages(messages, "C:\\proj", true);
+    expect(review.files.map((f) => [f.path, f.status, f.additions, f.removals])).toEqual([
+      ["src/a.ts", "modified", 1, 0],
+      ["src/b.ts", "added", 1, 0],
+    ]);
+    expect(review.diffs["src/a.ts"]).toEqual({ oldContent: "one\nTWO\n", newContent: "one\nTWO\nthree\n" });
+  });
+
+  test("builds collapsed rows with gaps, expands them, and pairs split lines", () => {
+    const before = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`).join("\n");
+    const after = before.replace("line 10", "line ten").replace("line 17", "line seventeen") + "\nline 21";
+    const stats = changes.diffStats(before, after);
+    expect(stats).toEqual({ additions: 3, removals: 2 });
+
+    const rows = changes.buildDiff(before, after, true, 2);
+    const gaps = rows.filter((r) => r.kind === "gap");
+    expect(gaps.length).toBeGreaterThan(0);
+    const first = gaps[0];
+    expect(first.count).toBeGreaterThan(0);
+    expect(first.hidden?.length).toBe(first.count);
+    expect(changes.flattenRows(rows, new Set([first.key])).some((r) => r.kind === "gap" && r.key === first.key)).toBe(false);
+
+    const expanded = changes.buildDiff(before, after, false);
+    expect(expanded.some((r) => r.kind === "gap")).toBe(false);
+    expect(expanded.length).toBe(23); // 18 shared lines, 3 added, 2 deleted
+
+    const split = changes.toSplitRows(rows);
+    expect(split.some((r) => r.type === "gap")).toBe(true);
+    const change = split.find((r) => r.type === "change" && r.left?.kind === "del" && r.left.text === "line 10");
+    expect(change?.right?.text).toBe("line ten");
+
+    const marks = changes.intralineDiff("const b = 2;", "const b = 3;");
+    expect(marks?.add.map((s) => s.text).join("")).toBe("const b = 3;");
+    expect(marks?.add.some((s) => s.mark && s.text.includes("3"))).toBe(true);
+    expect(changes.intralineDiff("same", "same")).toBeNull();
+    const whole = changes.intralineDiff("if (a) { x(); }", "return somethingElse();");
+    expect(whole?.del).toEqual([{ text: "if (a) { x(); }", mark: true }]);
+
+    expect(changes.overviewMarkers(rows).every((m) => m.height > 0 && m.top >= 0)).toBe(true);
   });
 });

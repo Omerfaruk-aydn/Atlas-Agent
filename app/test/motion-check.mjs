@@ -130,17 +130,19 @@ const clip = () => {
   const m = /inset\(0px 0px 0px ([\d.]+)px\)/.exec(v);
   return m ? Number(m[1]) : v === "none" ? 0 : -1;
 };
-results.expand = report("expand (clip left edge)", await sample(() => document.querySelector('[aria-label="Expand panel"]').click(), clip));
+const expandHead = () => document.querySelector(".panel-head").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+results.expand = report("expand (clip left edge)", await sample(() => expandHead(), clip));
 await page.waitForSelector(".body[data-expanded]");
-results.collapse = report("restore (clip left edge)", await sample(() => document.querySelector('[aria-label="Restore panel size"]').click(), clip));
+results.collapse = report("restore (clip left edge)", await sample(() => expandHead(), clip));
 await page.waitForFunction(() => !document.querySelector(".body[data-expanded]"));
 
 // Tabs.
 const tabWidths = () => [...document.querySelectorAll(".ptab")].map((el) => Math.round(el.getBoundingClientRect().width)).join(",");
 const vtAnimations = () => document.getAnimations().filter((a) => String(a.effect?.pseudoElement ?? "").startsWith("::view-transition")).length;
-const addFrames = await sample(() => document.querySelector('.side-panel [aria-label="New tab"]').click(), () => `${vtAnimations()}`, 600);
+const addFrames = await sample(() => document.querySelector(".side-panel .ptab-add").click(), () => `${vtAnimations()}`, 300);
 console.log(`${"new tab (view-transition animations)".padEnd(34)} running per frame: ${[...new Set(addFrames.map((f) => f.v))].join(",")}`);
-results.tabAdd = report("new tab (widths of the strip)", await sample(() => {}, tabWidths, 50));
+await page.waitForSelector(".panel-add-menu");
+results.tabAdd = report("new tab (widths of the strip)", await sample(() => document.querySelector(".panel-add-menu .menu-item:nth-child(2)").click(), tabWidths, 600));
 results.tabClose = report("close tab (widths of the strip)", await sample(() => document.querySelector(".ptab-close").click(), tabWidths, 600));
 
 // A popover and a toast leave; they do not vanish.

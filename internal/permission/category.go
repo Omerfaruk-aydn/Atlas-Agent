@@ -43,6 +43,12 @@ var toolCategories = map[string]ToolCategory{
 	"Atlas-Agent_info":   CategoryReadOnly,
 	"Atlas-Agent_logs":   CategoryReadOnly,
 	"todos":              CategoryReadOnly,
+	// plan writes only .atlas/plan (and projects .atlas/work.json on apply);
+	// it is the planning ledger the agent maintains while it is still read-only.
+	"plan": CategoryReadOnly,
+	// spec writes only .atlas/specs; it is the durable intent ledger the agent
+	// maintains while it is still read-only.
+	"spec":               CategoryReadOnly,
 	"question":           CategoryReadOnly,
 	"enter_plan_mode":    CategoryReadOnly,
 	"image_compare":      CategoryEdit,
@@ -70,6 +76,7 @@ var toolCategories = map[string]ToolCategory{
 	"isolated_desktop":   CategoryExecute,
 	"android":            CategoryExecute,
 	"screen_mark":        CategoryExecute,
+	"screen_annotate":    CategoryExecute,
 	"app_loop":           CategoryExecute,
 	"local_app":          CategoryExecute,
 	"blender":            CategoryExecute,
@@ -86,6 +93,13 @@ var toolCategories = map[string]ToolCategory{
 	"list_mcp_resources": CategoryNetwork,
 	"call_owner":         CategoryNetwork,
 	"site_monitor":       CategoryNetwork,
+	"security_reference": CategoryReadOnly,
+	"security_results":   CategoryReadOnly,
+	"security_scope":     CategoryExecute,
+	"security_run":       CategoryExecute,
+	"debug_results":      CategoryReadOnly,
+	"debug_case":         CategoryExecute,
+	"debug_run":          CategoryExecute,
 }
 
 // CategoryForTool returns toolName's risk category. Unknown names

@@ -4,7 +4,7 @@ One session stays open across calls within a chat session, so a multi-step flow 
 
 Actions (set `action` to one of these):
 - `start` — build and launch `program` (a package directory, most commonly, or a single .go file) with `args`, paused before any code runs. The response reports the initial stop.
-- `breakpoint` — set breakpoints at `lines` in `file`, replacing any already set in that file. An empty `lines` clears them. The response reports whether each one verified (Delve can fail to verify a breakpoint on an unreachable line, e.g. inside a comment or a function that got inlined away).
+- `breakpoint` - set breakpoints at `lines` in `file`, replacing any already set in that file. An empty `lines` clears them. The response reports whether each one verified (an adapter can fail to verify a breakpoint on an unreachable line, e.g. inside a comment or a function that got inlined away).
 - `continue` — resume until the next breakpoint, a step target, or the program exits.
 - `next` — step over the current line, without entering calls it makes.
 - `step_in` — step into the call on the current line.
@@ -18,4 +18,4 @@ Actions (set `action` to one of these):
 Guidance:
 - `continue`/`next`/`step_in`/`step_out` all report where execution stopped next (or the exit code, if the program ran to completion) -- there's no separate "wait" step.
 - A `start` failure is almost always a build error; the response includes the compiler's own output, not just "build failed".
-- Requires Delve (`dlv`) installed on the host; `atlas doctor` reports whether one is available when this tool is turned on.
+- Uses Delve (`dlv`) when installed. If it is missing, Atlas's built-in native debugger takes over for Go targets on Windows x64 and Linux amd64/arm64 (breakpoints, stepping, logpoints, conditions, locals/evaluation, goroutine stacks and attach); other Go platforms still need Delve. Python targets use debugpy when installed and otherwise a built-in stdlib tracer that handles threads, traced Python subprocesses and Windows PID attach. Node targets use js-debug when installed and otherwise the built-in Node inspector backend, which supports direct `node <script>`, npm/npx/yarn/pnpm scripts and test-runner commands.

@@ -91,6 +91,14 @@ export async function startFakeGateway({ renderer }) {
     designRev: 0,
     designSaves: 0,
     kitOps: [],
+    workspaces: [],
+    computerUse: false,
+    computerChanges: [],
+    cancelledSessions: [],
+    desktopPlans: [],
+    desktopScript: null,
+    desktopStreams: new Set(),
+    providers: null,
   };
   const designInfo = (name) => ({ name, rev: state.designs[name].rev, size: JSON.stringify(state.designs[name].doc).length, modified_at: now() });
 
@@ -224,6 +232,11 @@ export async function startFakeGateway({ renderer }) {
     }
     if (p === "/__test/emit") {
       const { type, payload } = await body(req);
+      if (type === "message" && payload?.payload?.session_id) {
+        const message = payload.payload;
+        const rest = (state.messages[message.session_id] ?? []).filter((m) => m.id !== message.id);
+        state.messages[message.session_id] = payload.type === "deleted" ? rest : [...rest, message];
+      }
       emit(type, payload);
       return json(res, 200, {});
     }
@@ -258,11 +271,19 @@ export async function startFakeGateway({ renderer }) {
       const name = url.searchParams.get("name");
       return json(res, state.designs[name] ? 200 : 404, state.designs[name] ?? {});
     }
-    if (p === "/__test/state") return json(res, 200, { logins: state.logins, forks: state.forks, reviews: state.reviews, sideChats: state.sideChats, iconHits: state.iconHits, prompts: state.prompts, permissionAnswers: state.permissionAnswers, permissionFeedback: state.permissionFeedback, mcpCalls: state.mcpCalls, questionAnswers: state.questionAnswers, speechRequests: state.speechRequests, mcp: state.mcp, kitOps: state.kitOps });
+    if (p === "/__test/state") return json(res, 200, { logins: state.logins, forks: state.forks, reviews: state.reviews, sideChats: state.sideChats, iconHits: state.iconHits, prompts: state.prompts, permissionAnswers: state.permissionAnswers, permissionFeedback: state.permissionFeedback, mcpCalls: state.mcpCalls, questionAnswers: state.questionAnswers, speechRequests: state.speechRequests, mcp: state.mcp, kitOps: state.kitOps, desktopPlans: state.desktopPlans, computerChanges: state.computerChanges, cancelledSessions: state.cancelledSessions });
     if (p === "/__test/seed") {
       const seed = await body(req);
       state.sessions = seed.sessions ?? [];
       state.messages = seed.messages ?? {};
+      state.workspaces = [];
+      state.computerUse = false;
+      state.computerChanges = [];
+      state.cancelledSessions = [];
+      state.desktopPlans = [];
+      state.desktopScript = seed.desktopScript ?? null;
+      state.providers = seed.providers ?? null;
+      catalog.active = catalog.selected.large = { provider: "test", model: "test-model", reasoning_effort: "low" };
       state.mcp = seed.mcp ?? [];
       state.commands = seed.commands ?? [];
       state.mcpApp = seed.mcpApp ?? null;
@@ -288,12 +309,42 @@ export async function startFakeGateway({ renderer }) {
     }
     if (p === "/api/bootstrap") return json(res, 200, { csrf: "t", instance: "i1", version: "test", server: { address: "", reachable: true, version: "test", platform: "test" }, workspaces: [] });
     if (p === "/api/projects") return json(res, 200, [{ path: "C:/demo", name: "demo" }]);
+    if (p === "/api/workspaces" && req.method === "GET") return json(res, 200, state.workspaces);
     if (p === "/api/workspaces" && req.method === "POST") {
-      return json(res, 200, { id: "ws", path: (await body(req)).path, name: "demo", connected: true, agent_ready: true, configured: true });
+      const workspace = { id: "ws", path: (await body(req)).path, name: "demo", connected: true, agent_ready: true, configured: true };
+      state.workspaces = [...state.workspaces.filter((w) => w.path !== workspace.path), workspace];
+      return json(res, 200, workspace);
     }
     if (m) {
       const tail = m[1] ?? "";
       if (req.method === "DELETE" && tail === "") return json(res, 200, {});
+      if (tail === "/computer-use") {
+        if (req.method === "POST") { state.computerUse = (await body(req)).enabled; state.computerChanges.push(state.computerUse); }
+        if (req.method === "DELETE") { state.computerUse = false; state.computerChanges.push(false); }
+        return json(res, 200, { enabled: state.computerUse, runtime: state.computerUse });
+      }
+      if (/\/sessions\/[^/]+\/desktop-plan$/.test(tail)) {
+        if (!state.computerUse) return json(res, 403, { error: "computer-use must be explicitly enabled before desktop planning" });
+        const request = await body(req);
+        const index = state.desktopPlans.length;
+        state.desktopPlans.push({ sid, prompt: request.prompt, image_bytes: Buffer.from(request.image, "base64").length, provider: catalog.active.provider, model: catalog.active.model });
+        res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
+        res.write(": ready\n\n");
+        state.desktopStreams.add(res);
+        res.on("close", () => state.desktopStreams.delete(res));
+        const script = Array.isArray(state.desktopScript) ? state.desktopScript[Math.min(index, state.desktopScript.length - 1)] : state.desktopScript;
+        if (typeof script === "string") {
+          const lines = script.split("\n");
+          let line = 0;
+          const timer = setInterval(() => {
+            if (res.destroyed) { clearInterval(timer); return; }
+            if (line < lines.length) res.write(`data: ${JSON.stringify({ type: "text", text: lines[line++] + "\n" })}\n\n`);
+            else { res.end(`data: ${JSON.stringify({ type: "done" })}\n\n`); clearInterval(timer); }
+          }, 30);
+          res.on("close", () => clearInterval(timer));
+        }
+        return;
+      }
       if (tail === "/events") {
         res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
         res.write(`data: ${JSON.stringify({ seq: state.seq, type: "hello", payload: { instance: "i1", resync: false } })}\n\n`);
@@ -306,9 +357,11 @@ export async function startFakeGateway({ renderer }) {
         return json(res, 200, q ? state.sessions.filter((s) => s.title.includes(q)) : state.sessions);
       }
       if (tail === "/sessions" && req.method === "POST") {
-        const s = session(`s${state.sessions.length + 1}`, "New Session", { prompt_tokens: 0, completion_tokens: 0 });
+        const request = await body(req);
+        const s = session(`s${state.sessions.length + 1}`, request.title || "New Session", { prompt_tokens: 0, completion_tokens: 0 });
         state.sessions.unshift(s);
         state.messages[s.id] = [];
+        emit("session", { type: "created", payload: s });
         return json(res, 200, s);
       }
       if (/\/sessions\/[^/]+\/messages$/.test(tail)) return json(res, 200, state.messages[sid] ?? []);
@@ -355,7 +408,8 @@ export async function startFakeGateway({ renderer }) {
         return json(res, 200, { id: "r1", session_id: "s1", state: "done", structured: script.structured ?? true, summary: script.summary ?? "One problem found.", model: "fake-model", findings: script.findings ?? [], started_at: 0, finished_at: 1 });
       }
       if (/\/reviews\/[^/]+$/.test(tail) && req.method === "DELETE") return json(res, 200, { id: "r1", session_id: "s1", state: "canceled", findings: [], structured: false, started_at: 0 });
-      if (/\/sessions\/[^/]+\/cancel$/.test(tail)) return json(res, 200, {});
+      if (/\/sessions\/[^/]+\/queue$/.test(tail)) return json(res, 200, {});
+      if (/\/sessions\/[^/]+\/cancel$/.test(tail)) { state.cancelledSessions.push(sid); return json(res, 200, {}); }
       if (/\/sessions\/[^/]+$/.test(tail) && req.method === "PATCH") {
         const { title } = await body(req);
         const s = state.sessions.find((x) => x.id === sid);
@@ -400,7 +454,7 @@ export async function startFakeGateway({ renderer }) {
         }
         return json(res, 200, {
           ...catalog,
-          providers: catalog.providers.map((p, idx) => (idx === 0 ? { ...p, models: [...p.models, ...state.extraModels] } : p)),
+          providers: (state.providers ?? catalog.providers).map((p, idx) => (idx === 0 ? { ...p, models: [...p.models, ...state.extraModels] } : p)),
         });
       }
       if (tail === "/settings") return json(res, 200, { session_mode: "", active_mode: "", modes: state.modes, permission_mode: "manual", auto_compact: true, auto_compact_at: 0, mcp: state.mcp, skills: [], lsp: [] });
@@ -526,6 +580,7 @@ export async function startFakeGateway({ renderer }) {
     close: () =>
       new Promise((resolve) => {
         for (const s of state.streams) s.destroy();
+        for (const s of state.desktopStreams) s.destroy();
         server.close(resolve);
         server.closeAllConnections();
       }),

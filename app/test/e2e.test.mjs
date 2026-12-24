@@ -743,17 +743,19 @@ describe("what floats stays in the window", () => {
 });
 
 describe("the context meter", () => {
-  test("hovering sums it up and clicking breaks it down", async () => {
+  test("hovering stays quiet and clicking toggles the Context page", async () => {
     await openChat();
     await page.hover(".context-ring");
-    await page.waitForSelector(".context-hover");
-    expect(await page.locator(".context-hover").innerText()).toContain("Tokens");
+    await page.waitForTimeout(250);
+    expect(await page.locator(".context-hover").count()).toBe(0);
     await page.click(".context-ring");
-    await page.waitForSelector(".context-panel");
-    await page.waitForSelector(".context-hover", { state: "detached" });
-    expect(await page.locator(".context-legend li").count()).toBeGreaterThanOrEqual(2);
-    await page.click('.context-panel [aria-label="Close"]');
-    await page.waitForSelector(".context-panel", { state: "detached" });
+    await page.waitForSelector(".ctx-tab");
+    expect(await page.locator(".panel-head .ptab-context-label").count()).toBe(1);
+    expect(await page.locator(".ctx-row").count()).toBeGreaterThan(0);
+    await page.click(".context-ring");
+    await page.waitForSelector(".ctx-tab", { state: "detached" });
+    await page.click(".context-ring");
+    await page.waitForSelector(".ctx-tab");
   });
 });
 
@@ -1014,6 +1016,27 @@ describe("the side panel", () => {
     await page.keyboard.press("Enter");
   }
 
+  /** Picks a tool from the + menu. */
+  async function addPanelTool(name) {
+    await page.click(".side-panel .ptab-add");
+    await page.waitForSelector(".panel-add-menu");
+    await page.locator(".panel-add-menu .menu-item", { hasText: name }).first().click();
+    await page.waitForSelector(".panel-add-menu", { state: "detached" });
+  }
+
+  /** Makes sure the panel is open on a browser tab, from its home or the + menu. */
+  async function openBrowserTab() {
+    if (!(await page.locator(".side-panel").count())) {
+      await page.click(toggle);
+      await page.waitForSelector(".side-panel");
+    }
+    if (!(await page.locator('input[aria-label="Search or enter URL"]').count())) {
+      if (await page.locator(".panel-home").count()) await page.click('.launch-row[data-tool="browser"]');
+      else await addPanelTool("Browser");
+      await page.waitForSelector('input[aria-label="Search or enter URL"]');
+    }
+  }
+
   test("opens and closes from the title bar, the keyboard and its close button", async () => {
     await openChat();
     expect(await page.locator(".side-panel").count()).toBe(0);
@@ -1029,16 +1052,22 @@ describe("the side panel", () => {
     await page.waitForSelector(".side-panel", { state: "detached" });
   });
 
-  test("tabs are added and closed, and closing the last one closes the panel", async () => {
+  test("the home opens tools, tabs are added and closed, and closing the last one closes the panel", async () => {
     await openChat();
     await page.click(toggle);
-    await page.waitForSelector(".side-panel");
-    await page.click('.side-panel [aria-label="New tab"]');
+    await page.waitForSelector(".panel-home");
+    expect(await page.locator(".ptab").count()).toBe(0);
+    await addPanelTool("Browser");
+    await expect.poll(() => tabTitles()).toEqual(["New tab"]);
+    await addPanelTool("Browser");
     await expect.poll(() => tabTitles()).toEqual(["New tab", "New tab"]);
     expect(await page.locator('.ptab-main[aria-current="true"]').count()).toBe(1);
     await page.locator(".ptab-close").nth(1).click();
     await expect.poll(() => tabTitles()).toEqual(["New tab"]);
     await page.locator(".ptab-close").first().click();
+    // Closing the last tab closes the panel; it must not start a tab view
+    // transition (which would flash the home page over the collapsing panel).
+    expect(await page.evaluate(() => document.documentElement.hasAttribute("data-vt"))).toBe(false);
     await page.waitForSelector(".side-panel", { state: "detached" });
   });
 
@@ -1119,7 +1148,8 @@ describe("the side panel", () => {
     await openChat();
     await page.click(toggle);
     await page.waitForSelector(".side-panel");
-    await page.click('[aria-label="Expand panel"]');
+    // Double-clicking the panel's head toggles the expanded panel.
+    await page.locator(".panel-head").dblclick({ position: { x: 380, y: 24 } });
     await page.waitForSelector(".body[data-expanded]");
     // The panel covers the sidebar too: the whole body, under the title bar.
     await expect.poll(async () => {
@@ -1129,77 +1159,91 @@ describe("the side panel", () => {
     }).toBe(0);
     expect(await page.locator(".card").getAttribute("inert")).not.toBeNull();
     expect(await page.locator(".sidebar-slot").getAttribute("inert")).not.toBeNull();
-    expect(await page.locator('[aria-label="Restore panel size"]').getAttribute("aria-pressed")).toBe("true");
+    expect(await page.locator(".side-panel").getAttribute("data-expanded")).not.toBeNull();
     expect(await page.locator(".panel-handle").count()).toBe(0);
-    await page.click('[aria-label="Restore panel size"]');
+    await page.locator(".panel-head").dblclick({ position: { x: 380, y: 24 } });
     await expect.poll(async () => Math.round(await panelWidth())).toBe(520);
     expect(await page.locator(".card").getAttribute("inert")).toBeNull();
     expect(await page.locator(".body[data-expanded]").count()).toBe(0);
   });
 
-  test("the new tab page lists the tools with their shortcuts and suggests real sites", async () => {
+  test("the panel home lists the tools with their shortcuts, and a browser tab suggests real sites", async () => {
     await openChat();
     await page.click(toggle);
-    await page.waitForSelector(".newtab");
-    expect(await page.locator(".launch-row .launch-row-name").allInnerTexts()).toEqual(["Changes", "Terminal", "Side chat", "Files", "Design", "Swarm"]);
-    expect(await page.locator(".launch-row .kbds").allTextContents()).toEqual(["CtrlShiftG", "Ctrl`", "CtrlShiftY", "CtrlP", "CtrlShiftE"]);
+    await page.waitForSelector(".panel-home");
+    expect(await page.locator(".launch-row .launch-row-name").allInnerTexts()).toEqual(["Review", "Browser", "Terminal", "Open file", "Side chat", "Context", "Jobs"]);
+    expect(await page.locator(".launch-row .kbds").allTextContents()).toEqual(["CtrlShiftG", "CtrlShiftB", "Ctrl`", "CtrlP", "CtrlShiftY", "CtrlShiftJ"]);
+    expect(await page.locator(".site-tile-name").count()).toBe(0);
+
+    await page.click('.launch-row[data-tool="browser"]');
+    await page.waitForSelector(".browser-newtab");
     expect(await page.locator(".site-tile-name").allInnerTexts()).toEqual(["GitHub", "MDN Web Docs", "Wikipedia", "Hacker News"]);
 
     await goTo(`${gateway.origin}/__test/page`);
     await page.waitForSelector('.ptab-main:has-text("Atlas test page")');
-    await page.click('.side-panel [aria-label="New tab"]');
-    await page.waitForSelector(".newtab");
+    await addPanelTool("Browser");
+    await page.waitForSelector(".browser-newtab");
     expect((await page.locator(".site-tile-name").allInnerTexts())[0]).toBe("Atlas test page");
     expect(await page.locator(".site-tile-name").count()).toBe(4);
   });
 
-  test("Changes lists the session's files with counts, a branch pill and a diff beside a filterable tree", async () => {
+  test("Review lists the last turn's files with counts and a diff beside a filterable tree", async () => {
     await openWorkChat();
     await page.click(toggle);
     await page.click('.launch-row[data-tool="changes"]');
-    await page.waitForSelector(".work-tree .tree-row");
-    expect(await tabTitles()).toEqual(["Changes"]);
-    expect(await page.locator(".work-tree .tree-name").allInnerTexts()).toEqual(["app", "main", "launch-queue.cjs", "renderer", "src", "app.tsx"]);
-    const pill = await page.locator(".work-bar .bar-pill").first().innerText();
-    expect(pill).toContain("+4");
-    expect(pill).toContain("−1");
-    // Per-file counts and a status mark.
-    expect(await page.locator('.work-tree .tree-row:has-text("launch-queue.cjs") .add').innerText()).toBe("+2");
-    expect(await page.locator('.work-tree .tree-row:has-text("launch-queue.cjs") .status-mark').getAttribute("data-status")).toBe("modified");
-    expect(await page.locator(".work-tree .file-icon").first().innerText()).toBe("JS");
-    // The first file's diff is on the left.
-    expect(await page.locator(".work-diff .diff [data-kind=add]").allInnerTexts()).toEqual(["const b = 3;", "const c = 4;"]);
-    expect(await page.locator(".work-diff .diff [data-kind=del]").allInnerTexts()).toEqual(["const b = 2;"]);
-    await page.click('.work-tree .tree-row:has-text("app.tsx")');
-    await expect.poll(() => page.locator(".work-diff .diff [data-kind=add]").allInnerTexts()).toEqual(["y", "z"]);
-    // The filter narrows the tree.
-    await page.fill(".work-filter input", "launch");
-    await expect.poll(() => page.locator(".work-tree .tree-name").allInnerTexts()).toEqual(["app", "main", "launch-queue.cjs"]);
+    await page.waitForSelector(".rw-tree .rw-row");
+    expect(await tabTitles()).toEqual(["2 files changed"]);
+    expect(await page.locator(".rw-tree .rw-name").allInnerTexts()).toEqual(["app", "main", "launch-queue.cjs", "renderer"]);
+    expect(await page.locator(".rw-side-head .rw-counts").innerText()).toMatch(/\+4\s+-1/);
+    // Per-file counts in the filter list; the file icon's kind.
+    expect(await page.locator(".rw-tree .rw-row:has-text('launch-queue.cjs') .file-icon").innerText()).toBe("JS");
+    // The first file's diff is beside the tree; deleted then added lines.
+    expect(await page.locator(".rw-diff-head .rw-diff-file").innerText()).toBe("launch-queue.cjs");
+    expect(await page.locator('.rw-dl[data-kind="add"] .rw-code').allInnerTexts()).toEqual(["const b = 3;", "const c = 4;"]);
+    expect(await page.locator('.rw-dl[data-kind="del"] .rw-code').allInnerTexts()).toEqual(["const b = 2;"]);
+    expect(await page.locator(".rw-diff-head .rw-counts").innerText()).toMatch(/\+2\s+-1/);
+    // The filter lists the match flat; Enter opens it.
+    await page.fill(".rw-filter input", "app.tsx");
+    await expect.poll(() => page.locator(".rw-tree .rw-row").count()).toBe(1);
+    expect(await page.locator(".rw-tree .rw-row .rw-name").innerText()).toContain("app.tsx");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => page.locator(".rw-diff-head .rw-diff-file").innerText()).toBe("app.tsx");
+    await expect.poll(() => page.locator('.rw-dl[data-kind="add"] .rw-code').allInnerTexts()).toEqual(["y", "z"]);
+    await page.fill(".rw-filter input", "launch");
+    await expect.poll(() => page.locator(".rw-tree .rw-row").count()).toBe(1);
+    expect(await page.locator(".rw-tree .rw-row .rw-counts").innerText()).toMatch(/\+2\s+-1/);
+    await page.keyboard.press("Enter");
+    await expect.poll(() => page.locator(".rw-diff-head .rw-diff-file").innerText()).toBe("launch-queue.cjs");
 
-    // From a closed panel the shortcut opens it on Changes.
+    // From a closed panel the shortcut opens review again.
     await page.click('[aria-label="Close panel"]');
     await page.keyboard.press("Control+Shift+g");
-    await page.waitForSelector(".work-tree .tree-row");
+    await page.waitForSelector(".rw-tree .rw-row");
   });
 
   test("Files browses the project and opens a file", async () => {
     await openChat();
     await page.keyboard.press("Control+p");
-    await page.waitForSelector(".work-tree .tree-row");
+    await page.waitForSelector(".rw-tree .rw-row");
     expect(await tabTitles()).toEqual(["Open file"]);
-    expect(await page.locator(".work-empty").innerText()).toContain("Pick a file from the workspace tree");
-    expect(await page.locator(".work-all").innerText()).toBe("All changes");
-    await page.click('.work-tree .tree-row:has-text("main.go")');
-    await page.waitForSelector(".file-code");
-    expect(await page.locator(".file-code").innerText()).toContain("package main");
+    expect(await page.locator(".rw-empty").innerText()).toContain("Select a file to open");
+    await page.click(".rw-tree .rw-row:has-text('main.go')");
+    await page.waitForSelector(".rw-codeview");
+    await expect.poll(() => page.locator(".rw-code-body").innerText()).toContain("package main");
     expect(await tabTitles()).toEqual(["main.go"]);
-    await page.click('.file-head [aria-label="Close"]');
-    await page.waitForSelector(".work-empty");
-    expect(await tabTitles()).toEqual(["Open file"]);
-    // "All changes" goes to the Changes tool.
-    await page.click(".work-all");
-    await page.waitForSelector(".work-bar .bar-pill");
-    await expect.poll(() => tabTitles()).toEqual(["Open file", "Changes"]);
+    expect(await page.locator(".rw-code-head .rw-crumb").innerText()).toContain("main.go");
+    // The tree folds away and comes back without losing the open file.
+    expect((await page.locator(".rw-side").boundingBox()).width).toBeGreaterThan(100);
+    await page.click('[aria-label="Toggle file tree"]');
+    await expect.poll(async () => Math.round((await page.locator(".rw-side").boundingBox()).width), { timeout: 3000 }).toBeLessThan(5);
+    expect(await page.locator(".rw-code-head .rw-crumb").innerText()).toContain("main.go");
+    await page.click('[aria-label="Toggle file tree"]');
+    await expect.poll(async () => Math.round((await page.locator(".rw-side").boundingBox()).width), { timeout: 3000 }).toBeGreaterThan(100);
+    // Filtering lists the match flat and Enter opens it.
+    await page.fill(".rw-filter input", "main");
+    await expect.poll(() => page.locator(".rw-tree .rw-row").count()).toBe(1);
+    await page.keyboard.press("Enter");
+    expect(await tabTitles()).toEqual(["main.go"]);
   });
 
   test.runIf(process.platform === "win32")("Terminal is a real shell in the project folder and keeps its output across tabs", async () => {
@@ -1215,8 +1259,8 @@ describe("the side panel", () => {
     await expect.poll(screen, { timeout: 20_000 }).toContain("in-atlas-e2e-project");
     expect(await screen()).toContain("atlas-42");
 
-    await page.click('.side-panel [aria-label="New tab"]');
-    await page.waitForSelector(".newtab");
+    await addPanelTool("Browser");
+    await page.waitForSelector(".browser-newtab");
     await page.locator('.ptab-main[title*="owershell"]').click();
     await page.waitForSelector(".xterm");
     expect(await screen()).toContain("atlas-42");
@@ -1232,7 +1276,7 @@ describe("the side panel", () => {
     await page.waitForSelector(".side-chat .turn");
     expect(await tabTitles()).toEqual(["Side chat"]);
     await expect.poll(async () => (await gateway.state()).sideChats).toEqual([{ from: "s1", id: "side2" }]);
-    expect(await page.locator(".side-chat .user-text").first().innerText()).toBe("Look at the files");
+    await expect.poll(() => page.locator(".side-chat .user-text").first().innerText()).toBe("Look at the files");
     // The side chat is not a chat of the sidebar.
     expect(await page.locator(".session-main").count()).toBe(1);
 
@@ -1271,8 +1315,8 @@ describe("the side panel", () => {
   test("the browser loads pages in an isolated view, with history, a title, and popups as tabs", async () => {
     await openChat();
     const before = await viewCount();
-    await page.click(toggle);
-    await page.waitForSelector(".newtab");
+    await openBrowserTab();
+    await page.waitForSelector(".browser-newtab");
     await goTo("   ");
     await goTo(`${gateway.origin}/__test/page`);
     await page.waitForSelector('.ptab-main:has-text("Atlas test page")');
@@ -1335,7 +1379,7 @@ describe("the side panel", () => {
 
   test("the page stays where it is under a menu and a popover, follows the panel's width, and lives on when the panel closes", async () => {
     await openWorkChat();
-    await page.click(toggle);
+    await openBrowserTab();
     await goTo(`${gateway.origin}/__test/page`);
     await page.waitForSelector('.ptab-main:has-text("Atlas test page")');
     await expect.poll(viewCount).toBe(1);
@@ -1397,12 +1441,11 @@ describe("the side panel", () => {
 
   test("tabs, their order and the page they show come back after a restart", async () => {
     await openChat();
-    await page.click(toggle);
+    await openBrowserTab();
     await goTo(`${gateway.origin}/__test/page`);
     await page.waitForSelector('.ptab-main:has-text("Atlas test page")');
-    await page.click('.side-panel [aria-label="New tab"]');
-    await page.click('.launch-row[data-tool="files"]');
-    await page.waitForSelector(".tree-row");
+    await addPanelTool("Open file");
+    await page.waitForSelector(".rw-row");
     await page.locator('.ptab-main:has-text("Atlas test page")').click();
     await page.waitForSelector(".web-view");
     await expect.poll(() => JSON.parse(fs.readFileSync(path.join(userData, "prefs.json"), "utf8")).ui?.panels?.[panelKey]?.tabs?.length).toBe(2);
@@ -1447,18 +1490,19 @@ describe("the side panel", () => {
     await page.mouse.click(130, 600);
     await page.waitForSelector(".summary-pop", { state: "detached" });
 
-    // The Changes row opens the Changes tab.
+    // The Changes row opens the Review tab.
     await trigger.click();
     await page.click(".summary-changes");
     await page.waitForSelector(".summary-pop", { state: "detached" });
-    await page.waitForSelector(".work-tree .tree-row");
-    expect(await tabTitles()).toEqual(["Changes"]);
+    await page.waitForSelector(".rw-tree .rw-row");
+    expect(await tabTitles()).toEqual(["2 files changed"]);
 
     // A file of the sources opens in Files.
     await trigger.click();
     await page.click('.summary-pop .summary-row:has-text("gateway.cjs")');
-    await page.waitForSelector(".file-code");
-    expect(await tabTitles()).toEqual(["Changes", "gateway.cjs"]);
+    await page.waitForSelector(".rw-code-body");
+    await expect.poll(() => page.locator(".rw-code-body").innerText()).toContain("package main");
+    expect(await tabTitles()).toEqual(["2 files changed", "gateway.cjs"]);
   });
 
   test("the summary menu, attach button and the long list of sources work", async () => {
@@ -1522,8 +1566,8 @@ describe("the side panel", () => {
     };
     expect(await audit()).toEqual([]);
     await page.click('.launch-row[data-tool="changes"]');
-    await page.waitForSelector(".work-tree .tree-row");
-    await page.locator(".work-tree .tree-row").first().click();
+    await page.waitForSelector(".rw-tree .rw-row");
+    await page.locator(".rw-tree .rw-row").first().click();
     // The diff fades in; measure it when it has settled.
     await page.waitForTimeout(600);
     expect(await audit()).toEqual([]);
@@ -1532,7 +1576,7 @@ describe("the side panel", () => {
     await page.waitForTimeout(500);
     expect(await audit()).toEqual([]);
   });
-  test("Changes: branch and upstream pills and a working toolbar; the tree folds away; the active tab is the wider one", async () => {
+  test("Review: source picker, line folding, layout controls and the tree toggle work; the active tab is the wider one", async () => {
     await openWorkChat();
     await page.click(toggle);
     // A picture in a message is a real thumbnail, never a speck beside the text.
@@ -1540,24 +1584,37 @@ describe("the side panel", () => {
     expect(thumb.width).toBeGreaterThanOrEqual(56);
     expect(thumb.height).toBeGreaterThanOrEqual(56);
     await page.click('.launch-row[data-tool="changes"]');
-    await page.waitForSelector(".work-tree .tree-row");
-    expect(await page.locator(".work-bar .bar-pill").count()).toBeGreaterThanOrEqual(2);
-    if (await page.locator(".work-bar .bar-pill-upstream").count()) expect(await page.locator(".work-bar .bar-pill-upstream").innerText()).toContain("→");
-    const tools = await page.locator(".work-tools button").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
-    expect(tools).toEqual(["Refresh", "Copy diff", "Wrap lines", "Show file in folder", "File tree"]);
-    await page.click('.work-tools [aria-label="Copy diff"]');
-    await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toContain("+const c = 4;");
-    await page.click('.work-tools [aria-label="Wrap lines"]');
-    await page.waitForSelector(".work-diff[data-wrap]");
-    const before = (await page.locator(".work-tree").boundingBox()).width;
-    await page.click('.work-tools [aria-label="File tree"]');
-    await expect.poll(async () => (await page.locator(".work-tree").boundingBox()).width, { timeout: 3000 }).toBeLessThan(5);
+    await page.waitForSelector(".rw-tree .rw-row");
+    // Line folding: the two controls remember the picked mode.
+    await page.click('[aria-label="Show all lines"]');
+    expect(await page.locator('[aria-label="Show all lines"]').getAttribute("aria-pressed")).toBe("true");
+    await page.click('[aria-label="Hide unchanged lines"]');
+    expect(await page.locator('[aria-label="Hide unchanged lines"]').getAttribute("aria-pressed")).toBe("true");
+    // Layout: unified and split are a choice kept in the toolbar.
+    await page.click('[aria-label="Unified diff"]');
+    expect(await page.locator('[aria-label="Unified diff"]').getAttribute("aria-pressed")).toBe("true");
+    await page.click('[aria-label="Split diff"]');
+    expect(await page.locator('[aria-label="Split diff"]').getAttribute("aria-pressed")).toBe("true");
+    // The tree folds away and comes back.
+    const before = (await page.locator(".rw-side").boundingBox()).width;
+    await page.click('[aria-label="Toggle file tree"]');
+    await expect.poll(async () => Math.round((await page.locator(".rw-side").boundingBox()).width), { timeout: 3000 }).toBeLessThan(5);
     expect(before).toBeGreaterThan(100);
-    await page.click('.work-tools [aria-label="File tree"]');
-    await expect.poll(async () => Math.round((await page.locator(".work-tree").boundingBox()).width)).toBeGreaterThan(100);
+    await page.click('[aria-label="Toggle file tree"]');
+    await expect.poll(async () => Math.round((await page.locator(".rw-side").boundingBox()).width), { timeout: 3000 }).toBeGreaterThan(100);
+    // With the tree shut the toolbar names the source and the file's place.
+    await page.click('[aria-label="Toggle file tree"]');
+    await expect.poll(() => page.locator(".rw-meta .rw-source").count()).toBe(1);
+    expect(await page.locator(".rw-meta .rw-source-label").innerText()).toBe("Last turn changes");
+    expect(await page.locator(".rw-meta .rw-index").innerText()).toBe("1/2");
+    await page.click('[aria-label="Toggle file tree"]');
+    // The source picker switches the review to git changes.
+    await page.click(".rw-side .rw-source");
+    await page.click('.rw-menu-item:has-text("Git changes")');
+    await expect.poll(() => page.locator(".rw-side .rw-source-label").innerText()).toBe("Git changes");
 
     // Tabs: the active one is wider than the others once they have to share.
-    for (let i = 0; i < 3; i++) await page.click(".side-panel .ptab-add");
+    for (let i = 0; i < 3; i++) await addPanelTool("Browser");
     await expect.poll(() => page.locator(".ptab").count()).toBeGreaterThanOrEqual(4);
     await page.waitForTimeout(500);
     const widths = await page.locator(".ptab").evaluateAll((els) => els.map((e) => [e.hasAttribute("data-active"), e.getBoundingClientRect().width]));
@@ -1656,10 +1713,30 @@ describe("the panel browser's features", () => {
       view.sendInputEvent({ type: "mouseDown", x, y, button: "left", clickCount: 1 });
       view.sendInputEvent({ type: "mouseUp", x, y, button: "left", clickCount: 1 });
     }, elementId);
-  async function openPage(pathname, title, options = {}) {
-    if (!options.keepPanel) {
+  /** Picks a tool from the + menu. */
+  async function addPanelTool(name) {
+    await page.click(".side-panel .ptab-add");
+    await page.waitForSelector(".panel-add-menu");
+    await page.locator(".panel-add-menu .menu-item", { hasText: name }).first().click();
+    await page.waitForSelector(".panel-add-menu", { state: "detached" });
+  }
+
+  /** Makes sure the panel is open on a browser tab, from its home or the + menu. */
+  async function openBrowserTab() {
+    if (!(await page.locator(".side-panel").count())) {
       await page.click(toggle);
       await page.waitForSelector(".side-panel");
+    }
+    if (!(await page.locator('input[aria-label="Search or enter URL"]').count())) {
+      if (await page.locator(".panel-home").count()) await page.click('.launch-row[data-tool="browser"]');
+      else await addPanelTool("Browser");
+      await page.waitForSelector('input[aria-label="Search or enter URL"]');
+    }
+  }
+
+  async function openPage(pathname, title, options = {}) {
+    if (!options.keepPanel) {
+      await openBrowserTab();
     }
     await page.fill('input[aria-label="Search or enter URL"]', `${options.origin ?? gateway.origin}${pathname}`);
     await page.keyboard.press("Enter");
@@ -1811,8 +1888,7 @@ describe("the panel browser's features", () => {
     await app.close();
     await withEnv({ ATLAS_APP_DOWNLOADS: folder }, async () => {
       await relaunch();
-      await page.click(toggle);
-      await page.waitForSelector(".side-panel");
+      await openBrowserTab();
       await page.fill('input[aria-label="Search or enter URL"]', `${gateway.origin}/__test/file`);
       await page.keyboard.press("Enter");
       await page.waitForSelector('.download-row[data-state="completed"]');
@@ -1960,8 +2036,7 @@ describe("the panel browser's features", () => {
     await app.close();
     await withEnv({ ATLAS_APP_TEST_EXTENSION_DIR: fixture }, async () => {
       await relaunch();
-      await page.click(toggle);
-      await page.waitForSelector(".side-panel");
+      await openBrowserTab();
       await page.click('[aria-label="Extensions"]');
       await page.waitForSelector(".ext-pop");
       expect(await page.locator(".ext-pop .web-pop-title").innerText()).toBe("Extensions (0)");
@@ -1983,7 +2058,7 @@ describe("the panel browser's features", () => {
       await page.waitForSelector(".ext-card");
       expect(await page.locator(".ext-card .data-title").innerText()).toContain("Atlas Test Extension");
 
-      await page.click(".side-panel .ptab-add");
+      await addPanelTool("Browser");
       await page.fill('input[aria-label="Search or enter URL"]', `${gateway.origin}/__test/page`);
       await page.keyboard.press("Enter");
       await page.waitForSelector('.ptab-main:has-text("Atlas test page")');
@@ -2032,7 +2107,7 @@ describe("the panel browser's features", () => {
     await app.close();
     await withEnv({ ATLAS_APP_TEST_EXTENSION_DIR: copy }, async () => {
       await relaunch();
-      await page.click(toggle);
+      await openBrowserTab();
       await page.click('[aria-label="Extensions"]');
       await page.click('.ext-pop .summary-row:has-text("Manage extensions")');
       await page.click('.data-head .button:has-text("Load unpacked extension")');
@@ -2153,8 +2228,7 @@ describe("the panel browser's features", () => {
     await withEnv({ ATLAS_APP_TEST_CSV: path.join(appDir, "test", "fixtures", "passwords-chrome.csv"), ATLAS_APP_TEST_NO_PROFILES: "1" }, async () => {
       await app.close();
       await relaunch();
-      await page.click(toggle);
-      await page.waitForSelector(".side-panel");
+      await openBrowserTab();
       await menu("Import cookies and passwords");
       await page.waitForSelector(".modal");
       // No other browser is looked into during a test.
@@ -2190,7 +2264,7 @@ describe("the panel browser's features", () => {
 
   test("a redirect to a forbidden address is blocked, loading ends, and the address bar shows what the view shows", async () => {
     await openChat();
-    await page.click(toggle);
+    await openBrowserTab();
     await page.fill('input[aria-label="Search or enter URL"]', `${gateway.origin}/__test/redirect`);
     await page.keyboard.press("Enter");
     // The view shows the page it could not follow, and nothing is left loading.
@@ -2277,9 +2351,9 @@ describe("the panel browser's features", () => {
     await page.click(".session-main");
     await ready();
     await page.click(toggle);
-    await page.waitForSelector(".side-panel");
-    await page.click('.side-panel [aria-label="New tab"]');
-    await expect.poll(() => JSON.parse(fs.readFileSync(path.join(userData, "prefs.json"), "utf8")).ui?.panels?.[panelKey]?.tabs?.length).toBe(2);
+    await page.waitForSelector(".panel-home");
+    await addPanelTool("Browser");
+    await expect.poll(() => JSON.parse(fs.readFileSync(path.join(userData, "prefs.json"), "utf8")).ui?.panels?.[panelKey]?.tabs?.length).toBe(1);
     const saved = JSON.parse(fs.readFileSync(path.join(userData, "prefs.json"), "utf8")).ui;
     expect(saved.panels["c:/some/other/project"]).toEqual(other);
     // The generic writer cannot overwrite the panels wholesale.
@@ -2301,11 +2375,10 @@ describe("the panel browser's features", () => {
     expect(await page.locator(".summary-section h3").allInnerTexts()).toContain("Side chats");
   });
 
-  test("Jobs has a way in from the new tab page", async () => {
+  test("Jobs has a way in from the panel home", async () => {
     await openChat();
     await page.click(toggle);
-    await page.click('.tool-cell [aria-label="More"]');
-    await page.click('.menu-item:has-text("Jobs")');
+    await page.click('.launch-row[data-tool="jobs"]');
     await expect.poll(() => tabTitles()).toEqual(["Jobs"]);
   });
 
@@ -2323,9 +2396,12 @@ describe("the panel browser's features", () => {
     expect(Math.round(panel.x + panel.width)).toBe(win.w);
     expect(Math.round(panel.y + panel.height)).toBe(win.h);
     expect(await page.locator(".side-panel").evaluate((el) => getComputedStyle(el).borderInlineStartWidth)).toBe("1px");
+    // A home with no tabs has only the + in its strip.
+    expect(await page.locator(".ptab").count()).toBe(0);
+    await page.click('.launch-row[data-tool="browser"]');
+    await page.waitForSelector(".ptab[data-active]");
     // The active tab is a bordered card; the plus follows the last tab.
     expect(await page.locator(".ptab[data-active]").evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("1px");
-    await page.click('.side-panel [aria-label="New tab"]');
     // The new tab slides in with a view transition, so the plus settles a moment later.
     await expect
       .poll(async () => {
@@ -2579,8 +2655,7 @@ describe("the panel browser's features", () => {
     await app.close();
     await withEnv({ ATLAS_APP_OFFER_TTL_MS: "1500" }, async () => {
       await relaunch();
-      await page.click(toggle);
-      await page.waitForSelector(".side-panel");
+      await openBrowserTab();
       // A page that submits by itself, with no press of the person's, makes no offer.
       await openPage("/__test/login-script", "Script login", { keepPanel: true });
       await page.waitForTimeout(3500);
@@ -2588,8 +2663,8 @@ describe("the panel browser's features", () => {
       expect(await page.evaluate(() => window.atlas.data.vault.list(""))).toHaveLength(0);
 
       // A real one is offered; answered late it is gone, and nothing is saved.
-      await page.click('.side-panel [aria-label="New tab"]');
-      await page.waitForSelector(".newtab");
+      await addPanelTool("Browser");
+      await page.waitForSelector(".browser-newtab");
       await page.waitForTimeout(400);
       await page.fill('input[aria-label="Search or enter URL"]', `${gateway.origin}/__test/login`);
       await page.keyboard.press("Enter");
@@ -2647,8 +2722,7 @@ describe("the panel browser's features", () => {
 
   test("addresses: saved encrypted, offered on an address form, filled only on the button, only visible fields, and off when switched off", async () => {
     await openChat();
-    await page.click(toggle);
-    await page.waitForSelector(".side-panel");
+    await openBrowserTab();
     await openPage("/__test/address", "Address page", { keepPanel: true });
     await menu("Passwords and autofill", "Addresses");
     await page.waitForSelector(".data-view");
@@ -2691,13 +2765,13 @@ describe("the panel browser's features", () => {
     await app.close();
     await withEnv({ ATLAS_APP_TEST_EXTENSION_DIR: fixture }, async () => {
       await relaunch();
-      await page.click(toggle);
+      await openBrowserTab();
       await page.click('[aria-label="Extensions"]');
       await page.click('.ext-pop .summary-row:has-text("Manage extensions")');
       await page.click('.data-head .button:has-text("Load unpacked extension")');
       await page.click('.modal .button:has-text("Allow and add")');
       await page.waitForSelector(".ext-card");
-      await page.click(".side-panel .ptab-add");
+      await addPanelTool("Browser");
       await page.fill('input[aria-label="Search or enter URL"]', `${gateway.origin}/__test/page`);
       await page.keyboard.press("Enter");
       await page.waitForSelector('.ptab-main:has-text("Atlas test page")');
@@ -2797,6 +2871,8 @@ describe("importing cookies from another browser", () => {
       await page.click(".session-main");
       await ready();
       await page.click('[aria-label="Toggle panel"]');
+      await page.waitForSelector(".panel-home");
+      await page.click('.launch-row[data-tool="browser"]');
       await page.click('.side-panel [aria-label="More"]');
       await page.click('.menu-item:has-text("Import cookies and passwords")');
       await page.waitForSelector(".modal select");
@@ -3101,10 +3177,9 @@ describe("the design tool", () => {
     await launch();
     await page.click(".session-main");
     await ready();
-    await page.click(toggle);
-    await page.click('.launch-row[data-tool="design"]');
+    await page.keyboard.press("Control+Shift+e");
     await page.waitForSelector(".design");
-    await page.click('[aria-label="Expand panel"]');
+    await page.locator(".panel-head").dblclick({ position: { x: 380, y: 24 } });
     await page.waitForSelector(".body[data-expanded]");
     // The panel sweeps open under a clip; clicks land once it has.
     await page.waitForFunction(() => {
@@ -3226,9 +3301,11 @@ describe("the design tool", () => {
 
     // A design write in a running chat brings the design tool forward on its file.
     await gateway.writeDesign("logo", { ...sampleDesign(), name: "Logo" });
-    await page.click('[aria-label="Restore panel size"]');
-    await page.click('.side-panel [aria-label="New tab"]');
-    await page.waitForSelector(".newtab");
+    await page.locator(".panel-head").dblclick({ position: { x: 380, y: 24 } });
+    await page.click(".side-panel .ptab-add");
+    await page.waitForSelector(".panel-add-menu");
+    await page.locator(".panel-add-menu .menu-item", { hasText: "Browser" }).first().click();
+    await page.waitForSelector(".browser-newtab");
     await gateway.emit("session_status", { session_id: "s1", busy: true });
     await gateway.emit("message", { type: "created", payload: assistantMessage("a2", "s1", [{ type: "tool_call", data: { id: "d1", name: "design_canvas", input: JSON.stringify({ action: "apply", file: "logo", ops: [] }), finished: false } }], false) });
     await page.waitForSelector(".design");

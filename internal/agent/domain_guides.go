@@ -241,7 +241,7 @@ func withDomainGuides(messages []fantasy.Message, guides []domainGuide) []fantas
 	var sb strings.Builder
 	for _, g := range guides {
 		base := skills.BuiltinPrefix + g.name + "/"
-		work, example := "3D work", base+"references/polish.md, "+base+"assets/atlas3d-qa.js"
+		work, example := "3D work", base+"references/effects.md, "+base+"references/polish.md, "+base+"references/qa.md"
 		switch {
 		case g.name == blenderGuide:
 			work, example = "Blender modelling", base+"references/surfacing.md, "+base+"references/qa.md; its scripts are installed in "+blenderToolsDir+"/"

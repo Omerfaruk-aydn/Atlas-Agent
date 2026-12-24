@@ -44,10 +44,13 @@ const blenderQAScript = "atlas_blender_qa"
 // sceneReport is a QA report seen in a tool output: window.__atlas3d.report()
 // for a web scene, the ATLAS_MESH_QA line for a Blender model.
 type sceneReport struct {
-	seq     int
-	ok      bool
-	failed  []string
-	details map[string]string
+	seq       int
+	ok        bool
+	failed    []string
+	warnings  []string
+	details   map[string]string
+	calls     int
+	triangles int
 	// zebra: the Blender QA script rendered zebra images, which show the
 	// surface defects a shaded render hides.
 	zebra bool
@@ -352,13 +355,25 @@ func parseSceneReport(text string) (sceneReport, bool) {
 		if at := strings.Index(text, `"atlas3d"`); at >= 0 {
 			if start := strings.LastIndex(text[:at], "{"); start >= 0 {
 				var raw struct {
-					Atlas3D int               `json:"atlas3d"`
-					OK      *bool             `json:"ok"`
-					Failed  []string          `json:"failed"`
-					Details map[string]string `json:"details"`
+					Atlas3D  int               `json:"atlas3d"`
+					OK       *bool             `json:"ok"`
+					Failed   []string          `json:"failed"`
+					Warnings []string          `json:"warnings"`
+					Details  map[string]string `json:"details"`
+					Renderer struct {
+						Calls     int `json:"calls"`
+						Triangles int `json:"triangles"`
+					} `json:"renderer"`
 				}
 				if err := json.NewDecoder(strings.NewReader(text[start:])).Decode(&raw); err == nil && raw.Atlas3D == 1 && raw.OK != nil {
-					return sceneReport{ok: *raw.OK && len(raw.Failed) == 0, failed: raw.Failed, details: raw.Details}, true
+					return sceneReport{
+						ok:        *raw.OK && len(raw.Failed) == 0,
+						failed:    raw.Failed,
+						warnings:  raw.Warnings,
+						details:   raw.Details,
+						calls:     raw.Renderer.Calls,
+						triangles: raw.Renderer.Triangles,
+					}, true
 				}
 			}
 		}
@@ -409,7 +424,7 @@ func (s *sceneEvidence) gaps() []string {
 			"blender --background <model>.blend --python "+blenderToolsDir+"/atlas_blender_qa.py -- --refs refs --dims L,W,H --require-ref")
 	case r == nil || r.seq < s.lastEdit:
 		gaps = append(gaps, "3D evidence: no window.__atlas3d.report() result since the last change to the scene; open the page in the browser and eval it "+
-			"(install the hook from atlas://skills/threejs-worlds/assets/atlas3d-qa.js if the page has none)")
+			"(the reference inline QA hook is in atlas://skills/threejs-worlds/references/qa.md if the page has none)")
 	case !r.ok:
 		var parts []string
 		for _, name := range r.failed {
@@ -423,6 +438,10 @@ func (s *sceneEvidence) gaps() []string {
 			prefix = "Blender evidence"
 		}
 		gaps = append(gaps, prefix+": the QA report fails "+strings.Join(parts, ", ")+"; fix them and report again")
+	}
+	if r := s.report; r != nil && !blender && r.seq >= s.lastEdit &&
+		(r.calls > threejsQABudgetCallsCap || r.triangles > threejsQABudgetTrisCap) {
+		gaps = append(gaps, fmt.Sprintf("3D evidence: the QA report renders %d draw calls / %d triangles, above the harness cap (%d calls / %d triangles); merge static meshes and instance repeats instead of raising the QA budget", r.calls, r.triangles, threejsQABudgetCallsCap, threejsQABudgetTrisCap))
 	}
 	shots := 0
 	for _, seq := range s.shots {
@@ -509,12 +528,12 @@ func (a *sessionAgent) sceneGapLines(sessionID string) []string {
 
 // sceneReviewRubric is added to the reviewer's instructions for 3D work.
 const sceneReviewRubric = `This is 3D work (a three.js/WebGL scene, world or model). Act as a strict AAA Art Director and inspect the screenshots together across 5 axes (score mentally 1-10; fail if any axis is < 7/10):
-- 1. Silhouette & Form Realism: do hero structures read as crafted multi-layered silhouettes with chamfers, arches, and secondary structural detail, OR do they look like stacked primitive boxes/cylinders/cones ("toy / programmer art")?
-- 2. PBR Surface Depth: do materials show genuine micro-detail (matched normal/roughness/AO depth, weathered stone/metal/wood variation), OR flat uniform plastic/2D fillRect cartoons?
-- 3. Lighting, Reflections & Grounding: is there directional key light + cool fill + real outdoor sky reflections (not grey indoor RoomEnvironment) + contact shadows/AO grounding objects to terrain?
-- 4. Composition & Completeness: foreground/midground/background depth, believable scale, and every element/state requested by the user visibly rendered.
-- 5. Zero Defects: no blank/crushed-black/blown-out areas, no z-fighting, no floating or sunk objects, no stretched textures, no reliance on heavy bloom/fog to hide missing geometry.
-FAIL the work immediately if the result looks like low-effort programmer art, primitive box/cylinder stacking, flat plastic textures, or stopped with 0 polish passes while clear visual flaws remain; name the exact geometry/material/lighting fix needed.`
+- 1. Silhouette & Form Realism: do hero structures read as crafted multi-layered silhouettes with chamfers, arches, and secondary structural detail, OR do they look like stacked primitive boxes/cylinders/cones ("toy / programmer art")? Are named architectural and landscape elements (gable roofs, dormers, bay windows, arcade, balustrade, tram stop, stepped cascade, pond, layered planting) actually built rather than implied?
+- 2. PBR Surface Depth & Named Effects: do materials show genuine micro-detail (matched normal/roughness/AO depth, weathered stone/metal/wood variation), OR flat uniform plastic/2D fillRect cartoons? Are the named effects placed on the correct surfaces (procedural wood grain, tile colour variation, brick offset/mortar, peeling paint, displacement cracks, splatted moss, alpha-cutout foliage, fractal branches, decals wrapped on curved surfaces, clearcoat specular streak, interior-mapped windows)? A close-up capture must prove them.
+- 3. Lighting, Reflections & Grounding: is there directional key light + cool fill + real outdoor sky reflections (not grey indoor RoomEnvironment) + contact shadows/AO grounding objects to terrain? Are atmosphere and water alive (atmospheric scattering horizon, volumetric haze, cloud shadows, planar reflection with ripple distortion, flow-map foam, caustics, mist, foam wake/ripples, emissive accents with thresholded bloom) without glow or fog hiding flat geometry?
+- 4. Composition & Completeness: foreground/midground/background depth, believable scale, clear focal hierarchy, and every element/state requested by the user visibly rendered in wide and close-up captures.
+- 5. Zero Defects: no blank/crushed-black/blown-out areas, no z-fighting, no floating or sunk objects, no stretched textures, no alpha-card sorting halos, no recursion/console errors from planar reflections, no reliance on heavy bloom/fog to hide missing geometry. Specifically reject: white/glowing window quads floating in a dark sky, bright concentric ripple circles painted on wet ground, flat crossed-plane plants, a huge uninterrupted textured wall filling the frame, a camera preset aimed at a blank wall, and a loading/splash or title HUD left over the canvas in the capture.
+FAIL the work immediately if the result looks like low-effort programmer art, primitive box/cylinder stacking, flat plastic or untextured surfaces, a "toy set" with no placed named effects, only one wide shot with no close-up, or stopped with 0 polish passes while clear visual flaws remain; name the exact geometry/material/lighting/effect-placement fix needed.`
 
 // blenderReviewRubric is added to the reviewer's instructions for a Blender
 // model.

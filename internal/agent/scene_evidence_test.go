@@ -98,6 +98,25 @@ func TestSceneEvidenceGapsFollowTheLastChange(t *testing.T) {
 	require.Contains(t, l.scene.summary(), "before the last change")
 }
 
+func TestSceneEvidenceRejectsOverBudgetQAReport(t *testing.T) {
+	t.Parallel()
+	l := &evaluatorLedger{noImages: true}
+	l.scene.active = true
+	report := `{"atlas3d":1,"ok":true,"failed":[],"warnings":[],"renderer":{"calls":763,"triangles":165514}}`
+	l.record([]fantasy.StepResult{sceneStep(writeCall("index.html"))})
+	l.record([]fantasy.StepResult{sceneStep(evalCall(report), shotCall())})
+	gaps := l.scene.gaps()
+	require.NotEmpty(t, gaps)
+	require.Contains(t, gaps[0], "763 draw calls")
+	require.Contains(t, gaps[0], "above the harness cap")
+
+	over := `{"atlas3d":1,"ok":true,"failed":[],"warnings":["budget_override"],"renderer":{"calls":12,"triangles":1000}}`
+	r, ok := parseSceneReport(over)
+	require.True(t, ok)
+	require.Equal(t, []string{"budget_override"}, r.warnings)
+	require.Equal(t, 12, r.calls)
+}
+
 func TestSceneEvidenceIsInactiveOutsideThreeDWork(t *testing.T) {
 	t.Parallel()
 	l := &evaluatorLedger{noImages: true}
@@ -157,7 +176,7 @@ func TestWithDomainGuidesSitsInTheSystemRegion(t *testing.T) {
 	text := out[2].Content[0].(fantasy.TextPart).Text
 	require.True(t, strings.HasPrefix(text, `<expertise name="threejs-worlds"`))
 	require.Contains(t, text, "BODY")
-	require.Contains(t, text, "atlas://skills/threejs-worlds/assets/atlas3d-qa.js")
+	require.Contains(t, text, "atlas://skills/threejs-worlds/references/qa.md")
 	require.Contains(t, text, "unload")
 	require.Equal(t, fantasy.MessageRoleUser, out[3].Role)
 	require.Len(t, msgs, 3, "the input is not modified")

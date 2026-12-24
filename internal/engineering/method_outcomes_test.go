@@ -198,3 +198,47 @@ func TestExportingAnEffectiveMethodMarksItEstablished(t *testing.T) {
 	require.Equal(t, "exported", methods[0].Status)
 	require.Equal(t, "exported_candidate", methods[1].Status)
 }
+
+func TestOfferedMethodOutcomesRecordOncePerTaskAutomatically(t *testing.T) {
+	t.Parallel()
+	s := NewStore(t.TempDir())
+	root := t.TempDir()
+	ctx := t.Context()
+	k, err := methodKey(root)
+	require.NoError(t, err)
+	require.NoError(t, s.Update(ctx, k, func(st *State) error {
+		st.LearnedMethods = []LearnedMethod{
+			{ID: "offered", Name: "offered", OfferedSessions: []string{"task-1"}},
+			{ID: "not-offered", Name: "other", OfferedSessions: []string{"task-2"}},
+		}
+		return nil
+	}))
+	recorded, err := s.RecordOfferedMethodOutcomes(ctx, root, "task-1", false)
+	require.NoError(t, err)
+	require.Len(t, recorded, 1)
+	require.Equal(t, "offered", recorded[0].ID)
+	require.Len(t, recorded[0].Outcomes, 1)
+	require.False(t, recorded[0].Outcomes[0].Success)
+	require.Equal(t, "task-1", recorded[0].Outcomes[0].TaskID)
+
+	// Recording again for the same task is idempotent; a method that was not
+	// offered to the task is untouched.
+	again, err := s.RecordOfferedMethodOutcomes(ctx, root, "task-1", false)
+	require.NoError(t, err)
+	require.Empty(t, again)
+	methods, err := s.LearnedMethods(ctx, root)
+	require.NoError(t, err)
+	for _, m := range methods {
+		if m.ID == "not-offered" {
+			require.Empty(t, m.Outcomes)
+		}
+		if m.ID == "offered" {
+			require.Len(t, m.Outcomes, 1)
+		}
+	}
+
+	// A success still requires verified requirements and a current aggregate
+	// completion decision, so the automatic path cannot certify a claim.
+	_, err = s.RecordOfferedMethodOutcomes(ctx, root, "task-2", true)
+	require.ErrorContains(t, err, "work contract")
+}

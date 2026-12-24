@@ -65,35 +65,8 @@ func (s *Store) RecordMethodOutcome(ctx context.Context, root, methodID, taskSes
 		return LearnedMethod{}, errors.New("an outcome needs the task session it came from")
 	}
 	if success {
-		st, err := s.Read(ctx, taskSession)
-		if err != nil {
+		if err := s.validateMethodSuccess(ctx, taskSession, taskFingerprint...); err != nil {
 			return LearnedMethod{}, err
-		}
-		if st.Work == nil {
-			return LearnedMethod{}, errors.New("no work contract recorded for this task; a success needs verified requirements")
-		}
-		user := 0
-		for _, item := range st.Work.Items {
-			if item.Origin != OriginUser || item.Status == ItemSuperseded || item.Status == ItemDeclined {
-				continue
-			}
-			user++
-			if status := EffectiveStatus(item, st.Generation); status != ItemVerified && status != ItemDelivered {
-				return LearnedMethod{}, fmt.Errorf("requirement %s is %s; a success needs every user requirement verified with current evidence", item.ID, status)
-			}
-		}
-		if user == 0 {
-			return LearnedMethod{}, errors.New("no user requirements recorded for this task; a success needs verified requirements")
-		}
-		completion, err := s.CompletionStatus(ctx, taskSession)
-		if err != nil {
-			return LearnedMethod{}, err
-		}
-		if completion == nil || completion.Verdict != "complete" {
-			return LearnedMethod{}, errors.New("a successful method outcome requires a current aggregate completion decision, including review and external effects")
-		}
-		if len(taskFingerprint) != 1 || taskFingerprint[0] == "" || taskFingerprint[0] != completion.TasksFingerprint {
-			return LearnedMethod{}, errors.New("a successful method outcome requires the current task-service fingerprint bound to the completion decision")
 		}
 	}
 	k, err := methodKey(root)
@@ -115,6 +88,85 @@ func (s *Store) RecordMethodOutcome(ctx context.Context, root, methodID, taskSes
 		return nil
 	})
 	return out, err
+}
+
+// validateMethodSuccess enforces that a success claim is backed by verified
+// user requirements and a current aggregate completion decision. It is shared
+// by explicit outcome recording and automatic post-turn outcome recording.
+func (s *Store) validateMethodSuccess(ctx context.Context, taskSession string, taskFingerprint ...string) error {
+	st, err := s.Read(ctx, taskSession)
+	if err != nil {
+		return err
+	}
+	if st.Work == nil {
+		return errors.New("no work contract recorded for this task; a success needs verified requirements")
+	}
+	user := 0
+	for _, item := range st.Work.Items {
+		if item.Origin != OriginUser || item.Status == ItemSuperseded || item.Status == ItemDeclined {
+			continue
+		}
+		user++
+		if status := EffectiveStatus(item, st.Generation); status != ItemVerified && status != ItemDelivered {
+			return fmt.Errorf("requirement %s is %s; a success needs every user requirement verified with current evidence", item.ID, status)
+		}
+	}
+	if user == 0 {
+		return errors.New("no user requirements recorded for this task; a success needs verified requirements")
+	}
+	completion, err := s.CompletionStatus(ctx, taskSession)
+	if err != nil {
+		return err
+	}
+	if completion == nil || completion.Verdict != "complete" {
+		return errors.New("a successful method outcome requires a current aggregate completion decision, including review and external effects")
+	}
+	if len(taskFingerprint) != 1 || taskFingerprint[0] == "" || taskFingerprint[0] != completion.TasksFingerprint {
+		return errors.New("a successful method outcome requires the current task-service fingerprint bound to the completion decision")
+	}
+	return nil
+}
+
+// RecordOfferedMethodOutcomes records one outcome per offered learned method
+// for taskSession that has no outcome for that task yet. The completion gate
+// calls it automatically: a complete turn records a success (validated
+// against current completion evidence), and a final withheld or blocked turn
+// records a failure. Methods are offered once per task by OfferMethods, so a
+// method's standing reflects real tasks that used it without any extra model
+// claim. Outcomes for a task are recorded at most once.
+func (s *Store) RecordOfferedMethodOutcomes(ctx context.Context, root, taskSession string, success bool, taskFingerprint ...string) ([]LearnedMethod, error) {
+	if taskSession == "" {
+		return nil, errors.New("an outcome needs the task session it came from")
+	}
+	if success {
+		if err := s.validateMethodSuccess(ctx, taskSession, taskFingerprint...); err != nil {
+			return nil, err
+		}
+	}
+	k, err := methodKey(root)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().UnixMilli()
+	var recorded []LearnedMethod
+	err = s.Update(ctx, k, func(st *State) error {
+		for i := range st.LearnedMethods {
+			m := &st.LearnedMethods[i]
+			if !slices.Contains(m.OfferedSessions, taskSession) {
+				continue
+			}
+			if slices.ContainsFunc(m.Outcomes, func(o MethodOutcome) bool { return o.TaskID == taskSession }) {
+				continue
+			}
+			m.Outcomes = append(m.Outcomes, MethodOutcome{TaskID: taskSession, Success: success, At: now})
+			if len(m.Outcomes) > 64 {
+				m.Outcomes = m.Outcomes[len(m.Outcomes)-64:]
+			}
+			recorded = append(recorded, *m)
+		}
+		return nil
+	})
+	return recorded, err
 }
 
 // MethodChoice is one learned method as offered for reuse: how much to trust

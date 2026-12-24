@@ -3,7 +3,7 @@ name: presentations
 description: Creates editable presentations with a clear narrative and verified slide layouts.
 model: presentations
 inherit_model: true
-preferred_skills: [office-presentations, artifact-templates]
+preferred_skills: [office-presentations]
 contract:
   task_types: [presentation, presentations]
   responsibilities: ['Creates editable presentations with a clear narrative and verified slide layouts.']

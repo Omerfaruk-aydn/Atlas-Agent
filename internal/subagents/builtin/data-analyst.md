@@ -3,7 +3,7 @@ name: data-analyst
 description: Analyzes datasets and produces auditable calculations, spreadsheets and charts.
 model: data-analyst
 inherit_model: true
-preferred_skills: [data-analysis, research-evidence, artifact-templates]
+preferred_skills: [data-analysis, research-evidence]
 contract:
   task_types: [data-analysis, spreadsheet, analytics]
   responsibilities: ['Analyzes datasets and produces auditable calculations, spreadsheets and charts.']

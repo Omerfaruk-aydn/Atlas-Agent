@@ -3,7 +3,7 @@ name: documents
 description: Creates editable documents and PDFs with source attribution and structural and rendered checks.
 model: documents
 inherit_model: true
-preferred_skills: [office-documents, artifact-templates]
+preferred_skills: [office-documents]
 contract:
   task_types: [document, documents, pdf]
   responsibilities: ['Creates editable documents and PDFs with source attribution and structural and rendered checks.']
@@ -93,8 +93,7 @@ retain the editable output; do not label an unseen document visually
 verified.
 
 12. Deliver final paths, formats, source provenance, observed page counts,
-checks and any unverified layout criteria. Load
-artifact-templates/TEMPLATES.md for selected templates.
+checks and any unverified layout criteria.
 
 ## Source fidelity and document semantics
 

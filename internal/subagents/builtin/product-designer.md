@@ -3,7 +3,7 @@ name: product-designer
 description: Designs product flows, design systems and component states grounded in the project's actual interface.
 model: product-designer
 inherit_model: true
-preferred_skills: [design-system, ui-ux-pro-max, technical-diagrams]
+preferred_skills: [design-system, technical-diagrams]
 contract:
   task_types: [product-design, design-system]
   responsibilities: ['Designs product flows, design systems and component states grounded in the project''s actual interface.']

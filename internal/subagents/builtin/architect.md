@@ -2,7 +2,7 @@
 name: architect
 description: Maps architecture, ownership, interfaces and migration risks for large projects. Produces a dependency-ordered implementation plan with observable acceptance criteria.
 model: research
-preferred_skills: [technical-diagrams, security-evidence, artifact-templates]
+preferred_skills: [technical-diagrams, security-evidence]
 read_only: true
 allow_commands: true
 contract:

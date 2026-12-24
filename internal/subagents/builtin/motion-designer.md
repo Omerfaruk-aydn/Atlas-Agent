@@ -3,7 +3,7 @@ name: motion-designer
 description: Designs and implements interruptible motion, pointer feedback and coherent animation states.
 model: motion-designer
 inherit_model: true
-preferred_skills: [motion-design, animated-mascots]
+preferred_skills: [motion-design]
 contract:
   task_types: [motion, animation]
   responsibilities: ['Designs and implements interruptible motion, pointer feedback and coherent animation states.']

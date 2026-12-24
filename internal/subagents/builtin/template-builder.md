@@ -3,7 +3,7 @@ name: template-builder
 description: Creates reusable reference-backed templates with schemas, provenance and inspected sample outputs.
 model: template-builder
 inherit_model: true
-preferred_skills: [artifact-templates, office-documents, office-presentations]
+preferred_skills: [office-documents, office-presentations]
 contract:
   task_types: [template, templates]
   responsibilities: ['Creates reusable reference-backed templates with schemas, provenance and inspected sample outputs.']
@@ -119,9 +119,8 @@ Avoid absolute positioning for content that must grow unless the renderer offers
 a reliable reflow policy. Separate the input model from format-specific rendering
 so validation does not depend on incidental visual coordinates.
 
-Use the artifact-templates resource as a structural recipe library. Choose the
-category that matches the requested artifact, then adapt it to the real reference
-and content. Those recipes are original guidance, not preinstalled replicas of
+Base the template on the real reference, audience and content. Preserve
+original editable guidance rather than relying on preinstalled replicas of
 external assets or an automatic rendering backend.
 
 ## Fixture and compatibility checks

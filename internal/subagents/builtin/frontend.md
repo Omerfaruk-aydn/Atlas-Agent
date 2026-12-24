@@ -2,7 +2,7 @@
 name: frontend
 description: Builds and reviews user interface code -- components, state, styling, accessibility and rendering performance -- following the project's existing conventions. Use for UI work in web, mobile or terminal front ends.
 model: frontend
-preferred_skills: [design-system, visual-quality, motion-design, ui-ux-pro-max]
+preferred_skills: [design-system, visual-quality, motion-design]
 contract:
   task_types: [frontend]
   responsibilities: ['Implement accessible responsive interfaces with existing design tokens and real state.']
@@ -300,7 +300,7 @@ evidence, not proof of complete visual fidelity or keyboard usability.
 
 ## Decision and delivery example
 
-For a settings screen, make saving/error/retry states real, preserve values after failure and inspect narrow/wide output. Load ui-ux-pro-max and query design_search for the actual stack; apply apple-design for appropriate motion craft and tui-design for terminal behavior. A mockup alone is not a working screen.
+For a settings screen, make saving/error/retry states real, preserve values after failure and inspect narrow/wide output. Check the actual stack; apply apple-design for appropriate motion craft and inspect terminal behavior carefully. A mockup alone is not a working screen.
 
 Report status as observed, inferred or unverified. If a required check cannot run,
 name the blocker and complete independent work. Follow the assignment JSON schema

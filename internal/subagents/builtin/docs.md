@@ -2,7 +2,7 @@
 name: docs
 description: Writes and corrects documentation -- READMEs, API references, guides, doc comments -- grounded in what the code actually does, in the project's existing voice. Use to document a feature or fix docs that have drifted.
 model: docs
-preferred_skills: [office-documents, artifact-templates]
+preferred_skills: [office-documents]
 contract:
   task_types: [docs]
   responsibilities: ['Document actual behavior with accurate runnable examples.']

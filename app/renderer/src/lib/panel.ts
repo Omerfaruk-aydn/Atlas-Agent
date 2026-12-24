@@ -1,7 +1,7 @@
 // What the side panel is made of, and the rules for it. Pure functions: the
 // store (stores/panel.ts) keeps the state, the components draw it.
 
-export type PanelTool = "changes" | "files" | "terminal" | "side" | "jobs" | "design" | "swarm";
+export type PanelTool = "changes" | "files" | "terminal" | "side" | "jobs" | "design" | "swarm" | "context";
 /** Views of the browser's own data, one tab each. */
 export type BrowserView = "history" | "passwords" | "extensions" | "addresses" | "settings";
 export type TabKind = "web" | PanelTool | BrowserView;
@@ -55,7 +55,7 @@ export const DEFAULT_SITES: RecentSite[] = [
   { url: "https://news.ycombinator.com/", host: "news.ycombinator.com", title: "Hacker News" },
 ];
 
-const TOOLS: ReadonlySet<string> = new Set(["changes", "files", "terminal", "side", "jobs", "design", "swarm", "history", "passwords", "extensions", "addresses", "settings"]);
+const TOOLS: ReadonlySet<string> = new Set(["changes", "files", "terminal", "side", "jobs", "design", "swarm", "context", "history", "passwords", "extensions", "addresses", "settings"]);
 
 export const emptyPanel = (): ProjectPanel => ({ open: false, width: PANEL_DEFAULT, expanded: false, tabs: [], active: "" });
 
@@ -126,9 +126,12 @@ export function sanitizePanel(raw: unknown): ProjectPanel {
       tabs.push(tab);
     }
   }
+  // A lone blank browser tab was the old "new tab page". On the panel's own
+  // home it has no tab of its own, so it opens on the home instead.
+  if (tabs.length === 1 && tabs[0]!.kind === "web" && !tabs[0]!.url && !tabs[0]!.title) tabs.length = 0;
   const width = typeof r.width === "number" && Number.isFinite(r.width) ? Math.min(2000, Math.max(PANEL_MIN, Math.round(r.width))) : PANEL_DEFAULT;
-  const active = typeof r.active === "string" && seen.has(r.active) ? r.active : (tabs[0]?.id ?? "");
-  return { open: r.open === true && tabs.length > 0, width, expanded: r.expanded === true && tabs.length > 0, tabs, active };
+  const active = typeof r.active === "string" && tabs.some((x) => x.id === r.active) ? r.active : (tabs[0]?.id ?? "");
+  return { open: r.open === true, width, expanded: r.expanded === true && tabs.length > 0, tabs, active };
 }
 
 export function sanitizeRecent(raw: unknown): RecentSite[] {

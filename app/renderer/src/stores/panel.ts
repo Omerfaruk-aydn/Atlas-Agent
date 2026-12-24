@@ -76,7 +76,7 @@ interface PanelState {
 }
 
 const initial = loadUI();
-const SIDE_KINDS: ReadonlySet<string> = new Set(["changes", "files", "jobs", "terminal", "side", "design", "swarm"]);
+const SIDE_KINDS: ReadonlySet<string> = new Set(["changes", "files", "jobs", "terminal", "side", "design", "swarm", "context"]);
 
 /** The main process merges one project's panel into the saved ones, so a window never erases another's. */
 function savePanel(key: string, panel: ProjectPanel) {
@@ -140,11 +140,8 @@ export const usePanel = create<PanelState>((set, get) => {
       edit((panel) => {
         panel.open = open;
         if (!open) panel.expanded = false;
-        if (open && panel.tabs.length === 0) {
-          const id = newTabId();
-          panel.tabs.push({ id, kind: "web" });
-          panel.active = id;
-        }
+        // The panel can stand open with no tabs: its home page lists the tools.
+        if (open && panel.tabs.length > 0 && !panel.tabs.some((x) => x.id === panel.active)) panel.active = panel.tabs[0]!.id;
       }, true);
     },
 
@@ -220,6 +217,9 @@ export const usePanel = create<PanelState>((set, get) => {
         delete live[id];
         return { live };
       });
+      // Closing the last tab also closes the panel; that is the panel's own
+      // sliding exit, not a view transition between tabs.
+      const closesPanel = current().tabs.length === 1;
       edit((panel) => {
         const at = panel.tabs.findIndex((x) => x.id === id);
         panel.tabs.splice(at, 1);
@@ -228,7 +228,7 @@ export const usePanel = create<PanelState>((set, get) => {
           panel.open = false;
           panel.expanded = false;
         }
-      });
+      }, closesPanel);
     },
 
     openTool(tool, options) {

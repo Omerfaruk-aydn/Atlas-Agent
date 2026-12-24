@@ -8,7 +8,9 @@ import type { BrowserSettings } from "../../api/types";
 import { blurGuest } from "./webviews";
 import { clampWidth, PANEL_DEFAULT, PANEL_MIN, setSearchEngine, type PanelTab } from "../../lib/panel";
 import { allChords, useKeys } from "../../lib/shortcuts";
-import { IconChat, IconClose, IconDiff, IconDriveFile, IconExpand, IconHistory, IconJobs, IconKey2, IconMapPin, IconMultitask, IconPlus, IconPuzzle, IconGear, IconPen, IconShrink, IconTerminal } from "../../primitives/icons";
+import { IconChat, IconClose, IconFolder, IconHistory, IconJobs, IconKey2, IconMapPin, IconMultitask, IconPanelRight, IconPuzzle, IconGear, IconPen, IconSummary, IconTerminal } from "../../primitives/icons";
+import { IconReview } from "./work/icons";
+import { useChanges } from "../../stores/changes";
 import { Tip } from "../../primitives/ui";
 import { useApp } from "../../stores/app";
 import { useBrowserUI } from "../../stores/browserui";
@@ -19,7 +21,10 @@ import { SideChatTab } from "./SideChatTab";
 import { SiteFavicon } from "./SiteIcon";
 import { TerminalTab } from "./TerminalTab";
 import { Jobs } from "./Tools";
+import { PanelAddMenu, PanelHome } from "./PanelHome";
 import { SwarmPanel } from "../swarm/SwarmPanel";
+import { ContextTab } from "../context/ContextTab";
+import { ContextTabLabel } from "../context/ContextTabLabel";
 import { WebTab } from "./WebTab";
 import { Changes, Files } from "./Workspace";
 
@@ -29,11 +34,12 @@ const DesignTab = lazy(() => import("../design/DesignTab").then((m) => ({ defaul
 
 function useTitle(tab: PanelTab): string {
   const live = usePanel((s) => s.live[tab.id]);
+  const changed = useChanges((s) => s.count);
   switch (tab.kind) {
     case "web":
       return live?.title || tab.title || t("panel.newTab");
     case "changes":
-      return t("rail.changes");
+      return changed > 0 ? t("rv.tabCount").replace("{0}", String(changed)) : t("rv.title");
     case "files":
       return tab.title || t("work.openFile");
     case "terminal":
@@ -46,6 +52,8 @@ function useTitle(tab: PanelTab): string {
       return tab.title || t("design.title");
     case "swarm":
       return t("swarm.title");
+    case "context":
+      return t("context.title");
     case "history":
       return t("web.history");
     case "passwords":
@@ -65,15 +73,17 @@ function TabIcon({ tab }: { tab: PanelTab }) {
     case "web":
       return <SiteFavicon src={live?.favicon} />;
     case "changes":
-      return <IconDiff />;
+      return <IconReview />;
     case "files":
-      return <IconDriveFile />;
+      return <IconFolder />;
     case "jobs":
       return <IconJobs />;
     case "design":
       return <IconPen />;
     case "swarm":
       return <IconMultitask />;
+    case "context":
+      return <IconSummary />;
     case "side":
       return <IconChat />;
     case "history":
@@ -98,8 +108,14 @@ function TabButton({ tab, active }: { tab: PanelTab; active: boolean }) {
   return (
     <div className="ptab" style={{ ["--vt-name" as string]: `ptab-${tab.id.slice(0, 12)}` }} data-active={active || undefined} data-kind={tab.kind} onAuxClick={(e) => e.button === 1 && closeTab(tab.id)}>
       <button type="button" id={`ptab-${tab.id}`} aria-current={active ? "true" : undefined} className="ptab-main" title={title} onClick={() => activate(tab.id)}>
-        <TabIcon tab={tab} />
-        <span className="ptab-title">{title}</span>
+        {tab.kind === "context" ? (
+          <ContextTabLabel title={title} />
+        ) : (
+          <>
+            <TabIcon tab={tab} />
+            <span className="ptab-title">{title}</span>
+          </>
+        )}
       </button>
       <button type="button" className="ptab-close" aria-label={`${t("panel.closeTab")}: ${title}`} onClick={() => closeTab(tab.id)}>
         <IconClose />
@@ -130,6 +146,8 @@ function Body({ tab }: { tab: PanelTab }) {
       );
     case "swarm":
       return <SwarmPanel />;
+    case "context":
+      return <ContextTab />;
     default:
       return <BrowserViews kind={tab.kind} />;
   }
@@ -263,51 +281,55 @@ function animateExpand(expanded: boolean, toggle: () => void) {
 
 export function SidePanel() {
   const panel = usePanelState();
-  const addTab = usePanel((s) => s.addTab);
   const setOpen = usePanel((s) => s.setOpen);
   const toggleStore = usePanel((s) => s.toggleExpanded);
   const toggleExpanded = () => animateExpand(panel.expanded, toggleStore);
   const keys = useKeys("rail");
   const active = panel.tabs.find((x) => x.id === panel.active) ?? panel.tabs[0];
+  // Closing the last tab closes the panel; keep drawing that tab while the
+  // panel leaves so it does not flash the home page mid-collapse.
+  const lastShown = useRef<{ tabs: PanelTab[]; active: PanelTab } | null>(null);
+  if (active) lastShown.current = { tabs: panel.tabs, active };
+  const leaving = !panel.open && panel.tabs.length === 0 ? lastShown.current : null;
+  const tabs = leaving ? leaving.tabs : panel.tabs;
+  const shown = leaving ? leaving.active : active;
 
   const onKeys = (e: ReactKeyboardEvent<HTMLElement>) => {
     if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || !(e.target as HTMLElement).classList.contains("ptab-main")) return;
-    const at = panel.tabs.findIndex((x) => x.id === active?.id);
-    const next = panel.tabs[(at + (e.key === "ArrowRight" ? 1 : -1) + panel.tabs.length) % panel.tabs.length];
+    const at = tabs.findIndex((x) => x.id === shown?.id);
+    const next = tabs[(at + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length];
     if (!next) return;
     e.preventDefault();
     usePanel.getState().activate(next.id);
     requestAnimationFrame(() => document.getElementById(`ptab-${next.id}`)?.focus());
   };
 
+  const work = shown?.kind === "changes" || shown?.kind === "files";
+
   return (
-    <aside className="side-panel" aria-label={t("panel.title")} data-expanded={panel.expanded || undefined}>
+    <aside className="side-panel" aria-label={t("panel.title")} data-expanded={panel.expanded || undefined} data-work={work || undefined}>
       {!panel.expanded && <Handle width={panel.width} />}
-      <div className="panel-head">
+      <div
+        className="panel-head"
+        onDoubleClick={(e) => {
+          if ((e.target as HTMLElement).closest("button")) return;
+          toggleExpanded();
+        }}
+      >
         <nav className="ptabs" aria-label={t("panel.tabs")} onKeyDown={onKeys}>
-          {panel.tabs.map((tab) => (
-            <TabButton key={tab.id} tab={tab} active={tab.id === active?.id} />
+          {tabs.map((tab) => (
+            <TabButton key={tab.id} tab={tab} active={tab.id === shown?.id} />
           ))}
-          <Tip label={t("panel.newTab")}>
-            <button type="button" className="icon-button ptab-add" aria-label={t("panel.newTab")} onClick={() => addTab()}>
-              <IconPlus />
-            </button>
-          </Tip>
+          <PanelAddMenu />
         </nav>
-        <span className="panel-sep" aria-hidden="true" />
-        <Tip label={panel.expanded ? t("panel.collapse") : t("panel.expand")}>
-          <button type="button" className="icon-button" data-on={panel.expanded || undefined} aria-label={panel.expanded ? t("panel.collapse") : t("panel.expand")} aria-pressed={panel.expanded} onClick={toggleExpanded}>
-            {panel.expanded ? <IconShrink /> : <IconExpand />}
-          </button>
-        </Tip>
         <Tip label={t("panel.close")} keys={keys}>
-          <button type="button" className="icon-button" aria-label={t("panel.close")} onClick={() => setOpen(false)}>
-            <IconClose />
+          <button type="button" className="icon-button panel-toggle" aria-label={t("panel.close")} onClick={() => setOpen(false)}>
+            <IconPanelRight open={panel.open} />
           </button>
         </Tip>
       </div>
-      <div className="panel-body" id="panel-body" role="region" aria-labelledby={active ? `ptab-${active.id}` : undefined}>
-        {active && <Body key={active.id} tab={active} />}
+      <div className="panel-body" id="panel-body" role={shown ? "region" : undefined} aria-labelledby={shown ? `ptab-${shown.id}` : undefined}>
+        {shown ? <Body key={shown.id} tab={shown} /> : <PanelHome />}
       </div>
       <ClearDataDialog />
       <ImportDialog />

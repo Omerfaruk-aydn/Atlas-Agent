@@ -90,7 +90,10 @@ If you installed Atlas Agent via 'go install' instead, run:
 		// still resolve to the previous package if npm's tag has not been
 		// updated yet, which would install the old binary and then fail the
 		// version check below with a misleading Windows-EPERM message.
-		installCmd, err := npmCommand(installCtx, "install", "-g", "@atlas-coder/atlas-agent@"+info.Latest)
+		// --prefer-online bypasses npm's local packument cache, which can
+		// otherwise still report the previous latest and fail with ETARGET
+		// right after the registry starts serving the new version.
+		installCmd, err := npmCommand(installCtx, "install", "-g", "--prefer-online", "@atlas-coder/atlas-agent@"+info.Latest)
 		if err != nil {
 			return err
 		}

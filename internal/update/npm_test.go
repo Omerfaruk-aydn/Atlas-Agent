@@ -12,8 +12,9 @@ import (
 func TestLatestNPMVersion(t *testing.T) {
 	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		require.Equal(t, "/@atlas-coder/atlas-agent/latest", r.URL.EscapedPath())
-		_ = json.NewEncoder(w).Encode(map[string]string{"version": "0.23.4"})
+		require.Equal(t, "/@atlas-coder/atlas-agent", r.URL.EscapedPath())
+		require.Equal(t, "application/vnd.npm.install-v1+json", r.Header.Get("Accept"))
+		_ = json.NewEncoder(w).Encode(map[string]any{"dist-tags": map[string]string{"latest": "0.23.4"}})
 	}))
 	defer server.Close()
 

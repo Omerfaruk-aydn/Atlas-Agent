@@ -48,6 +48,80 @@ type ContextPreferences struct {
 	ExcludedResults []string `json:"excluded_results,omitempty"`
 }
 
+const maxContextPayloadBytes = 8 << 20
+
+// ContextPayloadSystem is one system-role message sent with the request.
+type ContextPayloadSystem struct {
+	Role string `json:"role,omitempty"`
+	Text string `json:"text"`
+}
+
+// ContextPayloadTool is one tool definition advertised with the request.
+type ContextPayloadTool struct {
+	Name            string          `json:"name"`
+	Description     string          `json:"description,omitempty"`
+	InputSchema     json.RawMessage `json:"input_schema,omitempty"`
+	Bytes           int             `json:"bytes,omitempty"`
+	EstimatedTokens int             `json:"estimated_tokens,omitempty"`
+}
+
+// ContextPayload is the raw system and tool wire content of the last request
+// for a session. It backs the Raw context dialog; provider messages are not
+// stored here because they already live in the session history.
+type ContextPayload struct {
+	SessionID  string                 `json:"session_id"`
+	Model      string                 `json:"model"`
+	Step       int                    `json:"step"`
+	CapturedAt int64                  `json:"captured_at"`
+	Truncated  bool                   `json:"truncated,omitempty"`
+	System     []ContextPayloadSystem `json:"system"`
+	Tools      []ContextPayloadTool   `json:"tools"`
+}
+
+// SaveContextPayload stores the raw system and tool content for a session.
+func (s *Store) SaveContextPayload(ctx context.Context, id string, payload ContextPayload) error {
+	if len(payload.System) > 4096 || len(payload.Tools) > 2048 {
+		return fmt.Errorf("context payload exceeds entry bounds")
+	}
+	release, err := s.WorkflowLock(ctx, "context:"+id)
+	if err != nil {
+		return err
+	}
+	defer release()
+	record, _, err := s.ReadRecord(ctx, contextNamespace(id), "payload")
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	if len(data) > maxContextPayloadBytes {
+		return fmt.Errorf("context payload exceeds size limit")
+	}
+	_, err = s.PutRecordStrict(ctx, contextNamespace(id), "payload", record.Revision, data)
+	return err
+}
+
+// ReadContextPayload loads the last recorded raw system and tool content.
+func (s *Store) ReadContextPayload(ctx context.Context, id string) (ContextPayload, error) {
+	var payload ContextPayload
+	_, data, err := s.ReadRecord(ctx, contextNamespace(id), "payload")
+	if err != nil {
+		return payload, err
+	}
+	if len(data) > maxContextPayloadBytes {
+		return payload, fmt.Errorf("context payload exceeds bounds")
+	}
+	if err := json.Unmarshal(data, &payload); err != nil {
+		return payload, err
+	}
+	if len(payload.System) > 4096 || len(payload.Tools) > 2048 {
+		return payload, fmt.Errorf("context payload exceeds entry bounds")
+	}
+	return payload, nil
+}
+
 func contextNamespace(id string) string { return "model-context-" + Hash(id) }
 
 func (s *Store) ReadContext(ctx context.Context, id string) (ContextManifest, ContextPreferences, error) {

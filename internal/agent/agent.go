@@ -52,11 +52,15 @@ import (
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/interaction"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/lsp"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/message"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/modelrouter"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/permission"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/plancore"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/policy"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/proto"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/pubsub"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/runledger"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/session"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/speccore"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/stringext"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/vault"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/version"
@@ -267,6 +271,10 @@ type sessionAgent struct {
 	largeModel          *csync.Value[Model]
 	largeModelFallbacks *csync.Slice[Model]
 	stageModels         func(string) *Model
+	phaseRouter         *modelrouter.PhaseRouter
+	phaseRouterMu       sync.Mutex
+	phaseTokenMu        sync.Mutex
+	phaseTokens         map[string]int64
 	// fallbackCooldown is SessionAgentOptions.FallbackCooldown. *csync.Value,
 	// not a plain field, so a chat-driven change to fallback_cooldown
 	// reaches an already-running session's next turn -- see
@@ -293,8 +301,14 @@ type sessionAgent struct {
 	modeOverlay  func(sessionID string) string
 	modeRevision func(sessionID string) uint64
 	modeEnvelope func(sessionID string) string
-	sessions     session.Service
-	messages     message.Service
+	// sagePrepare selects Sage personas for a new turn, sageOverlay renders
+	// the current envelope on every step, and sageReasoning reports whether
+	// the reasoning boost applies to the session.
+	sagePrepare   func(sessionID, prompt string)
+	sageOverlay   func(sessionID string) string
+	sageReasoning func(sessionID string) bool
+	sessions      session.Service
+	messages      message.Service
 	// disableAutoSummarize and autoSummarizeAt are *csync.Value, not plain
 	// fields, so that a chat-driven config change (atlas_config) takes
 	// effect on the next turn of an already-running session instead of
@@ -473,6 +487,9 @@ type SessionAgentOptions struct {
 	ReadOnlyExecution bool
 	LargeModel        Model
 	StageModels       func(string) *Model
+	// PhaseRouter applies the cache- and latency-aware transition policy to
+	// the configured phase model roles. Nil disables phase routing.
+	PhaseRouter *modelrouter.PhaseRouter
 	// LargeModelFallbacks are tried, in order, when LargeModel keeps
 	// answering with a rate-limit/quota error. See modelChain.
 	LargeModelFallbacks []Model
@@ -556,6 +573,14 @@ type SessionAgentOptions struct {
 	// ModeEnvelope returns the formatted <mode> envelope for the session's
 	// currently active mode, or "" when running the ordinary coder prompt.
 	ModeEnvelope func(sessionID string) string
+	// SagePrepare selects the Sage personas for a new turn before its first
+	// model step.
+	SagePrepare func(sessionID, prompt string)
+	// SageOverlay renders the <sage> envelope for the session's current
+	// personas; consulted on every step so in-turn toggles apply at once.
+	SageOverlay func(sessionID string) string
+	// SageReasoning reports whether the Sage reasoning boost applies.
+	SageReasoning func(sessionID string) bool
 	// AdvisorModel is the model the advisor reviews each turn with. Nil
 	// means the advisor is disabled or has nothing to run on.
 	AdvisorModel *Model
@@ -612,6 +637,7 @@ func NewSessionAgent(
 		largeModel:             csync.NewValue(opts.LargeModel),
 		largeModelFallbacks:    csync.NewSliceFrom(opts.LargeModelFallbacks),
 		stageModels:            opts.StageModels,
+		phaseRouter:            opts.PhaseRouter,
 		fallbackCooldown:       csync.NewValue(opts.FallbackCooldown),
 		smallModelFallbacks:    csync.NewSliceFrom(opts.SmallModelFallbacks),
 		fallbackSticky:         csync.NewValue(stickyFallback{}),
@@ -627,6 +653,9 @@ func NewSessionAgent(
 		modeOverlay:            opts.ModeOverlay,
 		modeRevision:           opts.ModeRevision,
 		modeEnvelope:           opts.ModeEnvelope,
+		sagePrepare:            opts.SagePrepare,
+		sageOverlay:            opts.SageOverlay,
+		sageReasoning:          opts.SageReasoning,
 		sessions:               opts.Sessions,
 		messages:               opts.Messages,
 		disableAutoSummarize:   csync.NewValue(opts.DisableAutoSummarize),
@@ -1153,6 +1182,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 	}
 	defer finishEngineering()
 	genCtx, trace := a.beginTurnTrace(genCtx, call.SessionID)
+	trace.ledgerStart(call.Prompt)
 	defer func() { a.finishTurnTrace(trace, call.SessionID, turnStarted, retErr) }()
 	if a.taskContextConfig != nil {
 		if cfg := a.taskContextConfig.Config(); cfg.Options != nil && cfg.Options.TUI != nil {
@@ -1254,6 +1284,8 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 	if a.workingDir != "" && !a.isSubAgent {
 		dynamicContext.WriteString(tools.BrowserTaskPromptBlock(a.workingDir, call.SessionID))
 		dynamicContext.WriteString(workplan.PromptBlock(a.projectRoot(call.SessionID)))
+		dynamicContext.WriteString(plancore.PromptBlock(a.projectRoot(call.SessionID)))
+		dynamicContext.WriteString(speccore.PromptBlock(a.projectRoot(call.SessionID)))
 		dynamicContext.WriteString(a.requestChecklistBlock(call.SessionID))
 		dynamicContext.WriteString(a.strategyHintsBlock(call.SessionID))
 		if a.harnessOptions().EnvironmentEnabled() {
@@ -1460,8 +1492,12 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 		monitor.noProgressLimit = opts.NoProgressSteps
 	}
 	streamStarted := false
+	var stepStarted time.Time
 	var currentStep atomic.Int64
 	timing.mark("history")
+	if !a.isSubAgent && a.sagePrepare != nil {
+		a.sagePrepare(call.SessionID, call.Prompt)
+	}
 	result, err = agent.Stream(genCtx, fantasy.AgentStreamCall{
 		OnStepStart:      func(step int) error { trace.startStep(step); currentStep.Store(int64(step)); return nil },
 		Prompt:           a.promptWithAttachments(call.Prompt, call.Attachments),
@@ -1481,7 +1517,11 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 				return callContext, prepared, fmt.Errorf("persist previous model step: %w", stepFinishErr)
 			}
 			timing.reset()
-			a.selectWorkPhase(chain, largeModel, options.Messages, call.SessionID)
+			stepStarted = time.Now()
+			phaseManaged := a.routePhaseStep(chain, largeModel, phaseStepContext{
+				SessionID: call.SessionID, Prompt: call.Prompt, Steps: options.Steps,
+				StepNumber: options.StepNumber, ContextTokens: currentSession.PromptTokens,
+			})
 			if denied, reason := a.preInvocationDenied(callContext, call.SessionID); denied {
 				return callContext, prepared, fmt.Errorf("model request blocked by a PreInvocation hook: %s", reason)
 			}
@@ -1502,9 +1542,14 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 				return callContext, prepared, outcomeErr
 			}
 			timing.mark("outcome_block")
-			// The router picks this step's model before anything below reads
-			// chain.Current(). See model_router.go.
-			a.routeStep(call.SessionID, call.Prompt, chain, largeModel, options, currentSession.PromptTokens, promptPrefix != "")
+			// The phase policy and the fast/strong router pick this step's
+			// model before anything below reads chain.Current(). A phase
+			// route owns the step model so the two policies never fight.
+			if phaseManaged {
+				chain.Route(nil)
+			} else {
+				a.routeStep(call.SessionID, call.Prompt, chain, largeModel, options, currentSession.PromptTokens, promptPrefix != "")
+			}
 			// Fast steps only read; see fast_tier_guard.go.
 			callContext = withFastTier(callContext, a.routedFast(chain))
 			if a.harnessOptions().RewriteGuardEnabled() {
@@ -1677,6 +1722,11 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 					dyn += overlay
 				}
 			}
+			if !a.isSubAgent && a.sageOverlay != nil {
+				if block := a.sageOverlay(call.SessionID); block != "" {
+					dyn += "\n\n" + block
+				}
+			}
 			prepared.Messages = withDynamicContext(prepared.Messages, dyn)
 
 			if !a.isSubAgent && a.harnessOptions().BudgetLineEnabled() {
@@ -1837,6 +1887,9 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 				if call.lightThinking && currentStep.Load() < lightThinkingSteps {
 					prepared = a.lighterThinking(prepared, m)
 				}
+				if a.sageReasoning != nil && a.sageReasoning(call.SessionID) {
+					prepared = a.elevateReasoning(prepared, m)
+				}
 				return prepared
 			}, beforeCall: func(ctx context.Context) error {
 				if err := ctx.Err(); err != nil {
@@ -1957,6 +2010,17 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 				return getSessionErr
 			}
 			usage, estimated := fallbackStepUsage(stepMessages, stepResult, stepPalette...)
+			stepModel := chain.Current()
+			phasePromptTokens := usage.InputTokens + usage.CacheReadTokens + usage.CacheCreationTokens
+			if phasePromptTokens <= 0 {
+				phasePromptTokens = usage.TotalTokens
+			}
+			var stepDuration time.Duration
+			if !stepStarted.IsZero() {
+				stepDuration = time.Since(stepStarted)
+				stepStarted = time.Time{}
+			}
+			a.observePhaseUsage(call.SessionID, stepModel, phasePromptTokens, stepDuration)
 			// Bill whichever model actually answered this step: after a
 			// 429 failover chain.Current() differs from largeModel, and
 			// pricing the fallback's tokens at the primary's rate would
@@ -1964,6 +2028,15 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			previousCost := updatedSession.Cost
 			a.updateSessionUsage(chain.Current(), &updatedSession, usage, a.openrouterCost(stepResult.ProviderMetadata), estimated)
 			a.noteRouterStep(call.SessionID, chain, largeModel, usage, estimated)
+			ledgerProvider, ledgerModel, ledgerEffort := ledgerModelIdentity(stepModel)
+			trace.recordStep(runledger.Event{
+				Step: int(currentStep.Load()), MessageID: currentAssistant.ID,
+				Provider: ledgerProvider, Model: ledgerModel, Effort: ledgerEffort,
+				ContextTokens: phasePromptTokens, InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens,
+				CacheReadTokens: usage.CacheReadTokens, CacheWriteTokens: usage.CacheCreationTokens,
+				CostUSD: max(0, updatedSession.Cost-previousCost), DurationMS: stepDuration.Milliseconds(),
+				FinishReason: string(finishReason), ToolCalls: ledgerToolCalls(stepResult),
+			})
 			if a.engineering != nil {
 				scope := engineering.GetScope(ctx, call.SessionID)
 				// Budget bookkeeping must not discard a finished answer.

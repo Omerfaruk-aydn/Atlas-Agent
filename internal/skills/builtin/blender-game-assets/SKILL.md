@@ -13,7 +13,11 @@ what it costs. A beautiful 2-million-triangle prop with overlapping UVs is
 not game-ready. This guide is the method a technical artist follows; the
 modelling craft (references, silhouette, surfaces, fitted parts) is the
 same as in the blender-modeling guide, whose files under
-`atlas://skills/blender-modeling/` and kit functions all apply.
+`atlas://skills/blender-modeling/` and kit functions all apply. The deeper
+craft references live there too: `references/hardsurface.md` (bevels,
+booleans, subdivision, normals), `references/materials-uv.md` (PBR channels,
+ORM, UV/texel density, baking) and `references/export-qa.md` (LODs, budgets,
+collision, export presets, round-trip verification).
 
 ## Tools
 

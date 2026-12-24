@@ -4,6 +4,7 @@ description: Model detailed, accurate real-world objects (vehicles, products, pr
 compatibility: Atlas native tools and the blender tool; a Blender 4.2+ executable (found on PATH, in the usual install folders, or through ATLAS_BLENDER). Reference images may come from the user or the web.
 metadata:
   provenance: atlas-authored
+  reviewed-sources: blender-agent-skills (EL4CTEO/blender-skills, MIT), blender-to-web and blender-by-parts (cth9191, MIT), 3dviz-pro-max (viettranx, MIT), Threejs-Awesome-Graphics-Agent-Skills (scottstts, MIT), threejs-sculpt-dna (hyeonsangjeon, MIT)
 ---
 
 # blender-modeling
@@ -204,4 +205,10 @@ the rest and report the open check honestly with its numbers.
    feature with its verdict and the image that shows it, what is missing.
 
 References: `references/surfacing.md` (sections, shaping, fitted parts and
-wheels in code), `references/qa.md` (every QA check and its fix).
+wheels in code), `references/qa.md` (every QA check and its fix),
+`references/hardsurface.md` (bevels, booleans, subdivision, normals, crease
+and faceting rules, join discipline), `references/materials-uv.md` (PBR
+channel meanings, ORM packing, normal convention, UV/texel density, baking
+diagnosis, finish layers, lookdev rigs and three-view review),
+`references/export-qa.md` (scene organization, LOD/budgets, collision,
+export presets and round-trip verification).

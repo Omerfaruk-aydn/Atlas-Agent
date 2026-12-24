@@ -150,7 +150,11 @@ func (a *sessionAgent) qualitySendBack(l *evaluatorLedger, reason string) evalua
 		return evaluatorDecision{Unresolved: reason}
 	}
 	l.qualityRounds++
-	return evaluatorDecision{Continue: reason + "\nFix the implementation and rerun the same checks; do not weaken the checks."}
+	return evaluatorDecision{
+		Continue:       reason + "\nFix the implementation and rerun the same checks; do not weaken the checks.",
+		ContinueKind:   "quality",
+		ContinueReason: shortContinuationReason(reason),
+	}
 }
 
 func (a *sessionAgent) mutationCheck(ctx context.Context, id string, l *evaluatorLedger) (evaluatorDecision, bool) {

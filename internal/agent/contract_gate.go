@@ -83,6 +83,38 @@ type contractGap struct {
 	tail string
 }
 
+// contractGapReason is the short status line shown with a contract send-back.
+func contractGapReason(gaps []contractGap, problem string) string {
+	if problem != "" {
+		return shortContinuationReason(problem)
+	}
+	var notRun, stale, failed int
+	for _, gap := range gaps {
+		switch gap.kind {
+		case gapNotRun:
+			notRun++
+		case gapStale:
+			stale++
+		case gapFailed:
+			failed++
+		}
+	}
+	var parts []string
+	if notRun > 0 {
+		parts = append(parts, fmt.Sprintf("%d not run", notRun))
+	}
+	if stale > 0 {
+		parts = append(parts, fmt.Sprintf("%d stale", stale))
+	}
+	if failed > 0 {
+		parts = append(parts, fmt.Sprintf("%d failing", failed))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "Verification contract not met: " + strings.Join(parts, ", ") + "."
+}
+
 func (g contractGap) String() string {
 	switch g.kind {
 	case gapNotRun:
@@ -163,7 +195,7 @@ func (a *sessionAgent) checkContractStage(ctx context.Context, sessionID string,
 	if plan == nil {
 		if prompt := a.planlessPrompt(a.ledgerRoot(ledger), ledger); prompt != "" {
 			active = true
-			return evaluatorDecision{Continue: prompt}, true
+			return evaluatorDecision{Continue: prompt, ContinueKind: "contract", ContinueReason: "This change has no work plan verification contract."}, true
 		}
 		return evaluatorDecision{}, false
 	}
@@ -172,7 +204,7 @@ func (a *sessionAgent) checkContractStage(ctx context.Context, sessionID string,
 		key := strings.Join(problems, "\n")
 		if ledger.checkProblemsRaised != key {
 			ledger.checkProblemsRaised = key
-			return evaluatorDecision{Continue: checkProblemsPrompt(problems)}, true
+			return evaluatorDecision{Continue: checkProblemsPrompt(problems), ContinueKind: "contract", ContinueReason: "The work plan has checks that cannot run."}, true
 		}
 	}
 	requirements := plan.Requirements()
@@ -292,7 +324,11 @@ func (a *sessionAgent) sendContractBack(ctx context.Context, sessionID string, l
 		a.recordHarness(harnessmetrics.StepBack, sessionID, nil)
 	}
 	slog.Info("Verification contract sent the turn back", "session_id", sessionID, "round", ledger.contractRounds, "streak", streak)
-	return evaluatorDecision{Continue: contractContinuationPrompt(findings, escalation, ledger.contractRounds, limit)}
+	return evaluatorDecision{
+		Continue:       contractContinuationPrompt(findings, escalation, ledger.contractRounds, limit),
+		ContinueKind:   "contract",
+		ContinueReason: contractGapReason(gaps, problem),
+	}
 }
 
 const contractFlakyText = "This check has both passed and failed with no code change in between, so it is flaky: this failure may not be caused by your change. " +
@@ -398,8 +434,12 @@ func (a *sessionAgent) followUpContract(ctx context.Context, sessionID string, l
 		return evaluatorDecision{}, false
 	}
 	ledger.followUps++
-	return evaluatorDecision{Continue: "The verification contract holds. Before you report:\n\n" + strings.Join(notes, "\n\n") +
-		"\n\nThen re-run the contract and give the final report with each command and its result."}, true
+	return evaluatorDecision{
+		Continue: "The verification contract holds. Before you report:\n\n" + strings.Join(notes, "\n\n") +
+			"\n\nThen re-run the contract and give the final report with each command and its result.",
+		ContinueKind:   "contract",
+		ContinueReason: "Verification contract holds; follow-up checks requested.",
+	}, true
 }
 
 // startProbes checks out, for each newly finished feature with its own

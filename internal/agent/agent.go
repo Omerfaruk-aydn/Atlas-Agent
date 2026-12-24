@@ -100,6 +100,10 @@ type SessionAgentCall struct {
 	QueueContinuation bool
 	// internalContinuation preserves trusted user intent across automatic turns.
 	internalContinuation bool
+	// continuationKind and continuationReason label the automatic message the
+	// harness writes for the next turn, for the UI.
+	continuationKind   string
+	continuationReason string
 	// stopHookRounds counts how many times Stop hooks have already sent this
 	// request back to work; hooks.MaxStopContinuations bounds it.
 	stopHookRounds int
@@ -2361,6 +2365,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 	}
 	if prompt, ok := truncationContinuation(result, call, a.isSubAgent, evaluation.Continue != "", shouldSummarize, monitor.stoppedReason() != "", genCtx.Err() != nil); ok {
 		evaluation.Continue, evaluation.truncated = prompt, true
+		evaluation.ContinueKind, evaluation.ContinueReason = "truncation", "The reply hit the output limit; continuing."
 		evaluation.lightThinking = prompt == truncationThinkingPrompt
 		trace.record(harnessmetrics.TraceEvent{Kind: "steering", Reason: "output_truncated"})
 		a.markRequestOpen(call.SessionID, true)
@@ -2433,6 +2438,8 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 		next.Attachments, next.Accepted, next.OnComplete, next.RunID, next.acceptSeq = nil, nil, nil, "", 0
 		next.QueueContinuation = false
 		next.internalContinuation = true
+		next.continuationKind = evaluation.ContinueKind
+		next.continuationReason = evaluation.ContinueReason
 		if evaluation.stopHook {
 			next.stopHookRounds = call.stopHookRounds + 1
 		}
@@ -2461,6 +2468,12 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			next.Attachments, next.Accepted, next.OnComplete, next.RunID, next.acceptSeq = nil, nil, nil, "", 0
 			next.QueueContinuation = false
 			next.internalContinuation = true
+			next.continuationKind = "task_contract"
+			next.continuationReason = "Open task requirements still need work."
+			if decision.TaskID != "" && decision.TaskID != "shared" {
+				next.continuationKind = "browser_contract"
+				next.continuationReason = "Browser task requirements still need work."
+			}
 			queuedMessages = append(queuedMessages, next)
 			a.messageQueue.Set(call.SessionID, queuedMessages)
 		} else if decision.Open > 0 && decision.StopReason != "" {
@@ -2488,6 +2501,8 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 		next.Attachments, next.Accepted, next.OnComplete, next.RunID, next.acceptSeq = nil, nil, nil, "", 0
 		next.QueueContinuation = true
 		next.internalContinuation = true
+		next.continuationKind = "workflow_queue"
+		next.continuationReason = "Continuing with the next queued instruction."
 		queuedMessages = append(queuedMessages, next)
 		a.messageQueue.Set(call.SessionID, queuedMessages)
 	}
@@ -2926,6 +2941,13 @@ func (a *sessionAgent) createUserMessage(ctx context.Context, call SessionAgentC
 		attachmentParts = append(attachmentParts, message.BinaryContent{Path: attachment.FilePath, MIMEType: attachment.MimeType, Data: attachment.Content})
 	}
 	parts = append(parts, attachmentParts...)
+	if call.internalContinuation {
+		kind := call.continuationKind
+		if kind == "" {
+			kind = "continuation"
+		}
+		parts = append(parts, message.ContinuationContent{Kind: kind, Reason: call.continuationReason})
+	}
 	msg, err := a.messages.Create(ctx, call.SessionID, message.CreateMessageParams{
 		Role:  message.User,
 		Parts: parts,

@@ -37,6 +37,7 @@ export type Part =
   | { type: "tool_result"; data: ToolResult }
   | { type: "finish"; data: Finish }
   | { type: "shell_command"; data: { command: string; output: string; exit_code: number } }
+  | { type: "continuation"; data: { kind: string; reason?: string } }
   | { type: "image_url"; data: { url: string } }
   | { type: "binary"; data: { Path?: string; MIMEType?: string; Data?: string } };
 

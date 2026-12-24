@@ -126,6 +126,8 @@ func (a *sessionAgent) swarmIntegrationGate(_ context.Context, sessionID string,
 				"collect it with agent_result, act on its findings, then finish.",
 			authorName,
 		),
+		ContinueKind:   "swarm",
+		ContinueReason: "The integrated swarm result still needs independent verification.",
 	}, true
 }
 

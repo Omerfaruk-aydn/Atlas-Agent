@@ -116,5 +116,5 @@ func (a *sessionAgent) applyStopHooks(ctx context.Context, call SessionAgentCall
 		reason = stopHookDefaultReason
 	}
 	a.sessionTrace(call.SessionID).record(harnessmetrics.TraceEvent{Kind: "continuation", Name: event, Reason: "stop_hook"})
-	return evaluatorDecision{Continue: reason, stopHook: true}, true
+	return evaluatorDecision{Continue: reason, stopHook: true, ContinueKind: "stop_hook", ContinueReason: shortContinuationReason(reason)}, true
 }

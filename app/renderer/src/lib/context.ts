@@ -49,7 +49,7 @@ export const CONTEXT_CATEGORIES: Record<ContextCategory, { label: Key; short: Ke
   unattributed: { label: "category.unattributed", short: "category.unattributed" },
 };
 
-export type ContextItemRefKind = "part" | "summary" | "system";
+export type ContextItemRefKind = "part" | "summary" | "system" | "wire";
 
 export interface ContextItemRef {
   kind?: ContextItemRefKind;
@@ -58,6 +58,9 @@ export interface ContextItemRef {
   partID?: string;
   toolName?: string;
   source?: string;
+  /** Position in the captured wire inventory (kind "wire"). */
+  wireMessageIndex?: number;
+  wirePartIndex?: number;
 }
 
 export interface ContextItemMedia {
@@ -138,6 +141,25 @@ export interface ContextRawItem {
   item: ContextItem;
 }
 
+export interface ContextWirePart {
+  kind: "text" | "reasoning" | "tool_call" | "tool_result" | "media" | string;
+  text?: string;
+  tokens: number;
+  chars?: number;
+  tool_name?: string;
+  tool_call_id?: string;
+  is_error?: boolean;
+  media_type?: string;
+  media_bytes?: number;
+  data?: string;
+  truncated?: boolean;
+}
+
+export interface ContextWireMessage {
+  role: string;
+  parts: ContextWirePart[];
+}
+
 export interface ContextWirePayload {
   session_id?: string;
   model?: string;
@@ -146,6 +168,8 @@ export interface ContextWirePayload {
   truncated?: boolean;
   system?: { role?: string; text: string }[];
   tools?: { name: string; description?: string; input_schema?: unknown; bytes?: number; estimated_tokens?: number }[];
+  /** Messages exactly as sent in the last request, after condensation and masking. */
+  messages?: ContextWireMessage[];
   /** Estimated tokens of each tool part actually sent after masking. */
   tool_call_tokens?: Record<string, number>;
   tool_result_tokens?: Record<string, number>;
@@ -415,6 +439,11 @@ function preview(text: string, max = 56): string {
   return s.length <= max ? s : `${s.slice(0, max - 1)}…`;
 }
 
+/** Condensed step records are user messages the harness wrote in place of old steps. */
+function isCondensedText(text: string | undefined): boolean {
+  return (text ?? "").trimStart().startsWith("<condensed_steps");
+}
+
 function mimeOfDataUrl(url: string): string {
   const match = /^data:([^;,]+)/i.exec(url);
   return match?.[1]?.toLowerCase() ?? "";
@@ -522,7 +551,9 @@ export function buildContextSnapshot(input: ContextSnapshotInput): ContextSnapsh
   const measured = Math.max(0, Math.round(Number.isFinite(input.used) ? input.used : 0));
   const limit = resolveLimit(input.limit);
   const lastSummary = messages.findLastIndex((m) => m.is_summary_message);
-  const compacted = lastSummary >= 0;
+  const wireMessages = Array.isArray(wire?.messages) ? wire.messages : [];
+  const hasWireInventory = wireMessages.length > 0;
+  const compacted = lastSummary >= 0 || wireMessages.some((m) => m.parts.some((p) => p.kind === "text" && isCondensedText(p.text)));
   const included = messages.slice(Math.max(0, lastSummary));
 
   const callInfo = new Map<string, { name: string; arg: string }>();
@@ -587,6 +618,114 @@ export function buildContextSnapshot(input: ContextSnapshotInput): ContextSnapsh
     });
   };
 
+  if (hasWireInventory) {
+    // Price the request as it was actually sent: condensed records, masked
+    // tool output and filtered reasoning replace the stored history. Full
+    // persisted history would overstate the context by hundreds of percent
+    // in long sessions even though it is not what the provider received.
+    const wireCalls = new Map<string, { name: string; arg: string }>();
+    for (const m of wireMessages) {
+      for (const p of m.parts) {
+        if (p.kind !== "tool_call" || !p.tool_call_id) continue;
+        const name = p.tool_name || "tool";
+        wireCalls.set(p.tool_call_id, { name, arg: toolArg({ id: p.tool_call_id, name, input: p.text ?? "" }) });
+      }
+    }
+    for (let mi = 0; mi < wireMessages.length; mi++) {
+      const m = wireMessages[mi]!;
+      for (let pi = 0; pi < m.parts.length; pi++) {
+        const p = m.parts[pi]!;
+        const tokens = Math.round(Number(p.tokens) || 0);
+        if (!(tokens > 0)) continue;
+        const ref: ContextItemRef = { kind: "wire", wireMessageIndex: mi, wirePartIndex: pi };
+        switch (p.kind) {
+          case "text": {
+            const text = p.text ?? "";
+            const condensed = isCondensedText(text);
+            const cat: ContextCategory = condensed ? "compaction" : m.role === "system" || m.role === "tool" ? "baseline" : "chat";
+            addItem(cat, {
+              id: `wire:${mi}:${pi}`,
+              labelKey: condensed ? "context.item.condensedSteps" : undefined,
+              label: condensed ? "" : preview(text) || t("context.item.message"),
+              tokens,
+              chars: p.chars ?? text.length,
+              ref,
+            });
+            break;
+          }
+          case "reasoning":
+            addItem("reasoning", {
+              id: `wire:${mi}:${pi}`,
+              labelKey: "context.item.thinking",
+              label: "",
+              tokens,
+              chars: p.chars ?? (p.text ?? "").length,
+              ref,
+            });
+            break;
+          case "tool_call": {
+            const name = p.tool_name || "tool";
+            const info = p.tool_call_id ? wireCalls.get(p.tool_call_id) : undefined;
+            const arg = info?.arg || "";
+            addItem(contextCatForTool(name), {
+              id: `wire:${mi}:${pi}`,
+              label: `${name}${arg ? ` · ${arg}` : ""}`,
+              tokens,
+              chars: p.chars ?? (p.text ?? "").length,
+              inTok: tokens,
+              ref: { ...ref, toolName: name, partID: p.tool_call_id },
+            });
+            break;
+          }
+          case "tool_result": {
+            const callId = p.tool_call_id ?? "";
+            const info = callId ? wireCalls.get(callId) : undefined;
+            const name = p.tool_name || info?.name || "tool";
+            const arg = info?.arg || preview(p.text ?? "", 40);
+            addItem(contextCatForTool(name), {
+              id: `wire:${mi}:${pi}`,
+              label: `${name}${arg ? ` · ${arg}` : ""}`,
+              tokens,
+              chars: p.chars ?? (p.text ?? "").length,
+              outTok: tokens,
+              ref: { ...ref, toolName: name, partID: callId },
+            });
+            break;
+          }
+          case "media": {
+            const mime = (p.media_type || "application/octet-stream").toLowerCase();
+            const bytes = Math.max(0, Number(p.media_bytes) || 0);
+            const path = p.text ? baseName(p.text) : "";
+            const isImage = mime.startsWith("image/");
+            addItem("media", {
+              id: `wire:${mi}:${pi}`,
+              label: path || mime,
+              labelKey: path ? undefined : isImage ? "context.item.image" : "context.item.attachment",
+              tokens,
+              chars: p.chars ?? p.text?.length ?? 0,
+              ref,
+              media: { mime, bytes },
+            });
+            break;
+          }
+        }
+      }
+    }
+    const wireTools = wire?.tools ?? [];
+    for (let ti = 0; ti < wireTools.length; ti++) {
+      const tool = wireTools[ti];
+      if (!tool) continue;
+      const text = JSON.stringify({ name: tool.name, description: tool.description ?? "", input_schema: tool.input_schema ?? {} });
+      const tokens = tool.estimated_tokens && tool.estimated_tokens > 0 ? Math.round(tool.estimated_tokens) : estimateTokens(text);
+      addItem("baseline", {
+        id: `wire:tool:${ti}`,
+        label: tool.name || "tool",
+        tokens,
+        chars: tool.bytes ?? text.length,
+        ref: { kind: "system", source: `tool:${ti}` },
+      });
+    }
+  } else
   for (const m of included) {
     for (let pi = 0; pi < m.parts.length; pi++) {
       const p: Part = m.parts[pi]!;
@@ -762,9 +901,12 @@ export function buildContextSnapshot(input: ContextSnapshotInput): ContextSnapsh
   for (const bucket of buckets) {
     if (bucket.id === "baseline") continue;
     for (const item of bucket.items) {
-      const mid = item.ref?.messageID;
-      if (!mid) continue;
-      const idx = messageIdIndex.get(mid);
+      let idx: number | undefined;
+      if (hasWireInventory) {
+        if (item.ref?.kind === "wire") idx = item.ref.wireMessageIndex;
+      } else if (item.ref?.messageID) {
+        idx = messageIdIndex.get(item.ref.messageID);
+      }
       if (idx == null) continue;
       let entry = stats.get(idx);
       if (!entry) {
@@ -813,17 +955,33 @@ export function buildContextSnapshot(input: ContextSnapshotInput): ContextSnapsh
     afterCompaction = false;
   };
 
-  for (let mi = 0; mi < included.length; mi++) {
-    const m = included[mi]!;
-    const entry = stats.get(mi);
-    cumulative += entry?.tokens ?? 0;
-    pendingDelta += entry?.tokens ?? 0;
-    if (entry) for (const [cat, tokens] of entry.cats) pendingCats.set(cat, (pendingCats.get(cat) ?? 0) + tokens);
-    if (m.is_summary_message) afterCompaction = true;
-    if (m.role === "assistant") {
-      const switched = previousModel !== "" && m.model !== "" && m.model !== previousModel;
-      flushStep(m.model || previousModel, switched);
-      if (m.model) previousModel = m.model;
+  if (hasWireInventory) {
+    for (let mi = 0; mi < wireMessages.length; mi++) {
+      const m = wireMessages[mi]!;
+      const entry = stats.get(mi);
+      cumulative += entry?.tokens ?? 0;
+      pendingDelta += entry?.tokens ?? 0;
+      if (entry) for (const [cat, tokens] of entry.cats) pendingCats.set(cat, (pendingCats.get(cat) ?? 0) + tokens);
+      if (m.parts.some((p) => p.kind === "text" && isCondensedText(p.text))) afterCompaction = true;
+      if (m.role === "assistant") {
+        const label = wire?.model || previousModel;
+        flushStep(label, false);
+        if (label) previousModel = label;
+      }
+    }
+  } else {
+    for (let mi = 0; mi < included.length; mi++) {
+      const m = included[mi]!;
+      const entry = stats.get(mi);
+      cumulative += entry?.tokens ?? 0;
+      pendingDelta += entry?.tokens ?? 0;
+      if (entry) for (const [cat, tokens] of entry.cats) pendingCats.set(cat, (pendingCats.get(cat) ?? 0) + tokens);
+      if (m.is_summary_message) afterCompaction = true;
+      if (m.role === "assistant") {
+        const switched = previousModel !== "" && m.model !== "" && m.model !== previousModel;
+        flushStep(m.model || previousModel, switched);
+        if (m.model) previousModel = m.model;
+      }
     }
   }
   if (steps.length === 0 && cumulative > 0) {
@@ -858,7 +1016,7 @@ export function buildContextSnapshot(input: ContextSnapshotInput): ContextSnapsh
   let offsetTok = 0;
   let expandedWire = false;
   for (const item of byOrder) {
-    if (!expandedWire && wireEntries.length > 0 && item.id === "system-overhead" && item.tokens > 0) {
+    if (!hasWireInventory && !expandedWire && wireEntries.length > 0 && item.id === "system-overhead" && item.tokens > 0) {
       const allocated = distributeWireTokens(
         wireEntries.map((entry) => entry.weight),
         item.tokens,
@@ -894,12 +1052,27 @@ export function buildContextSnapshot(input: ContextSnapshotInput): ContextSnapsh
       expandedWire = true;
       continue;
     }
+    const wireRef = item.ref?.kind === "wire" ? item.ref : null;
+    const wireMessage = wireRef?.wireMessageIndex != null ? wireMessages[wireRef.wireMessageIndex] : undefined;
+    const toolSchema = item.ref?.kind === "system" && (item.ref.source ?? "").startsWith("tool:");
+    const slot: ContextRawItem["slot"] = toolSchema
+      ? "tools"
+      : item.ref?.kind === "system" || wireMessage?.role === "system"
+        ? "system"
+        : "messages";
+    const rawWire = toolSchema
+      ? `tools[${(item.ref?.source ?? "").slice("tool:".length)}]`
+      : wireRef && wireRef.wireMessageIndex != null && wireRef.wirePartIndex != null
+        ? `messages[${wireRef.wireMessageIndex}].parts[${wireRef.wirePartIndex}]`
+        : item.ref?.kind === "system"
+          ? "system[0]"
+          : wireOf(item, included);
     const raw: ContextRawItem = {
       idx: rawItems.length,
       id: item.id,
-      slot: item.ref?.kind === "system" ? "system" : "messages",
-      wire: item.ref?.kind === "system" ? "system[0]" : wireOf(item, included),
-      role: item.ref?.kind === "system" ? "system" : roleOf(item, included),
+      slot,
+      wire: rawWire,
+      role: wireMessage ? wireMessage.role : item.ref?.kind === "system" ? "system" : roleOf(item, included),
       cat: item.cat,
       label: itemLabel(item),
       tokens: item.tokens,
@@ -1308,11 +1481,85 @@ export function toolViewOf(sections: ContextToolSection[] | undefined): ContextT
   };
 }
 
+function wireText(part: ContextWirePart): string {
+  const text = part.text ?? "";
+  return truncateRaw(part.truncated ? `${text}\n\n[truncated]` : text);
+}
+
+function wireToolInfo(wireMessages: ContextWireMessage[], callId: string): { sections: ContextToolSection[]; images: ContextPartMediaPreview[] } | null {
+  let callPart: ContextWirePart | undefined;
+  let resultPart: ContextWirePart | undefined;
+  for (const m of wireMessages) {
+    for (const p of m.parts) {
+      if (p.kind === "tool_call" && p.tool_call_id === callId) callPart = p;
+      else if (p.kind === "tool_result" && p.tool_call_id === callId) resultPart = p;
+    }
+  }
+  if (!callPart && !resultPart) return null;
+  const inputRaw = callPart ? prettyJson(callPart.text ?? "") : "";
+  const outputRaw = resultPart?.text ?? "";
+  const errorRaw = resultPart?.is_error ? outputRaw : "";
+  const sections: ContextToolSection[] = [
+    { kind: "input", label: "Input", text: truncateRaw(inputRaw), tokens: estimateTokens(inputRaw) },
+    { kind: "output", label: "Output", text: truncateRaw(outputRaw), tokens: estimateTokens(outputRaw) },
+  ];
+  if (errorRaw) sections.push({ kind: "error", label: "Error", text: truncateRaw(errorRaw), tokens: estimateTokens(errorRaw) });
+  const images: ContextPartMediaPreview[] = [];
+  if (resultPart?.data && resultPart.media_type) {
+    images.push(mediaPreviewOf(resultPart.media_type, resultPart.data, callPart?.tool_name || "media"));
+  }
+  return { sections, images };
+}
+
 /** Resolves the reader pane for a raw item from loaded messages and captured wire data. */
 export function resolveContextPart(raw: ContextRawItem, messages: Message[], wire?: ContextWirePayload | null): ResolvedContextPart {
   const item = raw.item;
   const ref = item.ref ?? null;
   if (!ref) return { text: "", meta: "" };
+  if (ref.kind === "wire" && wire?.messages && ref.wireMessageIndex != null && ref.wirePartIndex != null) {
+    const message = wire.messages[ref.wireMessageIndex];
+    const part = message?.parts[ref.wirePartIndex];
+    if (!part) return { text: "", meta: "" };
+    switch (part.kind) {
+      case "text":
+        return {
+          text: wireText(part),
+          meta: message.role === "system" ? t("category.system") : message.role === "user" ? t("context.raw.userMessage") : t("context.raw.assistantMessage"),
+        };
+      case "reasoning":
+        return { text: wireText(part), meta: t("context.item.thinking") };
+      case "tool_call":
+      case "tool_result": {
+        const callId = part.tool_call_id ?? ref.partID ?? "";
+        const info = callId ? wireToolInfo(wire.messages, callId) : null;
+        if (info) {
+          const text = info.sections.map((s) => `── ${s.label.toUpperCase()} ──\n${s.text}`).join("\n\n");
+          return { text, meta: part.tool_name || ref.toolName || "tool", sections: info.sections, images: info.images.length ? info.images : undefined };
+        }
+        if (part.kind === "tool_call") {
+          const input = prettyJson(part.text ?? "");
+          return {
+            text: truncateRaw(input),
+            meta: part.tool_name || "tool",
+            sections: [
+              { kind: "input", label: "Input", text: truncateRaw(input), tokens: estimateTokens(input) },
+              { kind: "output", label: "Output", text: "", tokens: 0 },
+            ],
+          };
+        }
+        return { text: wireText(part), meta: part.tool_name || "tool" };
+      }
+      case "media": {
+        const mime = (part.media_type || "application/octet-stream").toLowerCase();
+        const bytes = Math.max(0, Number(part.media_bytes) || 0);
+        const name = part.text || mime;
+        const images = part.data ? [mediaPreviewOf(mime, part.data, name)] : undefined;
+        return { text: truncateRaw(`[${mime} · ${fmtBytes(bytes)}]`), meta: name, images };
+      }
+      default:
+        return { text: wireText(part), meta: part.kind };
+    }
+  }
   if (ref.kind === "system") {
     const source = ref.source ?? "";
     const systemMatch = /^system:(\d+)$/.exec(source);
@@ -1369,6 +1616,8 @@ export function resolveContextPart(raw: ContextRawItem, messages: Message[], wir
       const name = part.data.Path ? baseName(part.data.Path) : mime;
       return { text: truncateRaw(`[${mime} · ${fmtBytes(Math.round((part.data.Data?.length ?? 0) * 0.75))}]`), meta: name, images: [mediaPreviewOf(mime, part.data.Data ?? "", name)] };
     }
+    case "continuation":
+      return { text: truncateRaw(`${part.data.kind}${part.data.reason ? ` · ${part.data.reason}` : ""}`), meta: t("gate.title") };
     case "finish":
       return { text: truncateRaw(JSON.stringify(part.data, null, 2)), meta: "finish" };
   }

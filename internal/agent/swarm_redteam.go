@@ -1140,7 +1140,7 @@ func (a *sessionAgent) swarmRedTeamGate(_ context.Context, sessionID string, _ *
 		Outcome: "send_back",
 		Reason:  assessment.Reason,
 	})
-	return evaluatorDecision{Continue: assessment.Message}, true
+	return evaluatorDecision{Continue: assessment.Message, ContinueKind: "swarm", ContinueReason: shortContinuationReason(assessment.Message)}, true
 }
 
 // swarmRedTeamSatisfied reports whether sessionID satisfies red-team rules

@@ -253,7 +253,11 @@ func (a *sessionAgent) runProductGate(ctx context.Context, sessionID string, opt
 		return evaluatorDecision{Unresolved: productUnresolved(report, threshold)}, true, note
 	}
 	a.recordHarness(harnessProductSentBack, sessionID, map[string]string{"round": fmt.Sprint(round + 1)})
-	return evaluatorDecision{Continue: report.FixPrompt(threshold, round+1, limit)}, true, note
+	return evaluatorDecision{
+		Continue:       report.FixPrompt(threshold, round+1, limit),
+		ContinueKind:   "product_verify",
+		ContinueReason: "Product verification found issues to fix.",
+	}, true, note
 }
 
 // productSendBack turns a setup problem into the agent's next instruction,
@@ -264,7 +268,11 @@ func (a *sessionAgent) productSendBack(sessionID string, round, limit int, promp
 		return evaluatorDecision{Unresolved: "Product verification could not run:\n" + prompt}, true, ""
 	}
 	a.recordHarness(harnessProductSentBack, sessionID, map[string]string{"round": fmt.Sprint(round + 1), "setup": "true"})
-	return evaluatorDecision{Continue: prompt}, true, ""
+	return evaluatorDecision{
+		Continue:       prompt,
+		ContinueKind:   "product_verify",
+		ContinueReason: "Product verification needs setup before it can run.",
+	}, true, ""
 }
 
 // productUnresolved is the text that ends the turn when findings remain.

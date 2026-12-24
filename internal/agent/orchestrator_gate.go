@@ -85,5 +85,9 @@ func workersDecision(state workerState, l *evaluatorLedger) (evaluatorDecision, 
 	sb.WriteString("Do not finish yet. Call agent_result with wait=true and no id to collect the next answer, once per worker, " +
 		"and act on each one. Stop a worker you no longer need with agent_result cancel=true. " +
 		"Report only after every worker is collected and the integrated result is verified.")
-	return evaluatorDecision{Continue: sb.String()}, true
+	return evaluatorDecision{
+		Continue:       sb.String(),
+		ContinueKind:   "workers",
+		ContinueReason: "Delegated workers still need to be collected.",
+	}, true
 }

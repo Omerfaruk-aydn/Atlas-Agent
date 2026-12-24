@@ -416,7 +416,15 @@ func (a *sessionAgent) reviewDiff(sessionID string, ledger *evaluatorLedger) (de
 		a.recordHarness(harnessmetrics.Leftovers, sessionID, map[string]string{"findings": fmt.Sprint(len(newLeftovers))})
 	}
 	slog.Info("Diff guard sent the turn back", "session_id", sessionID, "weakened", len(newWeakened), "leftovers", len(newLeftovers))
-	return evaluatorDecision{Continue: diffGuardPrompt(newWeakened, newLeftovers)}, true
+	reason := "Changed files need cleanup or justification."
+	if len(newWeakened) > 0 && len(newLeftovers) > 0 {
+		reason = fmt.Sprintf("Diff guard: %d weakened check(s) and %d leftover(s) to address.", len(newWeakened), len(newLeftovers))
+	} else if len(newWeakened) > 0 {
+		reason = fmt.Sprintf("Diff guard: %d weakened check(s) to justify or restore.", len(newWeakened))
+	} else if len(newLeftovers) > 0 {
+		reason = fmt.Sprintf("Diff guard: %d leftover(s) to clean up or explain.", len(newLeftovers))
+	}
+	return evaluatorDecision{Continue: diffGuardPrompt(newWeakened, newLeftovers), ContinueKind: "diff_guard", ContinueReason: reason}, true
 }
 
 func diffGuardPrompt(weakened, leftovers []string) string {

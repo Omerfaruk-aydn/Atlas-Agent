@@ -24,9 +24,17 @@ export interface Source {
   title: string;
 }
 
+/** Marks a user-role message Atlas wrote itself as an automatic continuation. */
+export interface TurnContinuation {
+  kind: string;
+  reason: string;
+}
+
 export interface Turn {
   id: string;
   user?: Message;
+  /** Set when the turn starts from a gate's automatic continuation, not a typed message. */
+  continuation?: TurnContinuation;
   messages: Message[];
   steps: Step[];
   startedAt: number;
@@ -39,6 +47,14 @@ export interface Turn {
   sources: Source[];
   tools: number;
   model: string;
+}
+
+export function continuationOf(m: Message | undefined): TurnContinuation | null {
+  if (!m) return null;
+  for (const p of m.parts) {
+    if (p.type === "continuation") return { kind: p.data.kind || "continuation", reason: p.data.reason ?? "" };
+  }
+  return null;
 }
 
 export interface PlanFallback {
@@ -201,6 +217,7 @@ export function buildTurns(messages: Message[]): Turn[] {
   }
   return groups.map((group) => {
     const first = group[0];
+    const continuation = first.role === "user" ? continuationOf(first) : null;
     const steps = groupParallel(buildSteps(group));
     let finish: Turn["finish"];
     let fallback: PlanFallback | undefined;
@@ -218,6 +235,7 @@ export function buildTurns(messages: Message[]): Turn[] {
     return {
       id: first.id,
       user: first.role === "user" ? first : undefined,
+      continuation: continuation ?? undefined,
       messages: group,
       steps,
       startedAt: toMs(first.created_at),
@@ -237,7 +255,10 @@ export function buildTurns(messages: Message[]): Turn[] {
 export function turnPreview(turn: Turn): { title: string; body: string } {
   const plain = (text: string) => text.replace(/[`*_#>]/g, "").replace(/\s+/g, " ").trim();
   const answer = turn.steps.findLast((s) => s.kind === "text");
-  return { title: plain(turn.user ? userText(turn.user) : ""), body: answer?.kind === "text" ? plain(answer.text) : "" };
+  const title = turn.continuation
+    ? plain(turn.continuation.reason || (turn.user ? userText(turn.user) : ""))
+    : plain(turn.user ? userText(turn.user) : "");
+  return { title, body: answer?.kind === "text" ? plain(answer.text) : "" };
 }
 
 /** Index of the first step of the closing answer: the text after the last tool. */

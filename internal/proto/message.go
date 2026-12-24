@@ -192,6 +192,15 @@ type ShellCommand struct {
 
 func (ShellCommand) isPart() {}
 
+// Continuation marks a user-role message written by Atlas itself as an
+// automatic continuation of the current turn, not typed by the person.
+type Continuation struct {
+	Kind   string `json:"kind"`
+	Reason string `json:"reason,omitempty"`
+}
+
+func (Continuation) isPart() {}
+
 // MarshalJSON implements the [json.Marshaler] interface.
 func (m Message) MarshalJSON() ([]byte, error) {
 	parts, err := MarshalParts(m.Parts)
@@ -523,6 +532,7 @@ const (
 	toolResultType   partType = "tool_result"
 	finishType       partType = "finish"
 	shellCommandType partType = "shell_command"
+	continuationType partType = "continuation"
 )
 
 type partWrapper struct {
@@ -554,6 +564,8 @@ func MarshalParts(parts []ContentPart) ([]byte, error) {
 			typ = finishType
 		case ShellCommand:
 			typ = shellCommandType
+		case Continuation:
+			typ = continuationType
 		default:
 			return nil, fmt.Errorf("unknown part type: %T", part)
 		}
@@ -631,6 +643,12 @@ func UnmarshalParts(data []byte) ([]ContentPart, error) {
 			parts = append(parts, part)
 		case shellCommandType:
 			part := ShellCommand{}
+			if err := json.Unmarshal(wrapper.Data, &part); err != nil {
+				return nil, err
+			}
+			parts = append(parts, part)
+		case continuationType:
+			part := Continuation{}
 			if err := json.Unmarshal(wrapper.Data, &part); err != nil {
 				return nil, err
 			}

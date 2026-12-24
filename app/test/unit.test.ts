@@ -188,6 +188,22 @@ describe("buildTurns", () => {
     expect(turns[1].summary).toBe(true);
   });
 
+  test("marks an automatic continuation turn without changing the prompt words", () => {
+    const auto: Message = {
+      ...base,
+      id: "auto",
+      role: "user",
+      parts: [text("The verification contract is not met."), { type: "continuation", data: { kind: "contract", reason: "Verification contract not met: 1 stale." } }],
+    };
+    const turns = buildTurns([user("u1", "a"), assistant("a1", [text("b")]), auto, assistant("a2", [text("c")])]);
+    const turn = turns[0]!;
+    const autoTurn = turns[1]!;
+    expect(turn.continuation).toBeUndefined();
+    expect(autoTurn.continuation).toEqual({ kind: "contract", reason: "Verification contract not met: 1 stale." });
+    expect(autoTurn.user?.id).toBe("auto");
+    expect(turnPreview(autoTurn).title).toContain("1 stale");
+  });
+
   test("a command the person ran is a step of its own turn", () => {
     const shell: Message = { ...base, id: "u", role: "user", parts: [{ type: "shell_command", data: { command: "ls", output: "a.txt", exit_code: 0 } }] };
     const [turn] = buildTurns([shell]);
@@ -471,6 +487,49 @@ describe("context analysis", () => {
     expect(files.estTok).toBe(112);
     expect(files.items.map((it) => it.tokens)).toEqual([100, 12]);
     expect(snapshot.reconcile.kind).toBe("under");
+  });
+
+  test("sent wire inventory prices the condensed request, not the full stored history", () => {
+    const persisted = [
+      user("u1", "old prompt"),
+      assistant("a1", [text("old answer"), { type: "reasoning", data: { thinking: "r".repeat(20_000) } }, call("old", "view"), result("old", "x".repeat(40_000))]),
+      user("u2", "recent"),
+    ];
+    const wire = {
+      session_id: "s1",
+      model: "provider/model",
+      step: 8,
+      captured_at: 1,
+      system: [{ role: "system", text: "System prompt" }],
+      tools: [{ name: "view", description: "View a file", input_schema: { type: "object" }, bytes: 100, estimated_tokens: 25 }],
+      messages: [
+        { role: "user", parts: [{ kind: "text", text: '<condensed_steps steps="1">old</condensed_steps>', tokens: 12, chars: 45 }] },
+        {
+          role: "assistant",
+          parts: [
+            { kind: "reasoning", text: "short", tokens: 5, chars: 5 },
+            { kind: "text", text: "answer", tokens: 3, chars: 6 },
+            { kind: "tool_call", tool_call_id: "c2", tool_name: "bash", text: '{"command":"ls"}', tokens: 8, chars: 16 },
+          ],
+        },
+        { role: "tool", parts: [{ kind: "tool_result", tool_call_id: "c2", tool_name: "bash", text: "ok", tokens: 2, chars: 2 }] },
+        { role: "user", parts: [{ kind: "text", text: "recent", tokens: 2, chars: 6 }] },
+      ],
+    };
+    const total = 12 + 5 + 3 + 8 + 2 + 2 + 25;
+    const snapshot = buildContextSnapshot({ sid: "s1", messages: persisted, used: total + 10, limit: 10_000, wire });
+    expect(snapshot.reconcile.kind).toBe("under");
+    expect(snapshot.compacted).toBe(true);
+    expect(snapshot.buckets.find((b) => b.id === "compaction")?.estTok).toBe(12);
+    expect(snapshot.buckets.find((b) => b.id === "shell")?.estTok).toBe(10);
+    expect(snapshot.buckets.find((b) => b.id === "baseline")?.estTok).toBe(35);
+    expect(snapshot.buckets.reduce((sum, b) => sum + b.estTok, 0)).toBe(total + 10);
+    const raw = snapshot.rawItems.find((it) => it.id === "wire:0:0")!;
+    expect(raw.slot).toBe("messages");
+    expect(resolveContextPart(raw, persisted, wire).text).toContain("<condensed_steps");
+    const toolRaw = snapshot.rawItems.find((it) => it.id === "wire:tool:0")!;
+    expect(toolRaw.slot).toBe("tools");
+    expect(resolveContextPart(toolRaw, persisted, wire).meta).toBe("view");
   });
 
   test("captured wire content expands into system and tool parts with raw text", () => {

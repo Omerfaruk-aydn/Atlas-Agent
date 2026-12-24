@@ -767,6 +767,38 @@ func TestCreateUserMessage_RetainsAllAttachments(t *testing.T) {
 	require.Equal(t, "photo.png", binaryParts[1].Path)
 }
 
+func TestCreateUserMessage_MarksAutomaticContinuation(t *testing.T) {
+	env := testEnv(t)
+	sa := testSessionAgent(env, nil, nil, "test prompt")
+	agent := sa.(*sessionAgent)
+
+	ctx := t.Context()
+	sess, err := env.sessions.Create(ctx, "test")
+	require.NoError(t, err)
+
+	msg, err := agent.createUserMessage(ctx, SessionAgentCall{
+		SessionID:            sess.ID,
+		Prompt:               "Verification contract not met.",
+		internalContinuation: true,
+		continuationKind:     "contract",
+		continuationReason:   "Verification contract not met: 1 stale.",
+	})
+	require.NoError(t, err)
+
+	reloaded, err := env.messages.Get(ctx, msg.ID)
+	require.NoError(t, err)
+	marker, ok := reloaded.Continuation()
+	require.True(t, ok, "automatic continuations must be distinguishable from typed user messages")
+	require.Equal(t, "contract", marker.Kind)
+	require.Contains(t, marker.Reason, "1 stale")
+	require.Equal(t, "Verification contract not met.", reloaded.Content().Text)
+
+	// The marker is UI metadata and must not be sent to the model.
+	history := reloaded.ToAIMessage()
+	require.Len(t, history, 1)
+	require.Len(t, history[0].Content, 1)
+}
+
 func TestPreparePrompt_OrphanedToolUse(t *testing.T) {
 	env := testEnv(t)
 	sa := testSessionAgent(env, nil, nil, "test prompt")

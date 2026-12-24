@@ -1625,6 +1625,8 @@ func protoToMessage(m proto.Message) message.Message {
 				Output:   v.Output,
 				ExitCode: v.ExitCode,
 			})
+		case proto.Continuation:
+			msg.Parts = append(msg.Parts, message.ContinuationContent{Kind: v.Kind, Reason: v.Reason})
 		}
 	}
 

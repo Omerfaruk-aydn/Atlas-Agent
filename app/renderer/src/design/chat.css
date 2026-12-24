@@ -103,6 +103,45 @@
 .question { animation: panel-up var(--atlas-dur-move) var(--atlas-ease-enter) backwards; animation-delay: calc(var(--i, 0) * 70ms); }
 .question-step { color: var(--atlas-ink-3); font-size: var(--atlas-text-small); margin-block-end: var(--atlas-space-1); }
 
+/* ── Automatic gate continuation notice ──────────────────────────────── */
+.gate-note {
+  border-radius: var(--atlas-radius-md);
+  background: var(--atlas-surface-1);
+  box-shadow: inset 0 0 0 1px var(--atlas-line-1);
+  padding: var(--atlas-space-2) var(--atlas-space-3);
+}
+.gate-note-row { display: flex; align-items: center; gap: var(--atlas-space-2); min-inline-size: 0; }
+.gate-note-icon { flex: none; display: inline-grid; place-items: center; color: var(--atlas-ink-3); }
+.gate-note-icon svg { inline-size: 14px; block-size: 14px; }
+.gate-note-kicker {
+  flex: none; color: var(--atlas-ink-2); font-size: var(--atlas-text-small);
+  font-weight: var(--atlas-weight-semibold); letter-spacing: 0.01em;
+}
+.gate-note-kind { flex: none; color: var(--atlas-ink-3); font-size: var(--atlas-text-small); }
+.gate-note-kind::before { content: "·"; margin-inline-end: var(--atlas-space-2); }
+.gate-note-reason {
+  flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--atlas-ink-3); font-size: var(--atlas-text-small);
+}
+.gate-note-toggle {
+  flex: none; display: inline-flex; align-items: center; gap: var(--atlas-space-1);
+  padding: 2px var(--atlas-space-1_5); border-radius: var(--atlas-radius-sm);
+  color: var(--atlas-ink-3); font-size: var(--atlas-text-small); white-space: nowrap;
+  transition: background-color var(--atlas-dur-fast) var(--atlas-ease-standard), color var(--atlas-dur-fast) var(--atlas-ease-standard);
+}
+.gate-note-toggle:hover, .gate-note-toggle:focus-visible { background: var(--atlas-hover); color: var(--atlas-ink); }
+.gate-note-toggle .chevron { inline-size: 12px; block-size: 12px; transition: transform var(--atlas-dur-base) var(--atlas-ease-standard); }
+.gate-note-toggle[aria-expanded="true"] .chevron { transform: rotate(180deg); }
+.gate-note-body {
+  margin-block-start: var(--atlas-space-2); padding-block-start: var(--atlas-space-2);
+  border-block-start: 1px solid var(--atlas-line-1);
+  color: var(--atlas-ink-2); font-size: var(--atlas-text-ui); line-height: var(--atlas-lh-ui-loose);
+  white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+}
+@media (max-width: 620px) {
+  .gate-note-reason { display: none; }
+}
+
 /* ── Connection state in the title bar ───────────────────────────────── */
 .conn-note { display: inline-flex; align-items: center; gap: var(--atlas-space-2); color: var(--atlas-warning); font-size: var(--atlas-text-small); animation: fade-in var(--atlas-dur-base) var(--atlas-ease-out) both; }
 

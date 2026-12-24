@@ -156,9 +156,13 @@ func (a *sessionAgent) reviewPlan(ctx context.Context, sessionID string, ledger 
 		slog.Warn("Failed to save work plan state", "error", err)
 		return fail("review findings could not be saved")
 	}
-	return evaluatorDecision{Continue: "A reviewer with a fresh context read your work plan before the work goes further and found problems:\n\n" +
-		strings.TrimSpace(findings) + "\n\nRevise " + workplan.Dir + "/" + workplan.PlanFile + " where a finding holds and say briefly why where it does not. " +
-		"Then continue the work against the revised plan."}, true
+	return evaluatorDecision{
+		Continue: "A reviewer with a fresh context read your work plan before the work goes further and found problems:\n\n" +
+			strings.TrimSpace(findings) + "\n\nRevise " + workplan.Dir + "/" + workplan.PlanFile + " where a finding holds and say briefly why where it does not. " +
+			"Then continue the work against the revised plan.",
+		ContinueKind:   "plan_review",
+		ContinueReason: "The plan reviewer found problems to fix first.",
+	}, true
 }
 
 // reviewModel picks the model for independent reviews: the evaluator's,

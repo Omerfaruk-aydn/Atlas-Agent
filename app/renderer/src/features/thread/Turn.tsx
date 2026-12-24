@@ -8,8 +8,8 @@ import { clock, duration } from "../../lib/format";
 import { lang, t } from "../../lib/i18n";
 import { SideScope } from "../../lib/scope";
 import { category } from "../../lib/tools";
-import { finalTextStart, toolCalls, userAttachments, userFiles, userText, type PlanFallback, type Step, type Turn, type UserFile } from "../../lib/turns";
-import { IconAlert, IconChevron, IconFile, IconPencil, IconRewind } from "../../primitives/icons";
+import { finalTextStart, toolCalls, userAttachments, userFiles, userText, type PlanFallback, type Step, type Turn, type TurnContinuation, type UserFile } from "../../lib/turns";
+import { IconAlert, IconChevron, IconFile, IconPencil, IconRewind, IconShield } from "../../primitives/icons";
 import { Collapse, Shimmer, ThinkingDots, useElapsed } from "../../primitives/motion";
 import { Pop, Tip } from "../../primitives/ui";
 import { useApp } from "../../stores/app";
@@ -232,6 +232,59 @@ export function UserBubble({ text, files = [], pendingFiles = 0, enter, message 
   );
 }
 
+const GATE_KINDS = new Set([
+  "contract",
+  "diff_guard",
+  "plan_review",
+  "review",
+  "checklist",
+  "stop_hook",
+  "quality",
+  "workers",
+  "product_verify",
+  "swarm",
+  "truncation",
+  "task_contract",
+  "browser_contract",
+  "workflow_queue",
+  "continuation",
+]);
+
+function gateTitle(kind: string): string {
+  if (GATE_KINDS.has(kind)) return t(`gate.kind.${kind}` as Parameters<typeof t>[0]);
+  return t("gate.kind.continuation");
+}
+
+/** An automatic gate continuation: shown as a labelled notice, not the user's bubble. */
+function ContinuationNote({ continuation, text }: { continuation: TurnContinuation; text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="gate-note" role="note">
+      <div className="gate-note-row">
+        <span className="gate-note-icon" aria-hidden="true">
+          <IconShield />
+        </span>
+        <span className="gate-note-kicker">{t("gate.title")}</span>
+        <span className="gate-note-kind">{gateTitle(continuation.kind)}</span>
+        <span className="gate-note-reason" title={continuation.reason || undefined}>
+          {continuation.reason || t("gate.reasonFallback")}
+        </span>
+        {text && (
+          <button type="button" className="gate-note-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {t(open ? "gate.hideDetails" : "gate.showDetails")}
+            <IconChevron className="chevron" />
+          </button>
+        )}
+      </div>
+      {text && (
+        <Collapse open={open}>
+          {open && <div className="gate-note-body">{text}</div>}
+        </Collapse>
+      )}
+    </div>
+  );
+}
+
 export function Working({ from }: { from: number }) {
   const elapsed = useElapsed(from);
   return (
@@ -324,7 +377,7 @@ function TurnMeta({ turn, worked, last }: { turn: Turn; worked: number; last: bo
         <MessageActions
           messageId={closing.id}
           markdown={answer}
-          onRegenerate={last && prompt && !busy ? () => void send(prompt) : undefined}
+          onRegenerate={last && prompt && !busy && !turn.continuation ? () => void send(prompt) : undefined}
           onBranch={!busy && !side ? () => void branchFrom(closing.id) : undefined}
         />
       )}
@@ -432,7 +485,10 @@ function TurnBase({ turn, index, active, last, waiting, unfoldAll }: TurnProps) 
 
   return (
     <section className="turn" data-turn={index} data-just-finished={justFinished || undefined}>
-      {turn.user && userText(turn.user) && <UserBubble text={userText(turn.user)} files={userFiles(turn.user)} message={active || side ? undefined : turn.user} />}
+      {turn.user && turn.continuation && <ContinuationNote continuation={turn.continuation} text={userText(turn.user)} />}
+      {turn.user && !turn.continuation && userText(turn.user) && (
+        <UserBubble text={userText(turn.user)} files={userFiles(turn.user)} message={active || side ? undefined : turn.user} />
+      )}
       <div className="turn-body">
         {foldable ? (
           <>

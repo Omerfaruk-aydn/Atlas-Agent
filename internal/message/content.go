@@ -178,6 +178,27 @@ type ShellCommand struct {
 
 func (ShellCommand) isPart() {}
 
+// ContinuationContent marks a user-role message that Atlas wrote itself as an
+// automatic continuation of the current turn, such as a completion-gate
+// send-back. Kind names the gate and Reason is a short explanation for the
+// UI; the person never typed this message.
+type ContinuationContent struct {
+	Kind   string `json:"kind"`
+	Reason string `json:"reason,omitempty"`
+}
+
+func (ContinuationContent) isPart() {}
+
+// Continuation returns the message's continuation marker, if it has one.
+func (m *Message) Continuation() (ContinuationContent, bool) {
+	for _, part := range m.Parts {
+		if c, ok := part.(ContinuationContent); ok {
+			return c, true
+		}
+	}
+	return ContinuationContent{}, false
+}
+
 // HasShellCommand reports whether the message contains any ShellCommand parts.
 func (m *Message) HasShellCommand() bool {
 	for _, part := range m.Parts {

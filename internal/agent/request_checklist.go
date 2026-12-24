@@ -164,7 +164,11 @@ func (a *sessionAgent) confirmChecklist(sessionID string, ledger *evaluatorLedge
 		fmt.Fprintf(&b, "%d. %s\n", i+1, item)
 	}
 	b.WriteString("\nFor any part that is not done yet, do it now. Then give the final report with one line per part: done, with the file or command that shows it, or not done and why.")
-	return evaluatorDecision{Continue: b.String()}, true
+	return evaluatorDecision{
+		Continue:       b.String(),
+		ContinueKind:   "checklist",
+		ContinueReason: "Confirm each part of the request is covered.",
+	}, true
 }
 
 var unmetRequirementPattern = regexp.MustCompile(`(?i)^\s*-\s*\[(missing|partial)\]\s*(.+)$`)

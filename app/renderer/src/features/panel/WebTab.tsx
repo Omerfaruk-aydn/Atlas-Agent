@@ -75,7 +75,8 @@ export function WebTab({ tab, active }: { tab: PanelTab; active: boolean }) {
   // The guest's own address, or, while it has none (blank, or a load that was stopped), the one the tab was sent to.
   const address = live?.url || tab.url || "";
   // The pill shows the host; the whole address only while it is being edited.
-  const shown = draft ?? (isWebUrl(address) ? hostOf(address) : address);
+  const [editing, setEditing] = useState(false);
+  const shown = editing ? (draft ?? address) : (draft ?? (isWebUrl(address) ? hostOf(address) : address));
   const page = isWebUrl(address);
 
   return (
@@ -110,7 +111,9 @@ export function WebTab({ tab, active }: { tab: PanelTab; active: boolean }) {
           className="address"
           onSubmit={(e) => {
             e.preventDefault();
-            go(shown);
+            // Read the field itself: the controlled draft may still be one
+            // render behind when the person types and presses Enter quickly.
+            go(input.current?.value ?? shown);
           }}
         >
           {live?.device && (
@@ -129,13 +132,18 @@ export function WebTab({ tab, active }: { tab: PanelTab; active: boolean }) {
             onChange={(e) => setDraft(e.target.value)}
             onFocus={(e) => {
               const el = e.currentTarget;
-              // The whole address is there, and selected, before anything is typed.
-              flushSync(() => setDraft(address));
+              // The whole address is there, and selected, before anything is
+              // typed; a late focus never overwrites what was already typed.
+              flushSync(() => setEditing(true));
               el.select();
             }}
-            onBlur={() => setDraft(null)}
+            onBlur={() => {
+              setEditing(false);
+              setDraft(null);
+            }}
             onKeyDown={(e) => {
               if (e.key === "Escape") {
+                setEditing(false);
                 setDraft(null);
                 e.currentTarget.blur();
               }

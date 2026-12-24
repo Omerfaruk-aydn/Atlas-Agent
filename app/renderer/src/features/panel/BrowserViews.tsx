@@ -20,11 +20,12 @@ export function permLabel(name: string): string {
   return label ? `${label} (${name})` : name;
 }
 
-export function HistoryView() {
+export function HistoryView({ onOpen }: { onOpen?: (url: string) => void } = {}) {
   const [query, setQuery] = useState("");
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [confirm, setConfirm] = useState(false);
-  const openUrl = usePanel((s) => s.openUrl);
+  const panelOpenUrl = usePanel((s) => s.openUrl);
+  const openUrl = onOpen ?? panelOpenUrl;
   const load = useCallback((q: string) => void window.atlas?.data.history.search(q, 500).then(setEntries), []);
   useEffect(() => load(""), [load]);
   useDebounced(query, 150, load);
@@ -277,7 +278,7 @@ function PermissionList({ preview }: { preview: Pick<ExtensionPreview, "permissi
   );
 }
 
-export function ExtensionsView() {
+export function ExtensionsView({ onVisitStore }: { onVisitStore?: () => void } = {}) {
   const [items, setItems] = useState<ExtensionInfo[]>([]);
   const [store, setStore] = useState({ ready: false, error: "" });
   const [preview, setPreview] = useState<ExtensionPreview | null>(null);
@@ -317,7 +318,7 @@ export function ExtensionsView() {
         <IconPuzzle />
         <h2>{t("web.extensions")}</h2>
         <span className="data-spacer" />
-        <button type="button" className="button" onClick={() => usePanel.getState().openUrl("https://chromewebstore.google.com/")}>
+        <button type="button" className="button" onClick={() => (onVisitStore ? onVisitStore() : usePanel.getState().openUrl("https://chromewebstore.google.com/"))}>
           <IconExternal />
           {t("web.visitStore")}
         </button>

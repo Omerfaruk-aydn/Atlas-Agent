@@ -1,0 +1,33 @@
+{
+  "id": "debug-investigation",
+  "version": 1,
+  "parameters": [{"name": "issue", "type": "string", "required": true}],
+  "steps": [
+    {
+      "id": "intake",
+      "role": "debug",
+      "prompt": "Capture and start investigating ${issue} in the workspace debug lab. Create a persistent case with debug_case action new (title, summary, severity, language, component, environment, revision, repro_command, trigger, expected, actual and exact error text/stack trace). Run debug_run action environment and either analyze (error text or workspace file) or logs to attach hashed evidence and detect failure signals and project frames. Read the matching debug_results reference topic: symptoms, checks, discriminating experiments and pitfalls. Do not invent a cause; record what is observed and what is still unknown.",
+      "owned_paths": [".atlas/debug"],
+      "criteria": ["A debug case exists with a stable B-... signature and the exact symptom recorded", "At least one hashed evidence id and the relevant reference playbook were reviewed", "Observations, open questions and blockers are separated honestly"]
+    },
+    {
+      "id": "localize",
+      "role": "debug",
+      "prompt": "Narrow the root cause for ${issue}. Add 1-3 falsifiable hypotheses with debug_case action hypothesis_add including prediction and a discriminating experiment. Run the cheapest separating experiments with debug_run: repro (bounded command with expected_exit and/or failure_marker), git (rank suspect commits and blame failing lines), bisect (clean-tree git bisect with a deterministic failure predicate) and dap (import an existing debug_investigate investigation) when the case has stack files, history or a live debugger session. Use debugger or debug_investigate for live state when needed and import the result. Inspect debug_results show/run, decide each hypothesis with hypothesis_decide using evidence ids, and record ruled-out explanations as notes.",
+      "depends_on": ["intake"],
+      "owned_paths": [".atlas/debug"],
+      "criteria": ["Each supported/refuted hypothesis cites recorded evidence ids and a reasoning summary", "Reproduction, git/bisect or DAP evidence distinguishes competing explanations", "The established mechanism is stated as file:line/function plus why that state arises, not a category"]
+    },
+    {
+      "id": "fix-verify",
+      "role": "debug",
+      "prompt": "For ${issue}, record the confirmed root cause with debug_case action rootcause_set (summary, mechanism, category, file, line, function, commit, causal chain and evidence ids) only if the evidence proves it; otherwise keep it unconfirmed and report remaining uncertainty. Record the minimal fix with fix_set (files, regression test, applied) that corrects the mechanism at its owning boundary rather than suppressing the symptom. Verify with debug_run action verify against the original reproducer or regression command, ensuring the exit code matches, the failure marker is absent and the old failure signature does not reappear. Produce the final report with debug_results action report (md/html/json) and summarize root cause, evidence, fix, verification, blast radius and unresolved items.",
+      "depends_on": ["localize"],
+      "owned_paths": [".atlas/debug", "reports"],
+      "criteria": ["Root cause is confirmed only with evidence-backed mechanism or explicitly left unconfirmed", "Fix addresses the owning boundary and includes a regression check", "Verification runs the original failure predicate and the report separates observed, inferred and unverified statements"]
+    }
+  ],
+  "requirements": [
+    {"id": "investigation", "description": "Evidence-backed root cause, minimal fix and verification for ${issue}", "step_ids": ["intake", "localize", "fix-verify"]}
+  ]
+}

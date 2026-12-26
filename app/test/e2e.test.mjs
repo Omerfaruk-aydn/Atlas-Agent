@@ -2458,13 +2458,21 @@ describe("the panel browser's features", () => {
     await page.click('[aria-label="Close panel"]');
     await page.click('.thread-head [aria-label="Open side panel"]');
     await page.waitForSelector(".side-panel");
+    // The panel column glides open over a couple of hundred milliseconds; let
+    // the layout settle so the popover is measured against a still trigger.
+    await page.waitForFunction(() => (document.querySelector(".body")?.getAnimations().length ?? 0) === 0);
     // The summary popover sits under its toggle, right-aligned, and the toggle stays lit.
     await page.click('button[aria-label="Chat summary"]');
     await page.waitForSelector(".summary-pop");
     const toggleBox = await page.locator('button[aria-label="Chat summary"]').boundingBox();
+    await expect
+      .poll(async () => {
+        const box = await page.locator(".summary-pop").boundingBox();
+        return Math.abs(box.x + box.width - (toggleBox.x + toggleBox.width));
+      })
+      .toBeLessThan(16);
     const pop = await page.locator(".summary-pop").boundingBox();
     expect(pop.y).toBeGreaterThan(toggleBox.y + toggleBox.height);
-    expect(Math.abs(pop.x + pop.width - (toggleBox.x + toggleBox.width))).toBeLessThan(16);
     expect(await page.locator('button[aria-label="Chat summary"]').getAttribute("data-on")).not.toBeNull();
     await page.keyboard.press("Escape");
     // Dragged as wide as it goes, the thread keeps 320px and the composer drops its labels.

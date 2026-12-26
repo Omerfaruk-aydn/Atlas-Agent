@@ -11,7 +11,27 @@
 // secret it is handed comes from the main process only for the page's own
 // exact origin.
 
-const { ipcRenderer } = require("electron");
+const { ipcRenderer, webFrame } = require("electron");
+
+// The panel browser grants no device permissions to visited sites. Hide the
+// capture APIs from the page as well: some sites (YouTube among them) probe
+// for cameras and microphones on load, and Chromium starts a video-capture
+// utility process for the probe that stays alive for the rest of the session.
+// Refusing the calls up front keeps that process from ever starting.
+webFrame
+  .executeJavaScript(
+    `(() => {
+      try {
+        const md = navigator.mediaDevices;
+        if (!md) return;
+        const denied = () => Promise.reject(new DOMException("Permission denied", "NotAllowedError"));
+        md.getUserMedia = denied;
+        md.getDisplayMedia = denied;
+        md.enumerateDevices = () => Promise.resolve([]);
+      } catch {}
+    })()`,
+  )
+  .catch(() => {});
 
 function visible(el) {
   if (!(el instanceof HTMLElement) || el.disabled || el.readOnly) return false;

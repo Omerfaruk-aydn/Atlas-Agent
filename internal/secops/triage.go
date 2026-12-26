@@ -66,6 +66,11 @@ type TriageRecord struct {
 	LastSeenRunID  string       `json:"last_seen_run_id,omitempty"`
 	ResolvedRunID  string       `json:"resolved_run_id,omitempty"`
 	Validations    []Validation `json:"validations,omitempty"`
+	// Playbook attributes the finding to the playbook that led to it.
+	// Confirming or rejecting the finding records one outcome for that
+	// playbook; the credited flag prevents counting the same finding twice.
+	Playbook         string `json:"playbook,omitempty"`
+	PlaybookCredited bool   `json:"playbook_credited,omitempty"`
 }
 
 // TriageUpdate is the caller-supplied change applied to a triage record.
@@ -84,6 +89,48 @@ type TriageUpdate struct {
 	Notes          *string  `json:"notes,omitempty"`
 	ProofOfConcept *string  `json:"poc,omitempty"`
 	DuplicateOf    *string  `json:"duplicate_of,omitempty"`
+	// Playbook attributes the finding to a playbook (empty clears).
+	Playbook *string `json:"playbook,omitempty"`
+}
+
+// playbookOutcomeForTransition decides whether a triage status change earns
+// a playbook outcome. The credited flag prevents counting the same finding
+// twice; changing the attribution resets it.
+func playbookOutcomeForTransition(record *TriageRecord, previous TriageStatus, findingKey, rejectedResult, note string) (PlaybookOutcome, bool) {
+	if record == nil || record.Playbook == "" || record.PlaybookCredited {
+		return PlaybookOutcome{}, false
+	}
+	if previous == "" {
+		previous = TriageUnconfirmed
+	}
+	base := PlaybookOutcome{
+		PlaybookID: record.Playbook,
+		Target:     record.Target,
+		Severity:   string(record.Severity),
+		FindingKey: findingKey,
+		Note:       note,
+	}
+	switch record.Status {
+	case TriageConfirmed:
+		if previous == TriageConfirmed {
+			return PlaybookOutcome{}, false
+		}
+		base.Result = PlaybookResultConfirmed
+		record.PlaybookCredited = true
+		return base, true
+	case TriageRejected:
+		if previous != TriageUnconfirmed {
+			return PlaybookOutcome{}, false
+		}
+		if rejectedResult == "" {
+			rejectedResult = PlaybookResultFalsePositive
+		}
+		base.Result = rejectedResult
+		record.PlaybookCredited = true
+		return base, true
+	default:
+		return PlaybookOutcome{}, false
+	}
 }
 
 // FindingKey returns the stable triage identity of a finding. MatchedAt
@@ -331,6 +378,29 @@ func (s *Service) UpdateTriage(ctx context.Context, update TriageUpdate) (Triage
 	}
 	record.LastSeenAt = run.StartedAt
 	record.LastSeenRunID = run.ID
+	previousStatus := record.Status
+	if previousStatus == "" {
+		previousStatus = TriageUnconfirmed
+	}
+	if update.Playbook != nil {
+		pbID := strings.ToLower(strings.TrimSpace(*update.Playbook))
+		if pbID != "" {
+			exists, existsErr := s.store.PlaybookExists(pbID)
+			if existsErr != nil {
+				return TriageRecord{}, existsErr
+			}
+			if !exists {
+				return TriageRecord{}, fmt.Errorf("unknown playbook %q", pbID)
+			}
+		}
+		if pbID != record.Playbook {
+			record.Playbook = pbID
+			record.PlaybookCredited = false
+			// Fresh attribution is a fresh trial: a re-attributed confirmed
+			// or rejected finding credits the new playbook once.
+			previousStatus = TriageUnconfirmed
+		}
+	}
 
 	if raw := strings.TrimSpace(update.Status); raw != "" {
 		status, statusErr := ParseTriageStatus(raw)
@@ -407,9 +477,15 @@ func (s *Service) UpdateTriage(ctx context.Context, update TriageUpdate) (Triage
 	if record.Status == "" {
 		record.Status = TriageUnconfirmed
 	}
+	outcome, credit := playbookOutcomeForTransition(&record, previousStatus, key, PlaybookResultFalsePositive, "manual triage "+string(record.Status))
 	records[key] = record
 	if err := s.store.SaveTriage(records); err != nil {
 		return TriageRecord{}, err
+	}
+	if credit {
+		if _, outcomeErr := s.store.RecordPlaybookOutcome(outcome); outcomeErr != nil {
+			return TriageRecord{}, outcomeErr
+		}
 	}
 	// Reflect the triage status on the run's finding so every existing view
 	// agrees with the triage record.
@@ -422,5 +498,9 @@ func (s *Service) UpdateTriage(ctx context.Context, update TriageUpdate) (Triage
 	}); err != nil {
 		return TriageRecord{}, err
 	}
+	_ = s.store.AppendAudit(AuditEvent{
+		Event: "triage", Target: record.Target, FindingKey: key, Status: string(record.Status),
+		Detail: fmt.Sprintf("severity=%s playbook=%s", record.Severity, record.Playbook),
+	})
 	return record, nil
 }

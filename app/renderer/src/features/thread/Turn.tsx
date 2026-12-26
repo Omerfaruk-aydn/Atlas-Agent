@@ -10,6 +10,7 @@ import { SideScope } from "../../lib/scope";
 import { category } from "../../lib/tools";
 import { finalTextStart, toolCalls, userAttachments, userFiles, userText, type PlanFallback, type Step, type Turn, type TurnContinuation, type UserFile } from "../../lib/turns";
 import { IconAlert, IconChevron, IconFile, IconPencil, IconRewind, IconShield } from "../../primitives/icons";
+import { LazyImage } from "../../primitives/LazyImage";
 import { Collapse, Shimmer, ThinkingDots, useElapsed } from "../../primitives/motion";
 import { Pop, Tip } from "../../primitives/ui";
 import { useApp } from "../../stores/app";
@@ -42,7 +43,7 @@ function FileList({ files, pending = 0 }: { files: UserFile[]; pending?: number 
     <div className="user-files">
       {files.map((f, i) =>
         f.image ? (
-          <img key={i} className="user-image" src={f.image} alt={f.name} />
+          <LazyImage key={i} className="user-image" src={f.image} alt={f.name} />
         ) : (
           <span key={i} className="user-file">
             <IconFile />

@@ -105,7 +105,7 @@ func TestVerifyRejectionsStayUnconfirmed(t *testing.T) {
 		}, nil, "timeout"},
 		{"no proof", failWith("[V1]"), func(_ string, f *Finding) { f.Proof = nil }, "no proof"},
 		{"proof outside project", failWith("[V1]"), func(_ string, f *Finding) { f.Proof.File = "../evil_test.go" }, "does not exist"},
-		{"proof not a test file", failWith("[V1]"), func(_ string, f *Finding) { f.Proof.File = "go.mod" }, "not a _test.go"},
+		{"proof not a test file", failWith("[V1]"), func(_ string, f *Finding) { f.Proof.File = "go.mod" }, "no proof runner"},
 		{"bad test name", failWith("[V1]"), func(_ string, f *Finding) { f.Proof.Test = "TestX|.*" }, "not a valid"},
 		{"missing test func", failWith("[V1]"), func(_ string, f *Finding) { f.Proof.Test = "TestSecurityProof_Other" }, "does not declare"},
 		{"bad cwe", failWith("[V1]"), func(_ string, f *Finding) { f.CWE = "79" }, "cwe"},

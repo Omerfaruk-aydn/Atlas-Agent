@@ -41,6 +41,7 @@ import { PermissionsPage } from "./pages/PermissionsPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { RunningPage } from "./pages/RunningPage";
 import { SagePage } from "./pages/SagePage";
+import { SecurityPage } from "./pages/SecurityPage";
 import { Card, Row, Section } from "./common";
 import { RemoteControl } from "./RemoteControl";
 
@@ -77,6 +78,7 @@ const GROUPS: SectionGroup[] = [
     items: [
       { id: "models", label: "settings.models", desc: "settings.modelsDesc", icon: IconSparkle, keywords: "model provider sağlayıcı account hesap api key usage kullanım token cost maliyet" },
       { id: "permissions", label: "settings.permissions", desc: "settings.permissionsDesc", icon: IconShield, keywords: "permission izin mode mod bypass auto approve onay computer bilgisayar" },
+      { id: "security", label: "settings.security", desc: "settings.securityDesc", icon: IconShield, keywords: "security güvenlik pentest playbook opplan audit kill switch scope tarama saldırı zinciri" },
       { id: "browser", label: "settings.browser", desc: "settings.browserDesc", icon: IconGlobe, keywords: "browser tarayıcı password şifre address adres history geçmiş extension eklenti" },
       { id: "agents", label: "settings.agents", desc: "settings.agentsDesc", icon: IconUsers, keywords: "agents ajan subagent access erişim role rol mode" },
       { id: "sage", label: "settings.sage", desc: "settings.sageDesc", icon: IconSparkle, keywords: "sage expert deep thinking uzman derin düşünme akıl yürütme personas kişilikler" },
@@ -441,6 +443,7 @@ const PAGES: Record<SettingsTab, () => ReactNode> = {
   import: ImportPage,
   models: ModelsPage,
   permissions: PermissionsPage,
+  security: SecurityPage,
   browser: BrowserPage,
   agents: AgentsPage,
   sage: SagePage,

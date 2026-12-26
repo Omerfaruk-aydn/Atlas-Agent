@@ -36,6 +36,37 @@ const RISKY_TYPES = [
 ];
 const RISKY = new RegExp(String.raw`\.(${RISKY_TYPES.join("|")})$`, "i");
 
+// Chromium launches the video-capture utility for some media sites (YouTube
+// enumerates capture devices) and keeps it resident long after every browser
+// tab is gone. Its process is only needed while a guest exists; once the last
+// one is destroyed, stop it. Chromium starts it again if a page asks for it.
+const MEDIA_CLEANUP_DELAY_MS = 3000;
+const hosts = new Set();
+let mediaCleanupTimer = 0;
+
+function killIdleMediaServices() {
+  for (const metric of app.getAppMetrics()) {
+    if (metric.type !== "Utility") continue;
+    const service = metric.serviceName || "";
+    if (!service.includes("VideoCaptureService") && metric.name !== "Video Capture") continue;
+    try {
+      process.kill(metric.pid);
+    } catch {
+      // Already gone.
+    }
+  }
+}
+
+function scheduleMediaCleanup() {
+  if (mediaCleanupTimer) clearTimeout(mediaCleanupTimer);
+  mediaCleanupTimer = setTimeout(() => {
+    mediaCleanupTimer = 0;
+    if (hosts.size === 0 || [...hosts].some((host) => host.tabs.size > 0)) return;
+    killIdleMediaServices();
+  }, MEDIA_CLEANUP_DELAY_MS);
+  mediaCleanupTimer.unref?.();
+}
+
 /** Whether a file would run code, or open a program, when opened: it is shown in its folder, never opened from here. Windows ignores trailing dots and spaces in a name. */
 function isRiskyFile(name) {
   return RISKY.test(String(name).replace(/[.  ]+$/, ""));
@@ -84,6 +115,7 @@ class BrowserHost {
   /** @param {import("electron").BrowserWindow} win @param {{lang: () => string}} [hooks] */
   constructor(win, hooks = { lang: () => "en" }, services = {}) {
     this.win = win;
+    hosts.add(this);
     this.hooks = hooks;
     /** History, zoom and the extension manager, shared by every window. */
     this.services = services;
@@ -149,6 +181,7 @@ class BrowserHost {
         this.tabs.delete(id);
         this.services.tabClosed?.(id);
       }
+      scheduleMediaCleanup();
     });
     this.services.extensions?.addTab(wc, this.win);
 
@@ -632,10 +665,13 @@ class BrowserHost {
     } catch {
       // Already gone.
     }
+    scheduleMediaCleanup();
   }
 
   destroy() {
     for (const id of [...this.tabs.keys()]) this.close(id);
+    hosts.delete(this);
+    scheduleMediaCleanup();
     for (const d of this.downloads) d.item?.cancel();
   }
 }

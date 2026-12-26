@@ -111,6 +111,9 @@ type SessionAgentCall struct {
 	// because a reply hit the output limit; maxTruncationContinuations
 	// bounds it. See truncation_continue.go.
 	truncationRounds int
+	// gateContinuationRounds counts automatic completion-gate continuations
+	// already spent by this request across all gates.
+	gateContinuationRounds int
 	// lightThinking asks the first steps of a resumed request to think one
 	// level less, after a reply whose thinking filled the output limit.
 	lightThinking bool
@@ -1016,12 +1019,13 @@ func (a *sessionAgent) publishRunComplete(ctx context.Context, call SessionAgent
 
 // ValidateCall performs the cheap structural validation that
 // sessionAgent.Run requires before a call can be dispatched: a call must
-// carry either a non-empty prompt or a text attachment, and it must name a
-// session. It is exported so callers that accept a run before dispatching it
-// (e.g. backend.SendMessage) can apply the same checks and keep the error
+// carry either a non-empty prompt or at least one attachment (text, image,
+// audio, video, PDF or another file), and it must name a session. It is
+// exported so callers that accept a run before dispatching it (e.g.
+// backend.SendMessage) can apply the same checks and keep the error
 // contract consistent.
 func ValidateCall(call SessionAgentCall) error {
-	if call.Prompt == "" && !message.ContainsTextAttachment(call.Attachments) {
+	if call.Prompt == "" && len(call.Attachments) == 0 {
 		return ErrEmptyPrompt
 	}
 	if call.SessionID == "" {
@@ -2327,11 +2331,12 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 		}
 	}
 	var evaluation evaluatorDecision
-	if a.completionGateActive() && result != nil {
+	if a.completionGateActive() && a.auditEnabled() && result != nil {
 		pending, _ := a.messageQueue.Get(call.SessionID)
 		if currentAssistant != nil && len(currentAssistant.ToolCalls()) == 0 && !shouldSummarize && len(result.Steps) > 0 && result.Steps[len(result.Steps)-1].FinishReason == fantasy.FinishReasonStop &&
 			monitor.stoppedReason() == "" && len(pending) == 0 && genCtx.Err() == nil {
 			evaluation = a.completeTurn(genCtx, call.SessionID, currentAssistant.Content().Text)
+			evaluation = a.enforceGateContinuationBudget(call, evaluation)
 		}
 		// A turn cut short by a message the user sent meanwhile leaves the
 		// request open, so that message extends it instead of replacing it.
@@ -2342,7 +2347,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 		!shouldSummarize && monitor.stoppedReason() == "" && genCtx.Err() == nil {
 		pending, _ := a.messageQueue.Get(call.SessionID)
 		if len(pending) == 0 {
-			if !a.completionGateActive() {
+			if !a.completionGateActive() && a.auditEnabled() {
 				evaluation, _ = a.decideTurnCompletion(genCtx, call.SessionID, evaluation)
 			}
 		}
@@ -2440,6 +2445,10 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 		next.internalContinuation = true
 		next.continuationKind = evaluation.ContinueKind
 		next.continuationReason = evaluation.ContinueReason
+		next.gateContinuationRounds = call.gateContinuationRounds
+		if countsAsGateContinuation(evaluation) {
+			next.gateContinuationRounds++
+		}
 		if evaluation.stopHook {
 			next.stopHookRounds = call.stopHookRounds + 1
 		}

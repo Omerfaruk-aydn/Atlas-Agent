@@ -38,9 +38,12 @@ export function SideChatTab({ tab }: { tab: PanelTab }) {
     return () => cancelAnimationFrame(frame);
   }, [sessionId, fresh]);
 
+  // A trimmed cache (see message-cache) can drop this chat while its tab is
+  // in the background; load it again as soon as it is shown without messages.
+  const loaded = useApp((s) => s.messages[sessionId] !== undefined);
   useEffect(() => {
-    if (sessionId) void ensureMessages(sessionId).catch(() => {});
-  }, [sessionId]);
+    if (sessionId && !loaded) void ensureMessages(sessionId).catch(() => {});
+  }, [sessionId, loaded]);
 
   if (!known) return <div className="rail-empty">{t("panel.sideGone")}</div>;
   return (

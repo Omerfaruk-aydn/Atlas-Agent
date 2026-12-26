@@ -45,6 +45,7 @@ func RunTool(ctx context.Context, cfg *config.ConfigStore, name, toolName string
 	if err := toolHeldBack(name, toolName); err != nil {
 		return ToolResult{}, err
 	}
+	Touch()
 
 	c, err := getOrRenewClient(ctx, cfg, name)
 	if err != nil {

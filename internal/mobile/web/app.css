@@ -750,3 +750,6 @@ button.row, summary.row, label.row { cursor: pointer; }
   display: flex; align-items: center; gap: var(--s2); padding: 4px 6px 4px 14px; border-radius: var(--r-pill);
   background: var(--bg-2); border: 1px solid var(--line-strong); box-shadow: var(--shadow); font-size: 14px; max-width: calc(100% - 32px);
 }
+
+.msg-files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.msg-file { display: inline-flex; align-items: center; max-width: 100%; padding: 2px 8px; border-radius: 8px; background: rgba(127, 127, 127, 0.14); font-size: 12px; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

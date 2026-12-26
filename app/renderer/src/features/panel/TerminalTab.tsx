@@ -6,11 +6,12 @@ import type { PanelTab } from "../../lib/panel";
 import { useBrowserUI } from "../../stores/browserui";
 import { usePanel } from "../../stores/panel";
 import { useApp } from "../../stores/app";
-import { startShell, terminalFor, termTheme } from "./terminals";
+import { flushRestore, hideTerminal, startShell, terminalFor, termTheme } from "./terminals";
 
 export function TerminalTab({ tab, active }: { tab: PanelTab; active: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const entry = terminalFor(tab.id);
+  const term = entry.term;
   const scheme = useApp((s) => s.scheme);
   useSyncExternalStore(
     (fn) => {
@@ -24,17 +25,20 @@ export function TerminalTab({ tab, active }: { tab: PanelTab; active: boolean })
   useLayoutEffect(() => {
     const el = host.current;
     if (!el) return;
-    const { term, fit } = entry;
-    if (!entry.opened) {
-      term.open(el);
-      entry.opened = true;
-    } else if (term.element && term.element.parentElement !== el) {
-      el.appendChild(term.element);
+    const { term: live, fit } = entry;
+    if (live && fit) {
+      if (!entry.opened) {
+        live.open(el);
+        entry.opened = true;
+        flushRestore(entry);
+      } else if (live.element && live.element.parentElement !== el) {
+        el.appendChild(live.element);
+      }
     }
     let frame = 0;
     const refit = () => {
       frame = 0;
-      if (el.clientWidth > 0 && el.clientHeight > 0) fit.fit();
+      if (el.clientWidth > 0 && el.clientHeight > 0) fit?.fit();
     };
     // Not while the panel is moving or being dragged: one refit when it has settled.
     const busy = () => useBrowserUI.getState().moving || document.documentElement.dataset.resizing !== undefined;
@@ -64,15 +68,21 @@ export function TerminalTab({ tab, active }: { tab: PanelTab; active: boolean })
   }, [entry]);
 
   useEffect(() => {
-    if (active) entry.term.focus();
+    if (active) entry.term?.focus();
   }, [active, entry]);
 
   useEffect(() => {
-    entry.term.options.theme = termTheme();
+    if (entry.term) entry.term.options.theme = termTheme();
   }, [entry, scheme]);
 
+  // Leaving the tab lets its xterm hibernate after a grace period; the shell
+  // keeps running in the main process.
+  useEffect(() => {
+    return () => hideTerminal(tab.id);
+  }, [tab.id]);
+
   return (
-    <div className="terminal-tab" onMouseDown={() => entry.term.focus()}>
+    <div className="terminal-tab" onMouseDown={() => term?.focus()}>
       <div className="terminal-host" ref={host} />
       {entry.status === "failed" && (
         <div className="terminal-note" role="alert">
@@ -91,7 +101,7 @@ export function TerminalTab({ tab, active }: { tab: PanelTab; active: boolean })
             type="button"
             className="button"
             onClick={() => {
-              entry.term.reset();
+              term?.reset();
               void startShell(entry).then(() => entry.status === "running" && usePanel.getState().setTabTitle(tab.id, entry.detail));
             }}
           >

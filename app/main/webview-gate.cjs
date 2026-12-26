@@ -52,7 +52,14 @@ class WebviewGate {
     const entry = this.of(host.id);
     const now = Date.now();
     entry.pending = entry.pending.filter((p) => now - p.at < EXPECT_TTL_MS);
-    if (entry.pending.length >= MAX_PENDING || entry.pending.some((p) => p.tab === tab) || [...entry.guests.values()].includes(tab)) return false;
+    // A guest that is already gone (its tab was closed or suspended) must not
+    // block the same tab id from coming back.
+    for (const [id, name] of entry.guests) {
+      const guest = webContents.fromId(id);
+      if (!guest || guest.isDestroyed()) entry.guests.delete(id);
+      else if (name === tab) return false;
+    }
+    if (entry.pending.length >= MAX_PENDING || entry.pending.some((p) => p.tab === tab)) return false;
     entry.pending.push({ tab, at: now, armed: false });
     return true;
   }

@@ -1,4 +1,4 @@
-// Text and voice input. Holding Space (outside a text field) or pressing
+﻿// Text and voice input. Holding Space (outside a text field) or pressing
 // the mic button listens; letting go sends what was heard.
 //
 // Typing "/" opens the command menu: the dot's own commands, then the
@@ -27,9 +27,27 @@ import { canListen, inputLevel, listen, stopSpeaking } from "./voice"
 
 // Attachment limits, matching the gateway's.
 const MAX_FILES = 10
-const MAX_FILE_BYTES = 10 << 20
-const MAX_TOTAL_BYTES = 25 << 20
-const TEXT_EXT = /\.(md|markdown|txt|csv|tsv|log|json|ya?ml|toml|ini|xml|html?|css|js|jsx|ts|tsx|go|py|rb|rs|java|kt|c|h|cpp|hpp|cs|php|sh|ps1|sql|env|conf)$/i
+const MAX_FILE_BYTES = 25 << 20
+const MAX_TOTAL_BYTES = 50 << 20
+const TEXT_EXT = /\.(md|markdown|txt|csv|tsv|log|json|ya?ml|toml|ini|xml|html?|css|js|jsx|ts|tsx|mjs|cjs|go|py|rb|rs|java|kt|c|h|cpp|hpp|cs|php|sh|bash|zsh|ps1|bat|sql|env|conf|rtf)$/i
+const BLOCKED_EXT = /\.(exe|com|scr|pif|cpl|msi|msp|mst|dll|sys|drv|ocx|jar|jnlp|lnk|hta|reg|iso|img|vhd|vhdx|dmg|cab|appx|msix|msixbundle|appxbundle|gadget|svg)$/i
+const MEDIA_MIMES: Record<string, string> = {
+  png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", bmp: "image/bmp", avif: "image/avif", tif: "image/tiff", tiff: "image/tiff",
+  mp3: "audio/mpeg", wav: "audio/wav", m4a: "audio/mp4", aac: "audio/aac", ogg: "audio/ogg", oga: "audio/ogg", opus: "audio/opus", flac: "audio/flac", wma: "audio/x-ms-wma", aiff: "audio/aiff", aif: "audio/aiff",
+  mp4: "video/mp4", m4v: "video/mp4", webm: "video/webm", mov: "video/quicktime", mkv: "video/x-matroska", avi: "video/x-msvideo", mpeg: "video/mpeg", mpg: "video/mpeg", wmv: "video/x-ms-wmv", flv: "video/x-flv", "3gp": "video/3gpp", ogv: "video/ogg",
+  pdf: "application/pdf", doc: "application/msword",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xls: "application/vnd.ms-excel",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ppt: "application/vnd.ms-powerpoint",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  odt: "application/vnd.oasis.opendocument.text", ods: "application/vnd.oasis.opendocument.spreadsheet", odp: "application/vnd.oasis.opendocument.presentation",
+  epub: "application/epub+zip", zip: "application/zip", rar: "application/vnd.rar", "7z": "application/x-7z-compressed", tar: "application/x-tar", gz: "application/gzip", bz2: "application/x-bzip2", xz: "application/x-xz",
+}
+const BLOCKED_MIMES = new Set([
+  "application/x-msdownload", "application/x-dosexec", "application/x-msdos-program", "application/x-executable",
+  "application/x-ms-installer", "application/x-msi", "application/vnd.microsoft.portable-executable", "application/x-apple-diskimage", "application/x-shockwave-flash", "image/svg+xml",
+])
 
 interface Pending {
   id: number
@@ -42,14 +60,16 @@ interface Pending {
 const [editing, setEditing] = createSignal<{ id: string; text: string } | undefined>()
 export { setEditing }
 
-/** mimeOf returns the type a file is sent as, or "" when Atlas cannot
- * read it. */
+/** mimeOf returns the type a file is sent as, or "" for executables and
+ * active SVG, which Atlas refuses. */
 function mimeOf(f: File): string {
-  const t = f.type.toLowerCase()
-  if (t.startsWith("image/")) return t === "image/svg+xml" ? "" : t
-  if (t.startsWith("text/") || t === "application/json") return t
+  const t = f.type.split(";", 1)[0]!.trim().toLowerCase()
+  if (BLOCKED_EXT.test(f.name) || BLOCKED_MIMES.has(t)) return ""
+  if (t && t !== "application/octet-stream") return t === "image/jpg" ? "image/jpeg" : t === "audio/mp3" ? "audio/mpeg" : t
+  const ext = f.name.includes(".") ? f.name.slice(f.name.lastIndexOf(".") + 1).toLowerCase() : ""
+  if (MEDIA_MIMES[ext]) return MEDIA_MIMES[ext]
   if (TEXT_EXT.test(f.name)) return "text/plain"
-  return ""
+  return "application/octet-stream"
 }
 
 async function toAttachment(p: Pending): Promise<Attachment> {
@@ -271,11 +291,11 @@ export function Composer(props: { dot: Dot; rt: Runtime }) {
     for (const f of Array.from(list)) {
       const mime = mimeOf(f)
       if (!mime) {
-        toast(`${f.name}: yalnızca görsel ve metin dosyaları eklenebilir`, true)
+        toast(`${f.name}: çalıştırılabilir dosyalar ve SVG eklenemez`, true)
         continue
       }
       if (f.size > MAX_FILE_BYTES) {
-        toast(`${f.name} 10 MB'tan büyük`, true)
+        toast(`${f.name} 25 MB'tan büyük`, true)
         continue
       }
       if (next.length >= MAX_FILES) {
@@ -283,7 +303,7 @@ export function Composer(props: { dot: Dot; rt: Runtime }) {
         break
       }
       if (total + f.size > MAX_TOTAL_BYTES) {
-        toast("Ekler toplamda 25 MB'ı geçemez", true)
+        toast("Ekler toplamda 50 MB'ı geçemez", true)
         break
       }
       total += f.size
@@ -564,7 +584,7 @@ export function Composer(props: { dot: Dot; rt: Runtime }) {
             type="file"
             multiple
             hidden
-            accept="image/png,image/jpeg,image/webp,image/gif,text/*,application/json,.md,.csv,.json,.yaml,.yml,.log,.go,.py,.ts,.tsx,.js"
+
             onChange={(e) => {
               if (e.currentTarget.files) addFiles(e.currentTarget.files)
               e.currentTarget.value = ""

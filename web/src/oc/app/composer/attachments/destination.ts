@@ -7,13 +7,13 @@ import type { ComposerControls } from "../adapter"
 export type AttachmentDestination = {
   input: { image: boolean; pdf: boolean }
   local: boolean
-  upload: (file: File, report: (loaded: number) => void, signal: AbortSignal) => Promise<string>
+  /** Upload route for files too large to send inline; absent when the server has none. */
+  upload?: (file: File, report: (loaded: number) => void, signal: AbortSignal) => Promise<string>
 }
 
 export function useAttachmentDestination(controls: Accessor<ComposerControls>) {
   return (): AttachmentDestination => ({
     input: controls().model.selection.current()?.capabilities.input ?? { image: true, pdf: false },
     local: false,
-    upload: () => Promise.reject(new Error("Uploads are not supported")),
   })
 }

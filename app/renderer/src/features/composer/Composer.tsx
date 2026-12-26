@@ -6,12 +6,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEv
 import { http } from "../../api/http";
 import type { SlashCommand } from "../../api/types";
 import { addFiles, encode, type Pending } from "../../lib/attachments";
+import { PromptHistory } from "../../lib/composer-history";
 import { baseName } from "../../lib/format";
 import { t, type Key } from "../../lib/i18n";
 import { useKeys } from "../../lib/shortcuts";
 import { parseSwarmCommand } from "../../lib/swarm";
-import { IconArrowUp, IconBranch, IconChevronDown, IconClose, IconFile, IconLaptop, IconShield, IconStop, IconWave } from "../../primitives/icons";
-import { Menu, Modal, useDebounced } from "../../primitives/ui";
+import { IconArrowUp, IconChevronDown, IconClose, IconFile, IconStop, IconWave } from "../../primitives/icons";
+import { Modal, useDebounced } from "../../primitives/ui";
 import { useApp } from "../../stores/app";
 import { usePanel } from "../../stores/panel";
 import { useSwarm } from "../../stores/swarm";
@@ -19,6 +20,10 @@ import { ProviderLogo } from "../models/ProviderLogo";
 import { ModelPicker } from "../models/ModelPicker";
 import { IconSteer } from "../thread/chatIcons";
 import { QueueList } from "../thread/QueueList";
+import { BranchPicker } from "./BranchPicker";
+import { ComposerDockBar } from "./ComposerDockBar";
+import { EnvironmentPicker } from "./EnvironmentPicker";
+import { PermissionPicker } from "./PermissionPicker";
 import { ContextMenu, WORK_MODES, type WorkMode } from "./ContextMenu";
 import { VoiceInput } from "./VoiceInput";
 import { reducedMotion, springKeyframes, usePresence } from "../../lib/motion";
@@ -40,6 +45,9 @@ const SUGGEST_GAP = 6;
 const SUGGEST_MAX_HEIGHT = 340;
 const SUGGEST_MIN_HEIGHT = 170;
 const DRAFT_SAVE_MS = 400;
+const LARGE_PASTE_LINES = 25;
+const LARGE_PASTE_CHARS = 2000;
+let snippetSeq = 0;
 
 // Drafts outlive the composer, which unmounts while a permission dock has its
 // place, and the window, which the app may have to reload.
@@ -52,41 +60,6 @@ function saveDraft(key: string, value: string) {
   else drafts.delete(key);
   clearTimeout(draftTimer);
   draftTimer = window.setTimeout(() => void window.atlas?.setUI(draftKey(), Object.fromEntries(drafts)), DRAFT_SAVE_MS);
-}
-
-const PERMISSION_LABELS: Record<string, Key> = {
-  manual: "mode.manual",
-  auto_accept_edits: "mode.autoEdits",
-  plan: "mode.plan",
-  bypass: "mode.bypass",
-};
-const PERMISSION_HINTS: Record<string, Key> = {
-  manual: "mode.manual.hint",
-  auto_accept_edits: "mode.autoEdits.hint",
-  plan: "mode.plan.hint",
-  bypass: "mode.bypass.hint",
-};
-
-function PermissionChip() {
-  const mode = useApp((s) => s.settings?.permission_mode ?? "manual");
-  const setMode = useApp((s) => s.setPermissionMode);
-  return (
-    <Menu
-      trigger={
-        <button type="button" className="chip-button permission-chip" data-tone={mode === "bypass" ? "danger" : undefined} title={t("mode.title")}>
-          <IconShield />
-          <span>{t(PERMISSION_LABELS[mode] ?? "mode.manual")}</span>
-        </button>
-      }
-      items={(["manual", "auto_accept_edits", "plan", "bypass"] as const).map((m) => ({
-        label: t(PERMISSION_LABELS[m]),
-        hint: t(PERMISSION_HINTS[m]),
-        checked: m === mode,
-        danger: m === "bypass",
-        onSelect: () => void setMode(m),
-      }))}
-    />
-  );
 }
 
 function ModelChip() {
@@ -178,10 +151,16 @@ export function Composer({ sessionId, autoFocus }: { sessionId: string | null; a
   const [selected, setSelected] = useState(0);
   const [dismissed, setDismissed] = useState(false);
   const [needsArgs, setNeedsArgs] = useState<SlashCommand | null>(null);
+  const [previewFile, setPreviewFile] = useState<{ name: string; content: string } | null>(null);
   const [voiceActive, setVoiceActive] = useState(false);
   const [workMode, setWorkMode] = useState<WorkMode>("agent");
   const git = useApp((s) => s.git);
   const project = useApp((s) => s.project);
+  const historyRef = useRef<PromptHistory | null>(null);
+  if (!historyRef.current) historyRef.current = new PromptHistory(project || workspaceId || "default");
+  useEffect(() => {
+    historyRef.current = new PromptHistory(project || workspaceId || "default");
+  }, [project, workspaceId]);
   const [place, setPlace] = useState<{ side: "top" | "bottom"; height: number }>({ side: "top", height: SUGGEST_MAX_HEIGHT });
   const root = useRef<HTMLDivElement>(null);
   const [wrapped, setWrapped] = useState(false);
@@ -447,6 +426,7 @@ export function Composer({ sessionId, autoFocus }: { sessionId: string | null; a
     }
     update("");
     setPending([]);
+    historyRef.current?.push(prompt);
     try {
       const instructions: Partial<Record<WorkMode, string>> = {
         ask: "Answer the question without editing files or running commands that change the system.",
@@ -472,7 +452,24 @@ export function Composer({ sessionId, autoFocus }: { sessionId: string | null; a
     if (list.length > 0) {
       e.preventDefault();
       take(list);
+      return;
     }
+    const pasted = e.clipboardData.getData("text/plain");
+    if (!pasted) return;
+    const lineCount = pasted.split(/\r?\n/).length;
+    if (lineCount >= LARGE_PASTE_LINES || pasted.length >= LARGE_PASTE_CHARS) {
+      e.preventDefault();
+      const file = new File([pasted], `pasted-snippet-${++snippetSeq}.txt`, { type: "text/plain" });
+      take([file]);
+      toast(t("attach.pastedSnippet").replace("{0}", String(lineCount)));
+    }
+  };
+
+  const openAttachmentPreview = (item: Pending) => {
+    if (item.preview) return;
+    const isText = item.file.type.startsWith("text/") || /\.(txt|md|json|log|ts|tsx|js|jsx|go|py|rs|css|html|yml|yaml|sql)$/i.test(item.file.name);
+    if (!isText) return;
+    void item.file.text().then((content) => setPreviewFile({ name: item.file.name, content }));
   };
 
   const onDrop = (e: DragEvent) => {
@@ -533,6 +530,7 @@ export function Composer({ sessionId, autoFocus }: { sessionId: string | null; a
 
   return (
     <>
+    <ComposerDockBar sessionId={sessionId} />
     <QueueList sessionId={sessionId} />
     <div
       ref={root}
@@ -591,15 +589,27 @@ export function Composer({ sessionId, autoFocus }: { sessionId: string | null; a
       )}
       {pending.length > 0 && (
         <div className="attachments">
-          {pending.map((p) => (
-            <div className="attachment" key={p.id} title={p.file.name}>
-              {p.preview ? <img src={p.preview} alt="" /> : <IconFile />}
-              <span>{p.file.name || "image.png"}</span>
-              <button type="button" className="icon-button" data-size="xs" aria-label={t("attach.remove")} onClick={() => dropFile(p.id)}>
-                <IconClose />
-              </button>
-            </div>
-          ))}
+          {pending.map((p) => {
+            const isText = !p.preview && (p.file.type.startsWith("text/") || /\.(txt|md|json|log|ts|tsx|js|jsx|go|py|rs|css|html|yml|yaml|sql)$/i.test(p.file.name));
+            return (
+              <div className="attachment" key={p.id} title={p.file.name} data-clickable={isText || undefined} onClick={() => { if (isText) openAttachmentPreview(p); }}>
+                {p.preview ? <img src={p.preview} alt="" /> : <IconFile />}
+                <span>{p.file.name || "image.png"}</span>
+                <button
+                  type="button"
+                  className="icon-button"
+                  data-size="xs"
+                  aria-label={t("attach.remove")}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    dropFile(p.id);
+                  }}
+                >
+                  <IconClose />
+                </button>
+              </div>
+            );
+          })}
         </div>
       )}
       <div className="composer-input-row">
@@ -642,6 +652,31 @@ export function Composer({ sessionId, autoFocus }: { sessionId: string | null; a
               e.stopPropagation();
               setDismissed(true);
               return;
+            }
+          } else if (e.key === "ArrowUp" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+            const el = e.currentTarget;
+            const atStart = el.selectionStart === 0 && el.selectionEnd === 0;
+            const canRecall = text.length === 0 || (historyRef.current?.browsing && atStart);
+            if (canRecall) {
+              const recalled = historyRef.current?.prev(text);
+              if (recalled !== null && recalled !== undefined) {
+                e.preventDefault();
+                update(recalled);
+                requestAnimationFrame(() => el.setSelectionRange(0, 0));
+                return;
+              }
+            }
+          } else if (e.key === "ArrowDown" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && historyRef.current?.browsing) {
+            const el = e.currentTarget;
+            const atEnd = el.selectionStart === el.value.length && el.selectionEnd === el.value.length;
+            if (atEnd) {
+              const nextVal = historyRef.current.next();
+              if (nextVal !== null) {
+                e.preventDefault();
+                update(nextVal);
+                requestAnimationFrame(() => el.setSelectionRange(nextVal.length, nextVal.length));
+                return;
+              }
             }
           }
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !voiceActive) {
@@ -712,11 +747,14 @@ export function Composer({ sessionId, autoFocus }: { sessionId: string | null; a
           if (command) void runCommand(command, values);
         }}
       />
+      <Modal open={!!previewFile} onClose={() => setPreviewFile(null)} title={previewFile?.name ?? ""}>
+        <pre className="snippet-preview">{previewFile?.content ?? ""}</pre>
+      </Modal>
     </div>
     <div className="composer-meta">
-      {git && <button type="button" className="composer-meta-project" title={git.branch} onClick={() => useApp.getState().toggleRail("changes")}><IconBranch /><span>{git.branch}</span><IconChevronDown /></button>}
-      <button type="button" className="composer-meta-project" title={project} onClick={() => void window.atlas?.reveal(project)}><IconLaptop /><span>{t("compose.local")}</span><IconChevronDown /></button>
-      <PermissionChip />
+      {git && <BranchPicker branch={git.branch} project={project} />}
+      <EnvironmentPicker project={project} />
+      <PermissionPicker />
       {activeMode && (
         <span className="composer-meta-mode" title={t("mode.autoHint")}>
           {t("mode.active").replace("{mode}", activeMode)}

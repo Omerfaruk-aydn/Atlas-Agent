@@ -138,7 +138,15 @@ func (s *Store) SaveScope(scope Scope) error {
 	if err := os.MkdirAll(s.Dir(), 0o755); err != nil {
 		return fmt.Errorf("creating security directory: %w", err)
 	}
-	return writeFileAtomic(s.ScopePath(), append(data, '\n'))
+	if err := writeFileAtomic(s.ScopePath(), append(data, '\n')); err != nil {
+		return err
+	}
+	_ = s.appendAuditLocked(AuditEvent{
+		Event: "scope_saved",
+		Detail: fmt.Sprintf("targets=%d exclude=%d allow_active=%t rate_limit=%d authorized_by=%s expires_at=%s",
+			len(scope.Targets), len(scope.Exclude), scope.AllowActive, scope.RateLimit, scope.AuthorizedBy, formatTimeOrEmpty(scope.ExpiresAt)),
+	})
+	return nil
 }
 
 // SaveRun writes one run record.

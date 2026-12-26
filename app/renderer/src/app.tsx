@@ -6,6 +6,7 @@ import { Onboarding } from "./features/onboarding/Onboarding";
 import { Palette } from "./features/palette/Palette";
 import { PanelEvents, SidePanel, usePanelWidth } from "./features/panel/SidePanel";
 import { WebLayer } from "./features/panel/WebLayer";
+import { SessionTabs } from "./features/thread/SessionTabs";
 import { ThreadHeader } from "./features/thread/ThreadHeader";
 import { SettingsDialog } from "./features/settings/Settings";
 import { Sidebar } from "./features/sidebar/Sidebar";
@@ -14,7 +15,7 @@ import { t } from "./lib/i18n";
 import { useKeys, useShortcuts } from "./lib/shortcuts";
 import { AtlasMark, IconBranch, IconPanelRight, IconSearch, IconSidebar } from "./primitives/icons";
 import { Collapse } from "./primitives/motion";
-import { Kbd, Tip, TipProvider, Toasts } from "./primitives/ui";
+import { Tip, TipProvider, Toasts } from "./primitives/ui";
 import { tokenMs, usePresence } from "./lib/motion";
 import { useApp } from "./stores/app";
 import { useBrowserUI } from "./stores/browserui";
@@ -42,6 +43,13 @@ function TitleBar() {
           </button>
         </Tip>
       )}
+      {workspace && (
+        <Tip label={t("palette.open")} keys={paletteKeys}>
+          <button type="button" className="icon-button" aria-label={t("palette.open")} onClick={() => openDialog("palette")}>
+            <IconSearch />
+          </button>
+        </Tip>
+      )}
       <div className="crumbs">
         <span className="crumb-project" title={workspace?.name ?? "Atlas"}>{workspace?.name ?? "Atlas"}</span>
         {git && (
@@ -52,13 +60,9 @@ function TitleBar() {
           </span>
         )}
       </div>
+      {workspace && <SessionTabs variant="titlebar" />}
       {workspace && (
         <div className="titlebar-end">
-          <button type="button" className="palette-button" onClick={() => openDialog("palette")}>
-            <IconSearch />
-            <span className="palette-label">{t("palette.open")}</span>
-            {paletteKeys && <Kbd keys={paletteKeys} />}
-          </button>
           <Tip label={t("rail.toggle")} keys={railKeys}>
             <button type="button" className="icon-button panel-toggle" data-on={railOpen || undefined} aria-label={t("rail.toggle")} aria-pressed={railOpen} onClick={() => toggleRail()}>
               <IconPanelRight open={railOpen} />

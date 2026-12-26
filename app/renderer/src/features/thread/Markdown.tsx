@@ -4,13 +4,14 @@
 // new words fade in and old ones stay still, with no bookkeeping.
 
 import { marked } from "marked";
-import { memo, useEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remend from "remend";
 import { t } from "../../lib/i18n";
 import { useSmoothedText } from "../../lib/stream-pace";
-import { IconCheck, IconCopy, IconDownload, IconList, IconWrap } from "../../primitives/icons";
+import { IconCheck, IconCopy, IconDownload, IconExpand, IconList, IconMinus, IconPlus, IconReset, IconWrap } from "../../primitives/icons";
+import { Modal } from "../../primitives/ui";
 import { useApp } from "../../stores/app";
 import { Code } from "./CodeView";
 import { SiteIcon } from "./SiteIcon";
@@ -159,6 +160,88 @@ function DownloadButton({ code, language }: { code: string; language: string }) 
   );
 }
 
+function DiagramLightbox({ svg, onClose }: { svg: string; onClose(): void }) {
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const dragRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
+
+  const downloadSvg = () => {
+    if (window.atlas?.saveText) {
+      void window.atlas.saveText("diagram.svg", svg).then((saved) => {
+        if (saved) useApp.getState().toast(`${t("code.saved")} ${saved}`);
+      });
+      return;
+    }
+    const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "diagram.svg";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const clampZoom = (v: number) => Math.max(0.5, Math.min(3, Math.round(v * 100) / 100));
+
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    dragRef.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!dragRef.current) return;
+    setPan({ x: dragRef.current.px + (e.clientX - dragRef.current.x), y: dragRef.current.py + (e.clientY - dragRef.current.y) });
+  };
+  const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    dragRef.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+  };
+
+  return (
+    <Modal open onClose={onClose} title={t("code.diagram")} className="diagram-modal">
+      <div className="diagram-modal-bar">
+        <button type="button" className="icon-button" data-size="sm" aria-label={t("diagram.zoomOut")} title={t("diagram.zoomOut")} onClick={() => setZoom((z) => clampZoom(z - 0.25))}>
+          <IconMinus />
+        </button>
+        <span className="diagram-zoom-label">{Math.round(zoom * 100)}%</span>
+        <button type="button" className="icon-button" data-size="sm" aria-label={t("diagram.zoomIn")} title={t("diagram.zoomIn")} onClick={() => setZoom((z) => clampZoom(z + 0.25))}>
+          <IconPlus />
+        </button>
+        <button
+          type="button"
+          className="icon-button"
+          data-size="sm"
+          aria-label={t("diagram.reset")}
+          title={t("diagram.reset")}
+          onClick={() => {
+            setZoom(1);
+            setPan({ x: 0, y: 0 });
+          }}
+        >
+          <IconReset />
+        </button>
+        <span className="diagram-modal-gap" />
+        <button type="button" className="button" onClick={downloadSvg}>
+          <IconDownload />
+          {t("diagram.downloadSvg")}
+        </button>
+      </div>
+      <div
+        className="diagram-modal-stage"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+      >
+        <div
+          className="diagram-modal-canvas"
+          style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
+          dangerouslySetInnerHTML={{ __html: svg }}
+        />
+      </div>
+    </Modal>
+  );
+}
+
 function CodeBlock({ children }: ComponentProps<"pre">) {
   const code = textOf(children).replace(/\n$/, "");
   const child = Array.isArray(children) ? children[0] : children;
@@ -166,6 +249,7 @@ function CodeBlock({ children }: ComponentProps<"pre">) {
   const language = /language-([\w+-]+)/.exec(className ?? "")?.[1] ?? "";
   const [wrap, setWrap] = useState(false);
   const [source, setSource] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
   const diagram = useDiagram(code, language === "mermaid");
   if (diagram && !source) {
     return (
@@ -173,6 +257,9 @@ function CodeBlock({ children }: ComponentProps<"pre">) {
         <div className="code-head">
           <span>{language}</span>
           <span className="code-tools">
+            <button type="button" className="icon-button" data-size="sm" aria-label={t("diagram.zoom")} title={t("diagram.zoom")} onClick={() => setZoomed(true)}>
+              <IconExpand />
+            </button>
             <button type="button" className="icon-button" data-size="sm" aria-label={t("code.showSource")} title={t("code.showSource")} onClick={() => setSource(true)}>
               <IconList />
             </button>
@@ -180,7 +267,8 @@ function CodeBlock({ children }: ComponentProps<"pre">) {
             <CopyButton text={code} announce={t("code.copied")} />
           </span>
         </div>
-        <div className="diagram" role="img" aria-label={t("code.diagram")} dangerouslySetInnerHTML={{ __html: diagram }} />
+        <div className="diagram" data-zoomable="" role="button" tabIndex={0} aria-label={t("diagram.zoom")} onClick={() => setZoomed(true)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setZoomed(true); } }} dangerouslySetInnerHTML={{ __html: diagram }} />
+        {zoomed && <DiagramLightbox svg={diagram} onClose={() => setZoomed(false)} />}
       </div>
     );
   }

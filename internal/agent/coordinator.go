@@ -61,6 +61,7 @@ import (
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/question"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/sage"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/sandbox"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/secops"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/secretprompt"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/session"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/shell"
@@ -511,6 +512,12 @@ func (c *coordinator) run(ctx context.Context, accept *AcceptedRun, sessionID st
 			return nil, err
 		}
 	}
+
+	// Start lazy MCP servers on the first turn that needs them; a turn in
+	// flight holds them open so idle close cannot tear them down mid-run.
+	releaseMCP := mcp.BeginActivity()
+	defer releaseMCP()
+	mcp.EnsureStarted(ctx)
 
 	// MCP servers connect asynchronously (see mcp.Initialize).
 	//
@@ -1249,6 +1256,13 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 		allTools = append(allTools, delegateTool)
 	}
 
+	// The audit tool lets the model request an independent review or an
+	// adversarial breaker pass when it judges one useful. Audit mode off
+	// removes it together with the automatic gates.
+	if !isSubAgent && slices.Contains(agent.AllowedTools, AuditToolName) && (c.cfg.Config().Options == nil || c.cfg.Config().Options.AuditEnabled()) {
+		allTools = append(allTools, c.auditTool())
+	}
+
 	// Project knowledge is opt-in: the tool exists only when the option is on.
 	if opts := c.cfg.Config().Options; opts != nil && opts.Knowledge && slices.Contains(agent.AllowedTools, tools.KnowledgeToolName) {
 		allTools = append(allTools, tools.NewKnowledgeTool(knowledge.New(knowledge.DirFor(c.cfg.WorkingDir()), c.cfg.WorkingDir())))
@@ -1339,6 +1353,15 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 		tools.NewSecurityRunTool(c.permissions, c.cfg.WorkingDir()),
 		tools.NewSecurityReferenceTool(),
 		tools.NewSecurityResultsTool(c.cfg.WorkingDir()),
+		tools.NewSecurityPlaybookTool(c.permissions, c.cfg.WorkingDir(), func(ctx context.Context, req secops.PlaybookGenerationRequest) (secops.Playbook, error) {
+			worker, ok := c.currentAgent.(*sessionAgent)
+			if !ok || worker == nil {
+				return secops.Playbook{}, fmt.Errorf("playbook generation is unavailable in this session")
+			}
+			sessionID := tools.GetSessionFromContext(ctx)
+			return worker.generateSecurityPlaybook(ctx, sessionID, req)
+		}),
+		tools.NewSecurityOpplanTool(c.permissions, c.cfg.WorkingDir()),
 		tools.NewDebugCaseTool(c.permissions, c.cfg.WorkingDir()),
 		tools.NewDebugRunTool(c.permissions, c.cfg.WorkingDir()),
 		tools.NewDebugResultsTool(c.cfg.WorkingDir()),
@@ -2012,12 +2035,14 @@ func (c *coordinator) buildAdvisor(ctx context.Context) (*Model, []fantasy.Agent
 // buildEvaluator resolves the completion gate's model -- the "evaluator"
 // role, else the advisor's model, else the session's own large model, which
 // still reviews independently because it starts from a fresh context -- and
-// its read-only toolset. It returns a nil model when the gate is off or its
-// tools fail to build, and never fails buildAgent.
+// its read-only toolset. It returns a nil model when the gate is disabled or
+// its tools fail to build, and never fails buildAgent. The model is built
+// even when the automatic review is off so the model can request an audit or
+// breaker pass on its own judgment.
 func (c *coordinator) buildEvaluator(ctx context.Context, large Model, advisorModel *Model) (*Model, []fantasy.AgentTool, int) {
 	opts := c.cfg.Config().Options
 	settings := opts.EvaluatorSettings()
-	if opts == nil || !settings.Enabled {
+	if opts == nil || !opts.AuditEnabled() || !opts.Harness.GateEnabled("evaluator") {
 		return nil, nil, 0
 	}
 	model := &large

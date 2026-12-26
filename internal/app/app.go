@@ -180,11 +180,11 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
 	// long-running daemon workspaces.
 	go app.runUpdateChecker(ctx)
 
-	// Arm initialization synchronously before launching it so WaitForInit
-	// blocks for the in-flight init instead of racing the goroutine and
-	// returning before any MCP tools register.
-	mcp.ArmInit()
-	go mcp.Initialize(ctx, app.Permissions, store)
+	// MCP servers start on the first turn or MCP operation that needs them,
+	// and close again after a period without MCP activity (see mcp.ArmLazy).
+	// This keeps the many tools that are never used from spawning processes
+	// and holding memory for the life of the server.
+	mcp.ArmLazy(ctx, app.Permissions, store)
 
 	// Start herdr integration when running inside a herdr pane.
 	app.herdrClient = herdr.Init()

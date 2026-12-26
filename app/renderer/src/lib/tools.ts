@@ -84,6 +84,7 @@ const CATEGORIES: Record<string, string> = {
   security_reference: "security",
   scan_secrets: "security",
   dep_audit: "security",
+  audit: "security",
 };
 
 export function category(name: string): string {

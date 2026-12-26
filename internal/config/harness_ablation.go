@@ -5,6 +5,19 @@ import (
 	"slices"
 )
 
+// defaultMaxGateContinuations is the total number of automatic gate
+// continuations one user request may start across all gates.
+const defaultMaxGateContinuations = 2
+
+// GateContinuationLimit returns the total automatic gate continuation
+// budget. Zero uses the default; a negative value disables the cap.
+func (h *Harness) GateContinuationLimit() int {
+	if h == nil || h.MaxGateContinuations == 0 {
+		return defaultMaxGateContinuations
+	}
+	return h.MaxGateContinuations
+}
+
 // GateEnabled permits existing gate policy; it never enables a model call.
 func (h *Harness) GateEnabled(name string) bool {
 	return h == nil || !slices.Contains(h.DisabledGates, name)

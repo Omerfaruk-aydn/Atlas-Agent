@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/message"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/proto"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/session"
 	"github.com/google/uuid"
@@ -23,11 +24,11 @@ import (
 // encoded, so their limit is larger than the encoded total allowed below.
 const (
 	maxJSONBody          = 1 << 20
-	maxPromptBody        = 48 << 20
+	maxPromptBody        = 80 << 20
 	maxPromptChars       = 1 << 20
 	maxAttachments       = 10
-	maxAttachmentBytes   = 10 << 20
-	maxAttachmentsTotal  = 25 << 20
+	maxAttachmentBytes   = 25 << 20
+	maxAttachmentsTotal  = 50 << 20
 	upstreamTimeout      = 30 * time.Second
 	heartbeatInterval    = 15 * time.Second
 	defaultFileReadBytes = 512 << 10
@@ -89,6 +90,7 @@ func (g *Gateway) Handler() http.Handler {
 	api.HandleFunc("POST /api/workspaces/{id}/permission-mode", g.withHub(g.handlePermissionMode))
 	api.HandleFunc("POST /api/workspaces/{id}/compaction", g.withHub(g.handleCompaction))
 	api.HandleFunc("POST /api/workspaces/{id}/session-mode", g.withHub(g.handleSessionMode))
+	api.HandleFunc("POST /api/workspaces/{id}/audit-mode", g.withHub(g.handleAuditMode))
 	api.HandleFunc("GET /api/workspaces/{id}/files", g.withHub(g.relayGet("/files")))
 	api.HandleFunc("GET /api/workspaces/{id}/files/content", g.withHub(g.handleFileContent))
 	api.HandleFunc("GET /api/workspaces/{id}/security", g.withHub(g.relaySecurity(http.MethodGet, "/security")))
@@ -130,6 +132,24 @@ func (g *Gateway) Handler() http.Handler {
 	api.HandleFunc("GET /api/workspaces/{id}/security/traffic", g.withHub(g.relaySecurity(http.MethodGet, "/security/traffic")))
 	api.HandleFunc("GET /api/workspaces/{id}/security/traffic/{tid}", g.withHub(g.relaySecurity(http.MethodGet, "/security/traffic/{tid}")))
 	api.HandleFunc("DELETE /api/workspaces/{id}/security/traffic/{tid}", g.withHub(g.relaySecurity(http.MethodDelete, "/security/traffic/{tid}")))
+	api.HandleFunc("GET /api/workspaces/{id}/security/playbooks", g.withHub(g.relaySecurity(http.MethodGet, "/security/playbooks")))
+	api.HandleFunc("POST /api/workspaces/{id}/security/playbooks/select", g.withHub(g.relaySecurity(http.MethodPost, "/security/playbooks/select")))
+	api.HandleFunc("POST /api/workspaces/{id}/security/playbooks/feedback", g.withHub(g.relaySecurity(http.MethodPost, "/security/playbooks/feedback")))
+	api.HandleFunc("POST /api/workspaces/{id}/security/playbooks/save", g.withHub(g.relaySecurity(http.MethodPost, "/security/playbooks/save")))
+	api.HandleFunc("GET /api/workspaces/{id}/security/playbooks/evolve", g.withHub(g.relaySecurity(http.MethodGet, "/security/playbooks/evolve")))
+	api.HandleFunc("GET /api/workspaces/{id}/security/playbooks/benchmark", g.withHub(g.relaySecurity(http.MethodGet, "/security/playbooks/benchmark")))
+	api.HandleFunc("GET /api/workspaces/{id}/security/playbooks/candidates", g.withHub(g.relaySecurity(http.MethodGet, "/security/playbooks/candidates")))
+	api.HandleFunc("POST /api/workspaces/{id}/security/playbooks/candidates/{cid}/promote", g.withHub(g.relaySecurity(http.MethodPost, "/security/playbooks/candidates/{cid}/promote")))
+	api.HandleFunc("POST /api/workspaces/{id}/security/playbooks/candidates/{cid}/reject", g.withHub(g.relaySecurity(http.MethodPost, "/security/playbooks/candidates/{cid}/reject")))
+	api.HandleFunc("POST /api/workspaces/{id}/security/playbooks/{pid}/rollback", g.withHub(g.relaySecurity(http.MethodPost, "/security/playbooks/{pid}/rollback")))
+	api.HandleFunc("GET /api/workspaces/{id}/security/opplan", g.withHub(g.relaySecurity(http.MethodGet, "/security/opplan")))
+	api.HandleFunc("POST /api/workspaces/{id}/security/opplan/build", g.withHub(g.relaySecurity(http.MethodPost, "/security/opplan/build")))
+	api.HandleFunc("POST /api/workspaces/{id}/security/opplan/refresh", g.withHub(g.relaySecurity(http.MethodPost, "/security/opplan/refresh")))
+	api.HandleFunc("POST /api/workspaces/{id}/security/opplan/update", g.withHub(g.relaySecurity(http.MethodPost, "/security/opplan/update")))
+	api.HandleFunc("GET /api/workspaces/{id}/security/chains", g.withHub(g.relaySecurity(http.MethodGet, "/security/chains")))
+	api.HandleFunc("GET /api/workspaces/{id}/security/audit", g.withHub(g.relaySecurity(http.MethodGet, "/security/audit")))
+	api.HandleFunc("GET /api/workspaces/{id}/security/kill-switch", g.withHub(g.relaySecurity(http.MethodGet, "/security/kill-switch")))
+	api.HandleFunc("POST /api/workspaces/{id}/security/kill-switch", g.withHub(g.relaySecurity(http.MethodPost, "/security/kill-switch")))
 	api.HandleFunc("GET /api/workspaces/{id}/debug", g.withHub(g.relayDebug(http.MethodGet, "/debug")))
 	api.HandleFunc("GET /api/workspaces/{id}/debug/cases", g.withHub(g.relayDebug(http.MethodGet, "/debug/cases")))
 	api.HandleFunc("POST /api/workspaces/{id}/debug/cases", g.withHub(g.relayDebug(http.MethodPost, "/debug/cases")))
@@ -484,19 +504,17 @@ func (g *Gateway) handleEvents(w http.ResponseWriter, r *http.Request, h *hub) {
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
 
+	var frame bytes.Buffer
 	write := func(ev hubEvent, withID bool) bool {
-		data, err := json.Marshal(ev)
-		if err != nil {
-			return true
-		}
-		var buf bytes.Buffer
+		data := ev.jsonBytes()
+		frame.Reset()
 		if withID {
-			fmt.Fprintf(&buf, "id: %d\n", ev.Seq)
+			fmt.Fprintf(&frame, "id: %d\n", ev.Seq)
 		}
-		buf.WriteString("data: ")
-		buf.Write(data)
-		buf.WriteString("\n\n")
-		if _, err := w.Write(buf.Bytes()); err != nil {
+		frame.WriteString("data: ")
+		frame.Write(data)
+		frame.WriteString("\n\n")
+		if _, err := w.Write(frame.Bytes()); err != nil {
 			return false
 		}
 		return rc.Flush() == nil
@@ -613,7 +631,7 @@ func (g *Gateway) handlePrompt(w http.ResponseWriter, r *http.Request, h *hub) {
 	if !decodeJSON(w, r, maxPromptBody, &req) {
 		return
 	}
-	if strings.TrimSpace(req.Prompt) == "" {
+	if strings.TrimSpace(req.Prompt) == "" && len(req.Attachments) == 0 {
 		writeError(w, http.StatusBadRequest, "prompt is empty")
 		return
 	}
@@ -638,15 +656,20 @@ func (g *Gateway) handlePrompt(w http.ResponseWriter, r *http.Request, h *hub) {
 			return
 		}
 		total += len(a.Content)
-		if !allowedAttachmentType(a.MimeType) {
-			writeError(w, http.StatusUnsupportedMediaType, fmt.Sprintf("%s: attachments must be images or text files", a.FileName))
-			return
-		}
 		// The browser has no path on the computer running Atlas; the name
 		// is all it can honestly supply.
 		name := baseName(a.FileName)
+		if name == "" {
+			name = "attachment"
+		}
+		mimeType := message.NormalizeAttachmentMime(a.MimeType, name)
+		if !message.AllowedAttachment(mimeType, name) || message.IsExecutableContent(a.Content) {
+			writeError(w, http.StatusUnsupportedMediaType, fmt.Sprintf("%s: executable files and active SVG cannot be attached", name))
+			return
+		}
 		req.Attachments[i].FileName = name
 		req.Attachments[i].FilePath = name
+		req.Attachments[i].MimeType = mimeType
 	}
 	if total > maxAttachmentsTotal {
 		writeError(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("attachments exceed %d MB in total", maxAttachmentsTotal>>20))
@@ -679,14 +702,6 @@ func (g *Gateway) handlePrompt(w http.ResponseWriter, r *http.Request, h *hub) {
 		"run_id":    req.RunID,
 		"duplicate": rsp.Header.Get("X-Atlas-Run-Duplicate") == "1",
 	})
-}
-
-func allowedAttachmentType(mime string) bool {
-	mime = strings.ToLower(strings.TrimSpace(mime))
-	if strings.HasPrefix(mime, "image/") {
-		return mime != "image/svg+xml"
-	}
-	return strings.HasPrefix(mime, "text/") || mime == "application/json"
 }
 
 func (g *Gateway) handleShell(w http.ResponseWriter, r *http.Request, h *hub) {

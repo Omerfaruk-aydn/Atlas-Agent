@@ -252,6 +252,7 @@ func (s *Store) withState(ctx context.Context, id string, write bool, fn func(*S
 	if st.Failures == nil {
 		st.Failures = map[string]int{}
 	}
+	reconcileBackgroundOutcomes(&st)
 	if err := fn(&st); err != nil {
 		return err
 	}
@@ -708,6 +709,37 @@ func unknownOperationOutcome(st *State, id string) bool {
 	return slices.ContainsFunc(st.Outcomes.Records, func(record outcome.Record) bool {
 		return record.OpID == id && (record.Phase == outcome.PhaseUnknown || record.Phase == outcome.PhaseDispatched || record.PendingExternal())
 	})
+}
+
+// reconcileBackgroundOutcomes heals records an earlier build left unknown
+// after the background job itself had already finished with an observed
+// result. A failed job's exit code is an observed outcome; it must not block
+// completion forever as an unobserved effect.
+func reconcileBackgroundOutcomes(st *State) {
+	for i := range st.Outcomes.Records {
+		record := &st.Outcomes.Records[i]
+		if record.Phase != outcome.PhaseUnknown || record.External || record.Resolved {
+			continue
+		}
+		op, ok := findOperation(*st, record.OpID)
+		if !ok || op.BackgroundID == "" || !op.OutcomeObserved {
+			continue
+		}
+		switch op.Status {
+		case "completed":
+			record.Phase = outcome.PhaseVerified
+		case "failed":
+			record.Phase = outcome.PhaseFailed
+		case "abandoned":
+			record.Phase = outcome.PhaseCanceled
+		default:
+			continue
+		}
+		record.Resolved = true
+		if op.FinishedAt > record.At {
+			record.At = op.FinishedAt
+		}
+	}
 }
 
 type (

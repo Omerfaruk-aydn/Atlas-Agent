@@ -40,6 +40,21 @@ testing, validation, triage, retest and submission report.
   cookie reuse, payload/attack modes, `vars`, POST/PUT/PATCH/DELETE bodies,
   OOB matchers with `{{CallbackURL}}` and `headless` browser steps. Read the
   `security_scope`/`security_run` tool descriptions before authoring them.
+- **Playbooks**: `security_playbook` ranks adaptive review playbooks by
+  recorded outcomes (`select`), records `feedback` or credits triage
+  attribution (`triage.playbook` on confirm/reject), suggests `evolve`
+  refinements or new playbooks for uncovered CWE classes, and runs the
+  `generate` → deterministic candidate evaluation → `promote`/`reject` loop
+  with versioned `rollback`. Playbooks are guidance, never proof.
+- **Engagement plan and chains**: `security_opplan` tracks phase objectives,
+  rules-of-engagement warnings, progress and next actions; mark manual
+  objectives done with evidence. `security_results` `chains` shows confirmed
+  asset → finding → weakness → impact chains, correlations and blast radius;
+  `auditlog` shows the redacted action log. The workspace or process kill
+  switch blocks every run, validation and proxied request immediately.
+- **Specialists**: delegate focused phases to `security-recon`,
+  `security-mapper`, `security-tester`, `security-validator` and
+  `security-reporter` with the selected playbooks and OPPLAN objective.
 - **Traffic**: the same recording proxy engine backs the standalone
   `atlas security proxy` (CLI) and traffic logs inspected with
   `security_results` `traffic`.

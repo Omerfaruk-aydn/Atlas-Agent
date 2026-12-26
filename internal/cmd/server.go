@@ -55,6 +55,7 @@ var serverCmd = &cobra.Command{
 			atlaslog.Setup(logFile, debug)
 		}
 
+		startMemTrim(cmd.Context(), slog.Default())
 		srv := server.NewServer(cfg, hostURL.Scheme, hostURL.Host)
 		srv.SetLogger(slog.Default())
 		slog.Info("Starting ATLAS-AGENT server...", "addr", serverHost)

@@ -136,12 +136,27 @@ type Scope struct {
 	// Exclude holds targets that stay out of scope even when a broader
 	// target or wildcard covers them (for example a bug bounty program's
 	// out-of-scope assets). Exclusions are evaluated after inclusion.
-	Exclude        []string  `json:"exclude,omitempty"`
-	AllowActive    bool      `json:"allow_active"`
-	RateLimit      int       `json:"rate_limit,omitempty"`
-	TimeoutSeconds int       `json:"timeout_seconds,omitempty"`
-	Note           string    `json:"note,omitempty"`
-	UpdatedAt      time.Time `json:"updated_at,omitempty"`
+	Exclude        []string `json:"exclude,omitempty"`
+	AllowActive    bool     `json:"allow_active"`
+	RateLimit      int      `json:"rate_limit,omitempty"`
+	TimeoutSeconds int      `json:"timeout_seconds,omitempty"`
+	Note           string   `json:"note,omitempty"`
+	// Authorization records who authorized the scope and, optionally, until
+	// when. An expired window blocks every scope check (adapters, browser,
+	// proxy and validation).
+	AuthorizedBy string    `json:"authorized_by,omitempty"`
+	AuthorizedAt time.Time `json:"authorized_at,omitempty"`
+	ExpiresAt    time.Time `json:"expires_at,omitempty"`
+	UpdatedAt    time.Time `json:"updated_at,omitempty"`
+}
+
+// AuthorizationValid reports whether the authorization window is open at
+// now. A scope without an expiry never expires on time alone.
+func (s Scope) AuthorizationValid(now time.Time) bool {
+	if !s.ExpiresAt.IsZero() && !now.Before(s.ExpiresAt) {
+		return false
+	}
+	return true
 }
 
 // DefaultScope returns an empty, passive scope with default limits.

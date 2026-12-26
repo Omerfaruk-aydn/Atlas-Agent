@@ -39,18 +39,113 @@ import (
 //     restarted) and the gateway opened it again under a new ID.
 const (
 	ringSize          = 4096
-	subscriberBuffer  = 1024
+	ringByteBudget    = 16 << 20
+	ringEventOverhead = 64
+	subscriberBuffer  = 256
 	statusDebounce    = 75 * time.Millisecond
 	busyPollInterval  = 2 * time.Second
-	maxUpstreamEvent  = 64 << 20
+	maxUpstreamEvent  = 16 << 20
 	upstreamRetryBase = 250 * time.Millisecond
 	upstreamRetryMax  = 5 * time.Second
 )
+
+// encodedEvent holds the JSON form of an event once, shared by every tab the
+// event is sent to, including replays from the ring.
+type encodedEvent struct {
+	once sync.Once
+	data []byte
+}
 
 type hubEvent struct {
 	Seq     uint64          `json:"seq"`
 	Type    string          `json:"type"`
 	Payload json.RawMessage `json:"payload"`
+	enc     *encodedEvent
+}
+
+func (e hubEvent) jsonBytes() []byte {
+	if e.enc == nil {
+		data, err := json.Marshal(hubEvent{Seq: e.Seq, Type: e.Type, Payload: e.Payload})
+		if err != nil {
+			return []byte("null")
+		}
+		return data
+	}
+	e.enc.once.Do(func() {
+		data, err := json.Marshal(hubEvent{Seq: e.Seq, Type: e.Type, Payload: e.Payload})
+		if err != nil {
+			data = []byte("{}")
+		}
+		e.enc.data = data
+	})
+	return e.enc.data
+}
+
+// eventRing is a fixed-size circular buffer bounded by both event count and
+// total payload bytes. It replaces the old append-plus-copy slice: publishing
+// no longer copies the whole ring, and a burst of big events cannot retain
+// tens of megabytes of old payloads.
+type eventRing struct {
+	buf   [ringSize]hubEvent
+	head  int
+	count int
+	bytes int
+}
+
+func eventSize(ev hubEvent) int {
+	return len(ev.Payload) + len(ev.Type) + ringEventOverhead
+}
+
+func (r *eventRing) add(ev hubEvent) {
+	size := eventSize(ev)
+	if size > ringByteBudget {
+		// A single oversized event still serves reconnect replay, alone.
+		r.head = 0
+		r.count = 1
+		r.buf[0] = ev
+		r.bytes = size
+		return
+	}
+	for r.count > 0 && (r.count >= ringSize || r.bytes+size > ringByteBudget) {
+		r.dropOldest()
+	}
+	at := (r.head + r.count) % ringSize
+	r.buf[at] = ev
+	r.count++
+	r.bytes += size
+}
+
+func (r *eventRing) dropOldest() {
+	if r.count == 0 {
+		return
+	}
+	r.bytes -= eventSize(r.buf[r.head])
+	r.buf[r.head] = hubEvent{}
+	r.head = (r.head + 1) % ringSize
+	r.count--
+	if r.count == 0 {
+		r.head = 0
+		r.bytes = 0
+	}
+}
+
+func (r *eventRing) oldestSeq() uint64 {
+	if r.count == 0 {
+		return 0
+	}
+	return r.buf[r.head].Seq
+}
+
+// after returns every retained event newer than after, oldest first.
+func (r *eventRing) after(after uint64) []hubEvent {
+	replay := make([]hubEvent, 0, r.count)
+	for i := 0; i < r.count; i++ {
+		ev := r.buf[(r.head+i)%ringSize]
+		if ev.Seq > after {
+			replay = append(replay, ev)
+		}
+	}
+	return replay
 }
 
 type subscriber struct {
@@ -80,7 +175,7 @@ type hub struct {
 	mu        sync.Mutex
 	id        string
 	seq       uint64
-	ring      []hubEvent
+	ring      eventRing
 	subs      map[*subscriber]struct{}
 	connected bool
 	sessions  map[string]*sessionState
@@ -124,12 +219,8 @@ func (h *hub) publish(typ string, payload any) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.seq++
-	ev := hubEvent{Seq: h.seq, Type: typ, Payload: raw}
-	if len(h.ring) == ringSize {
-		copy(h.ring, h.ring[1:])
-		h.ring = h.ring[:ringSize-1]
-	}
-	h.ring = append(h.ring, ev)
+	ev := hubEvent{Seq: h.seq, Type: typ, Payload: raw, enc: &encodedEvent{}}
+	h.ring.add(ev)
 	for s := range h.subs {
 		select {
 		case s.ch <- ev:
@@ -159,16 +250,10 @@ func (h *hub) subscribe(after uint64) (*subscriber, []hubEvent, bool, uint64) {
 	if after == h.seq {
 		return s, nil, false, h.seq
 	}
-	if len(h.ring) == 0 || h.ring[0].Seq > after+1 {
+	if h.ring.count == 0 || h.ring.oldestSeq() > after+1 {
 		return s, nil, true, h.seq
 	}
-	var replay []hubEvent
-	for _, ev := range h.ring {
-		if ev.Seq > after {
-			replay = append(replay, ev)
-		}
-	}
-	return s, replay, false, h.seq
+	return s, h.ring.after(after), false, h.seq
 }
 
 func (h *hub) unsubscribe(s *subscriber) {
@@ -293,6 +378,9 @@ func (h *hub) stream(afterGap bool) error {
 				data.WriteByte('\n')
 			}
 			data.WriteString(strings.TrimPrefix(strings.TrimPrefix(line, "data:"), " "))
+			if data.Len() > maxUpstreamEvent {
+				return errors.New("event exceeds size limit")
+			}
 		}
 	}
 }

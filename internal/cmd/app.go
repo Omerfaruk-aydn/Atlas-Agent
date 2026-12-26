@@ -118,6 +118,7 @@ func writeAppEvent(w io.Writer, ev appEvent) {
 // crashes, so a gateway never outlives its app.
 func runAppServe(cmd *cobra.Command, stdin io.Reader) error {
 	ctx := cmd.Context()
+	startMemTrim(ctx, slog.Default())
 	if appPort < 0 || appPort > 65535 {
 		return fmt.Errorf("invalid port %d", appPort)
 	}

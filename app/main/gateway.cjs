@@ -27,8 +27,16 @@ class Gateway {
     return new Promise((resolve, reject) => {
       const host = this.opts.host ? ["--host", this.opts.host] : [];
       const args = this.opts.args ?? [...host, "app", "serve", "--renderer", this.opts.renderer, "--port", "0"];
+      // Keep the gateway's Go heap bounded: the server is mostly idle
+      // between turns, and without a soft limit the runtime lets its heap
+      // grow towards twice the live set before collecting. A caller-provided
+      // GOMEMLIMIT (or ATLAS_APP_GOMEMLIMIT) wins.
+      const hostEnv = typeof process !== "undefined" && process.env ? process.env : {};
+      const env = { ...hostEnv };
+      if (!env.GOMEMLIMIT) env.GOMEMLIMIT = hostEnv.ATLAS_APP_GOMEMLIMIT || "128MiB";
       const child = spawn(this.opts.bin, args, {
         cwd: os.homedir(),
+        env,
         stdio: ["pipe", "pipe", "pipe"],
         windowsHide: true,
       });

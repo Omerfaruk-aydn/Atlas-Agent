@@ -28,8 +28,8 @@ kbd { font: inherit; }
   color: var(--atlas-ink-2);
   min-inline-size: 0;
 }
-.titlebar .icon-button { app-region: no-drag; }
-.crumbs { display: flex; flex: 1; align-items: center; gap: var(--atlas-space-1_5); min-inline-size: 0; overflow: hidden; padding-inline-start: var(--atlas-space-1); }
+.titlebar .icon-button, .titlebar .palette-button, .titlebar .stabs-inline, .titlebar .stab, .titlebar .stabs-add { app-region: no-drag; }
+.crumbs { display: flex; flex: 0 1 auto; align-items: center; gap: var(--atlas-space-1_5); min-inline-size: 0; overflow: hidden; padding-inline-start: var(--atlas-space-1); }
 .crumb-project { flex: 0 1 auto; min-inline-size: 0; max-inline-size: 180px; overflow: hidden; text-overflow: ellipsis; font-weight: var(--atlas-weight-medium); color: var(--atlas-ink); white-space: nowrap; }
 .crumb-sep { color: var(--atlas-ink-4); }
 .crumb-title { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -63,7 +63,6 @@ kbd { font: inherit; }
   position: relative;
 }
 .body[data-sidebar="open"] .card { margin-inline-start: 0; }
-.body[data-panel="open"] .card { margin-inline-end: 0; border-start-end-radius: 0; border-end-end-radius: 0; }
 
 /* Controls */
 .icon-button {

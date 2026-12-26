@@ -24,8 +24,10 @@ type TestRunner func(ctx context.Context, dir string, opts gotest.Options) (gote
 type Verifier struct {
 	// Root is the project root; proof files must live under it.
 	Root string
-	// Run executes tests. Nil means gotest.Run.
+	// Run executes Go tests. Nil means gotest.Run.
 	Run TestRunner
+	// Commands executes non-Go proof tests. Nil means execCommand.
+	Commands CommandRunner
 	// Repeat is how many times the proof must fail before the finding is
 	// confirmed. A proof that fails once and passes once is a flaky test,
 	// not evidence. Zero means two.
@@ -62,18 +64,20 @@ var failingMethods = map[string]bool{
 }
 
 // checkProofFile validates the proof statically and returns its absolute
-// path. It rejects proofs that could not be evidence: files outside the
-// project, files that are not tests, tests that do not exist, and tests
-// that fail unconditionally.
-func (v Verifier) checkProofFile(f Finding) (string, error) {
+// path and language. It rejects proofs that could not be evidence: files
+// outside the project, files that are not tests in a supported language,
+// tests that do not exist, and tests that fail unconditionally.
+func (v Verifier) checkProofFile(f Finding) (string, ProofLanguage, error) {
 	if f.Proof == nil || strings.TrimSpace(f.Proof.File) == "" || strings.TrimSpace(f.Proof.Test) == "" {
-		return "", fmt.Errorf("no proof test supplied")
+		return "", "", fmt.Errorf("no proof test supplied")
 	}
-	if !testPattern.MatchString(f.Proof.Test) {
-		return "", fmt.Errorf("proof test name %q is not a valid top-level Go test name", f.Proof.Test)
+	lang, ok := DetectProofLanguage(f.Proof.File)
+	if !ok {
+		return "", "", fmt.Errorf("proof file %q has no proof runner (supported languages: %s)", f.Proof.File, SupportedProofLanguages())
 	}
-	if !strings.HasSuffix(f.Proof.File, "_test.go") {
-		return "", fmt.Errorf("proof file %q is not a _test.go file", f.Proof.File)
+	relSlash := filepath.ToSlash(f.Proof.File)
+	if err := validateProofIdentity(lang, relSlash, f.Proof.Test); err != nil {
+		return "", "", err
 	}
 
 	abs := filepath.FromSlash(f.Proof.File)
@@ -82,34 +86,45 @@ func (v Verifier) checkProofFile(f Finding) (string, error) {
 	}
 	realRoot, err := filepath.EvalSymlinks(v.Root)
 	if err != nil {
-		return "", fmt.Errorf("cannot resolve project root: %w", err)
+		return "", "", fmt.Errorf("cannot resolve project root: %w", err)
 	}
 	realFile, err := filepath.EvalSymlinks(abs)
 	if err != nil {
-		return "", fmt.Errorf("proof file %q does not exist", f.Proof.File)
+		return "", "", fmt.Errorf("proof file %q does not exist", f.Proof.File)
 	}
 	rel, err := filepath.Rel(realRoot, realFile)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("proof file %q is outside the project", f.Proof.File)
+		return "", "", fmt.Errorf("proof file %q is outside the project", f.Proof.File)
 	}
 	info, err := os.Stat(realFile)
 	if err != nil || !info.Mode().IsRegular() {
-		return "", fmt.Errorf("proof file %q is not a regular file", f.Proof.File)
+		return "", "", fmt.Errorf("proof file %q is not a regular file", f.Proof.File)
 	}
 
-	fset := token.NewFileSet()
-	parsed, err := parser.ParseFile(fset, realFile, nil, parser.SkipObjectResolution)
+	if lang == ProofLangGo {
+		fset := token.NewFileSet()
+		parsed, err := parser.ParseFile(fset, realFile, nil, parser.SkipObjectResolution)
+		if err != nil {
+			return "", "", fmt.Errorf("proof file does not parse: %v", err)
+		}
+		decl := findTest(parsed, f.Proof.Test)
+		if decl == nil {
+			return "", "", fmt.Errorf("proof file does not declare func %s(t *testing.T)", f.Proof.Test)
+		}
+		if unconditionalFailure(decl) {
+			return "", "", fmt.Errorf("proof test %s fails unconditionally and demonstrates nothing; it must exercise the vulnerable code and fail only when the weakness is present", f.Proof.Test)
+		}
+		return realFile, lang, nil
+	}
+
+	source, err := os.ReadFile(realFile)
 	if err != nil {
-		return "", fmt.Errorf("proof file does not parse: %v", err)
+		return "", "", fmt.Errorf("cannot read proof file %q: %w", f.Proof.File, err)
 	}
-	decl := findTest(parsed, f.Proof.Test)
-	if decl == nil {
-		return "", fmt.Errorf("proof file does not declare func %s(t *testing.T)", f.Proof.Test)
+	if err := checkLanguageProofStatic(lang, string(source), f.Proof.Test); err != nil {
+		return "", "", err
 	}
-	if unconditionalFailure(decl) {
-		return "", fmt.Errorf("proof test %s fails unconditionally and demonstrates nothing; it must exercise the vulnerable code and fail only when the weakness is present", f.Proof.Test)
-	}
-	return realFile, nil
+	return realFile, lang, nil
 }
 
 func findTest(file *ast.File, name string) *ast.FuncDecl {
@@ -172,9 +187,93 @@ const (
 	outcomeMissing
 	outcomeBuild
 	outcomeTimeout
+	// outcomeToolMissing reports that a candidate command could not run
+	// because its toolchain or module is absent; the next candidate may.
+	outcomeToolMissing
 )
 
-// runProof runs the proof once and classifies the result.
+// runFindingProof dispatches to the Go toolchain runner or the language
+// command runner for the proof's language.
+func (v Verifier) runFindingProof(ctx context.Context, lang ProofLanguage, f Finding, abs string) (proofOutcome, string) {
+	if lang == ProofLangGo {
+		return v.runProof(ctx, f, abs)
+	}
+	return v.runLanguageProof(ctx, lang, f, abs)
+}
+
+// runPreCommands runs a command's setup steps (for example a build before a
+// compiled-language test). It returns outcomePass when every step succeeds,
+// outcomeToolMissing when a step could not be started, and outcomeBuild or
+// outcomeTimeout when a step failed.
+func runPreCommands(ctx context.Context, runner CommandRunner, pre []CommandSpec, defaultDir string, timeout time.Duration) (proofOutcome, string) {
+	for _, step := range pre {
+		if ctx.Err() != nil {
+			return outcomeTimeout, "audit cancelled"
+		}
+		if step.Dir == "" {
+			step.Dir = defaultDir
+		}
+		if step.Timeout <= 0 {
+			step.Timeout = timeout
+		}
+		res, err := runner(ctx, step)
+		if err != nil {
+			return outcomeToolMissing, err.Error()
+		}
+		if res.TimedOut {
+			return outcomeTimeout, "the build before the test run hit its timeout"
+		}
+		if res.ExitCode != 0 {
+			return outcomeBuild, clip(strings.TrimSpace(res.Output), 400)
+		}
+	}
+	return outcomePass, ""
+}
+
+// runLanguageProof runs one non-Go proof, trying candidate commands in
+// order only when a candidate cannot run at all.
+func (v Verifier) runLanguageProof(ctx context.Context, lang ProofLanguage, f Finding, abs string) (proofOutcome, string) {
+	specs, err := buildProofCommands(lang, v.Root, abs, f.Proof.Test)
+	if err != nil {
+		return outcomeBuild, err.Error()
+	}
+	runner := v.commandRunner()
+	marker := "[" + f.ID + "]"
+	var lastErr string
+	for _, spec := range specs {
+		if ctx.Err() != nil {
+			return outcomeTimeout, "audit cancelled"
+		}
+		spec.Timeout = v.timeout()
+		if len(spec.Pre) > 0 {
+			preOutcome, preOutput := runPreCommands(ctx, runner, spec.Pre, v.Root, v.timeout())
+			if preOutcome == outcomeToolMissing {
+				lastErr = preOutput
+				continue
+			}
+			if preOutcome != outcomePass {
+				return preOutcome, preOutput
+			}
+		}
+		res, err := runner(ctx, spec)
+		if err != nil {
+			lastErr = err.Error()
+			continue
+		}
+		outcome, output := classifyProofResult(lang, res, marker)
+		if outcome == outcomeToolMissing {
+			lastErr = output
+			continue
+		}
+		return outcome, output
+	}
+	if lastErr == "" {
+		lastErr = "no proof runner command could be started"
+	}
+	return outcomeBuild, lastErr
+}
+
+// runProof runs the Go proof once and classifies the result.
 func (v Verifier) runProof(ctx context.Context, f Finding, abs string) (proofOutcome, string) {
 	res, err := v.runner()(ctx, v.Root, gotest.Options{
 		Packages: v.proofPattern(abs),
@@ -223,11 +322,17 @@ func (v Verifier) Verify(ctx context.Context, f *Finding) {
 		f.Reason = err.Error()
 		return
 	}
-	abs, err := v.checkProofFile(*f)
+	if f.Proof != nil {
+		if lang, ok := DetectProofLanguage(f.Proof.File); ok {
+			f.Proof.Language = string(lang)
+		}
+	}
+	abs, lang, err := v.checkProofFile(*f)
 	if err != nil {
 		f.Reason = err.Error()
 		return
 	}
+	f.Proof.Language = string(lang)
 	digest, err := fileDigest(abs)
 	if err != nil {
 		f.Reason = "cannot read proof file: " + err.Error()
@@ -241,9 +346,9 @@ func (v Verifier) Verify(ctx context.Context, f *Finding) {
 			f.Reason = "audit cancelled before the proof was confirmed"
 			return
 		}
-		outcome, output := v.runProof(ctx, *f, abs)
+		outcome, output := v.runFindingProof(ctx, lang, *f, abs)
 		switch outcome {
-		case outcomeBuild:
+		case outcomeBuild, outcomeToolMissing:
 			f.Reason = "proof test does not compile or run: " + output
 			return
 		case outcomeTimeout:

@@ -219,7 +219,11 @@ func (s *Store) SaveProgram(program Program) error {
 	if err := os.MkdirAll(s.Dir(), 0o755); err != nil {
 		return fmt.Errorf("creating security directory: %w", err)
 	}
-	return writeFileAtomic(s.ProgramPath(), append(data, '\n'))
+	if err := writeFileAtomic(s.ProgramPath(), append(data, '\n')); err != nil {
+		return err
+	}
+	_ = s.appendAuditLocked(AuditEvent{Event: "program_saved", Detail: fmt.Sprintf("name=%s assets=%d out_of_scope=%d", program.Name, len(program.InScope), len(program.OutOfScope))})
+	return nil
 }
 
 // ImportedProgram is the result of parsing a program scope file.

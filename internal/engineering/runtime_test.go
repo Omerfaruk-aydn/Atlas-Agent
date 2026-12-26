@@ -181,6 +181,22 @@ func TestOperationCompactionRetainsFailedUnknownOutcomes(t *testing.T) {
 	require.NoError(t, store.Resolve(t.Context(), "session", "unknown", "abandoned", "Inspected the actual remote effects"))
 }
 
+func TestLegacyFailedBackgroundOutcomeIsReconciledOnRead(t *testing.T) {
+	t.Parallel()
+	store := NewStore(t.TempDir())
+	require.NoError(t, store.Update(t.Context(), "session", func(st *State) error {
+		st.Operations = append(st.Operations, Operation{ID: "job", Status: "failed", BackgroundID: "124", OutcomeObserved: true, FinishedAt: 20})
+		st.Outcomes.Record(outcome.Record{OpID: "job", Tool: "bash", Phase: outcome.PhaseUnknown, Mutation: true, Subjects: []string{"*"}, At: 10})
+		return nil
+	}))
+	state, err := store.Read(t.Context(), "session")
+	require.NoError(t, err)
+	require.Empty(t, state.Outcomes.Unresolved())
+	require.Equal(t, outcome.PhaseFailed, state.Outcomes.Records[0].Phase)
+	require.True(t, state.Outcomes.Records[0].Resolved)
+	require.EqualValues(t, 20, state.Outcomes.Records[0].At)
+}
+
 func TestRecoveryResolvesLegacyLedgerOnlyUnknown(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

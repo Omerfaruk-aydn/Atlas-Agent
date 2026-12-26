@@ -568,6 +568,7 @@ func messageView(m message.Message) map[string]any {
 	}
 	v := map[string]any{"id": m.ID, "role": string(m.Role), "text": text, "tools": tools, "tool_calls": toolCallViews(m), "created_at": m.CreatedAt, "updated_at": m.UpdatedAt, "finished": m.IsFinished()}
 	v["images"] = messageImages(m)
+	v["files"] = messageFiles(m)
 	if m.Role == message.Tool {
 		v["text"] = ""
 	}

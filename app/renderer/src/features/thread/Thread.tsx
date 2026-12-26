@@ -10,10 +10,13 @@ import type { Message } from "../../api/types";
 import { t } from "../../lib/i18n";
 import { animateSpring, reducedMotion } from "../../lib/motion";
 import { onThread } from "../../lib/thread-bus";
+import { findInTurns } from "../../lib/thread-search";
 import { buildTurns, turnPreview, type Turn } from "../../lib/turns";
 import { IconArrowDown } from "../../primitives/icons";
 import { Modal } from "../../primitives/ui";
 import { useApp } from "../../stores/app";
+import { SelectionToolbar } from "./SelectionToolbar";
+import { ThreadFind } from "./ThreadFind";
 import { CompactionRunning, TurnView, UserBubble, Working } from "./Turn";
 
 // Engage only when the reader is actually at the bottom, and release only
@@ -24,12 +27,23 @@ const PIN_RELEASE = 96;
 const TO_BOTTOM_DISTANCE = 120;
 const USER_SCROLL_HOLD = 320;
 const PAGE = 24;
+const MAX_MOUNTED = 60;
 const LOAD_MARGIN = 600;
 const MAX_TICKS = 72;
 const CARD_HEIGHT = 92;
 const NO_MESSAGES: Message[] = [];
 
-function Scrubber({ turns, active, onJump }: { turns: Turn[]; active: number; onJump(index: number): void }) {
+function Scrubber({
+  turns,
+  active,
+  matchedTurns,
+  onJump,
+}: {
+  turns: Turn[];
+  active: number;
+  matchedTurns?: Set<number>;
+  onJump(index: number): void;
+}) {
   const [hover, setHover] = useState<{ index: number; top: number } | null>(null);
   const scrubbing = useRef(false);
   const suppressClick = useRef(false);
@@ -98,6 +112,7 @@ function Scrubber({ turns, active, onJump }: { turns: Turn[]; active: number; on
           className="tick"
           data-index={index}
           data-active={index === active || undefined}
+          data-match={matchedTurns?.has(index) || undefined}
           aria-label={title.slice(0, 80)}
           onMouseEnter={(e) => {
             const nav = e.currentTarget.parentElement as HTMLElement;
@@ -158,32 +173,65 @@ export function Thread({ sessionId }: { sessionId: string }) {
   const turns = useMemo(() => buildTurns(messages), [messages]);
   const waiting = useMemo(() => new Set(permissions.filter((p) => p.session_id === sessionId).map((p) => p.tool_call_id)), [permissions, sessionId]);
 
+  const threadRef = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const [away, setAway] = useState(false);
+  const [newWhileAway, setNewWhileAway] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState("");
+  const [findCase, setFindCase] = useState(false);
+  const [findIndex, setFindIndex] = useState(0);
   // Set while a gesture moves the reader up, so a resize cannot yank them
   // back to the bottom mid-scroll. Programmatic jumps do not arm it.
   const holdUntil = useRef(0);
   const adjusting = useRef(false);
   const lastTop = useRef(0);
-  // How many of the newest turns are mounted.
-  const [mounted, setMounted] = useState(PAGE);
+  // The turns mounted in the DOM right now: [start, end). Only the newest
+  // page is mounted at first; scrolling or jumping slides the window while
+  // keeping at most MAX_MOUNTED turns in the DOM, however long the chat is.
+  const [view, setView] = useState<{ start: number; end: number }>({ start: 0, end: 0 });
+  const viewRef = useRef(view);
+  viewRef.current = view;
   const [activeTurn, setActiveTurn] = useState(-1);
   const [unfoldAll, setUnfoldAll] = useState(false);
-  const anchorHeight = useRef<number | null>(null);
+  const anchorRef = useRef<{ index: number; offset: number } | null>(null);
+  const stickBottom = useRef(false);
   const pendingJump = useRef<number | null>(null);
 
-  const first = Math.max(0, turns.length - mounted);
   const shownActive = activeTurn < 0 ? turns.length - 1 : activeTurn;
 
-  // New turns must not push out what a reader further up is looking at.
-  const known = useRef(turns.length);
+  const findMatches = useMemo(
+    () => (findOpen && findQuery.trim() ? findInTurns(turns, findQuery, findCase) : []),
+    [findOpen, findQuery, findCase, turns],
+  );
+  const matchedTurns = useMemo(() => {
+    if (findMatches.length === 0) return undefined;
+    return new Set(findMatches.map((m) => m.turnIndex));
+  }, [findMatches]);
+  const safeFindIndex = findMatches.length > 0 ? ((findIndex % findMatches.length) + findMatches.length) % findMatches.length : 0;
+
   useEffect(() => {
-    const added = turns.length - known.current;
-    known.current = turns.length;
-    if (added > 0 && !pinned.current) setMounted((n) => n + added);
-  }, [turns.length]);
+    setFindIndex(0);
+  }, [findQuery, findCase, sessionId]);
+
+  const prevMsgCount = useRef(messages.length);
+  useEffect(() => {
+    if (messages.length > prevMsgCount.current && away) {
+      setNewWhileAway(true);
+    }
+    prevMsgCount.current = messages.length;
+  }, [messages.length, away]);
+
+  useEffect(() => {
+    if (!away) setNewWhileAway(false);
+  }, [away]);
+
+  const liveToolCount = useMemo(() => {
+    if (!busy || turns.length === 0) return 0;
+    return turns[turns.length - 1]?.tools ?? 0;
+  }, [busy, turns]);
 
   const place = (top: number) => {
     const el = scroller.current;
@@ -247,6 +295,34 @@ export function Thread({ sessionId }: { sessionId: string }) {
     springTo(() => top, { stiffness: 150, damping: 27, maxDurationMs: 650 });
   };
 
+  /** Remembers the topmost visible turn so a window change keeps it in place. */
+  const captureAnchor = () => {
+    const el = scroller.current;
+    if (!el) return;
+    const top = el.getBoundingClientRect().top;
+    for (const node of el.querySelectorAll<HTMLElement>("[data-turn]")) {
+      const box = node.getBoundingClientRect();
+      if (box.bottom > top + 1) {
+        anchorRef.current = { index: Number(node.dataset.turn), offset: box.top - top };
+        return;
+      }
+    }
+  };
+
+  /** Slides the mounted turn window; clamped to the current turn count. */
+  const moveView = (next: { start: number; end: number }, options: { anchor?: boolean; stick?: boolean } = {}) => {
+    const len = turns.length;
+    const start = Math.max(0, Math.min(next.start, len));
+    const end = Math.max(start, Math.min(next.end, len));
+    const cur = viewRef.current;
+    if (start === cur.start && end === cur.end) return false;
+    if (options.anchor) captureAnchor();
+    if (options.stick) stickBottom.current = true;
+    viewRef.current = { start, end };
+    setView({ start, end });
+    return true;
+  };
+
   // A wheel or touch gesture takes the scroller back mid-flight.
   useEffect(() => {
     const el = scroller.current;
@@ -268,8 +344,52 @@ export function Thread({ sessionId }: { sessionId: string }) {
   useLayoutEffect(() => {
     pinned.current = true;
     setAway(false);
-    toBottom();
+    setNewWhileAway(false);
+    anchorRef.current = null;
+    pendingJump.current = null;
+    const next = { start: Math.max(0, turns.length - PAGE), end: turns.length };
+    viewRef.current = next;
+    stickBottom.current = true;
+    setView(next);
   }, [sessionId]);
+
+  // Keep the mounted window in step with the turn list: first data mounts the
+  // newest page; new turns shift a pinned tail; while the reader is further up
+  // the window stays put and the "new reply" pill offers the way back.
+  useEffect(() => {
+    const len = turns.length;
+    const cur = viewRef.current;
+    if (len === 0) {
+      if (cur.start !== 0 || cur.end !== 0) {
+        const empty = { start: 0, end: 0 };
+        viewRef.current = empty;
+        setView(empty);
+      }
+      return;
+    }
+    if (cur.end === 0 && cur.start === 0) {
+      const next = { start: Math.max(0, len - PAGE), end: len };
+      viewRef.current = next;
+      stickBottom.current = pinned.current;
+      setView(next);
+      return;
+    }
+    if (cur.end > len || cur.start > len) {
+      const start = Math.min(cur.start, Math.max(0, len - 1));
+      const end = Math.max(start, Math.min(cur.end, len));
+      const next = { start, end };
+      viewRef.current = next;
+      setView(next);
+      return;
+    }
+    if (pinned.current && cur.end !== len) {
+      const size = Math.min(MAX_MOUNTED, Math.max(PAGE, cur.end - cur.start));
+      const next = { start: Math.max(0, len - size), end: len };
+      viewRef.current = next;
+      stickBottom.current = true;
+      setView(next);
+    }
+  }, [turns.length]);
 
   useEffect(() => {
     if (!content.current) return;
@@ -280,21 +400,35 @@ export function Thread({ sessionId }: { sessionId: string }) {
     return () => observer.disconnect();
   }, []);
 
-  // Older turns went in above: keep what the reader is looking at in place.
+  // The window moved: keep the turn at the reading line where it was (or
+  // follow the tail when pinned), then glide to a jump target that was not
+  // mounted until now.
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && anchorHeight.current !== null) {
-      const next = el.scrollTop + (el.scrollHeight - anchorHeight.current);
-      anchorHeight.current = null;
-      place(next);
+    if (!el) return;
+    // Nothing mounted yet (the first data effect sets the window): keep the
+    // pending tail flag for the commit that actually mounts the turns.
+    if (view.start === 0 && view.end === 0) return;
+    if (stickBottom.current) {
+      stickBottom.current = false;
+      place(el.scrollHeight);
+    } else if (anchorRef.current) {
+      const anchor = anchorRef.current;
+      anchorRef.current = null;
+      const target = el.querySelector<HTMLElement>(`[data-turn="${anchor.index}"]`);
+      if (target) {
+        const box = target.getBoundingClientRect();
+        const top = box.top - el.getBoundingClientRect().top + el.scrollTop;
+        place(top - anchor.offset);
+      }
     }
     if (pendingJump.current !== null) {
       const index = pendingJump.current;
       pendingJump.current = null;
-      const target = el?.querySelector<HTMLElement>(`[data-turn="${index}"]`);
+      const target = el.querySelector<HTMLElement>(`[data-turn="${index}"]`);
       if (target) animateToElement(target);
     }
-  }, [first]);
+  }, [view.start, view.end, sessionId]);
 
   const jump = (index: number) => {
     pinned.current = false;
@@ -305,9 +439,21 @@ export function Thread({ sessionId }: { sessionId: string }) {
       setActiveTurn(index);
       return;
     }
-    pendingJump.current = index;
-    setMounted(turns.length - index);
-    setActiveTurn(index);
+    const len = turns.length;
+    const clamped = Math.max(0, Math.min(index, Math.max(0, len - 1)));
+    pendingJump.current = clamped;
+    moveView({ start: clamped, end: Math.min(len, clamped + PAGE) }, { anchor: false });
+    setActiveTurn(clamped);
+  };
+
+  const jumpToBottom = () => {
+    pinned.current = true;
+    const len = turns.length;
+    const cur = viewRef.current;
+    const size = Math.min(MAX_MOUNTED, Math.max(PAGE, cur.end - cur.start || PAGE));
+    const next = { start: Math.max(0, len - size), end: len };
+    if (next.start === cur.start && next.end === cur.end) toBottom(true);
+    else moveView(next, { stick: true });
   };
   const jumpRef = useRef(jump);
   jumpRef.current = jump;
@@ -322,15 +468,28 @@ export function Thread({ sessionId }: { sessionId: string }) {
       onThread((command) => {
         const last = lengthRef.current - 1;
         if (command === "fold") setUnfoldAll((open) => !open);
+        else if (command === "find") setFindOpen(true);
         else if (command === "prev") jumpRef.current(Math.max(0, activeRef.current - 1));
         else jumpRef.current(Math.min(last, activeRef.current + 1));
       }),
     [],
   );
 
+  const stepFind = (delta: 1 | -1) => {
+    if (findMatches.length === 0) return;
+    const next = (safeFindIndex + delta + findMatches.length) % findMatches.length;
+    setFindIndex(next);
+    const target = findMatches[next];
+    if (target && (target.turnIndex < view.start || target.turnIndex >= view.end)) {
+      jump(target.turnIndex);
+    }
+  };
+
   const onScroll = () => {
     const el = scroller.current;
     if (!el) return;
+    const len = turns.length;
+    const cur = viewRef.current;
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
     // Scrolling up (smaller scrollTop) is the reader leaving the tail.
     // Scrolling down must not arm the hold, or the view refuses to follow.
@@ -338,12 +497,23 @@ export function Thread({ sessionId }: { sessionId: string }) {
       holdUntil.current = performance.now() + USER_SCROLL_HOLD;
     }
     lastTop.current = el.scrollTop;
-    if (distance <= PIN_ENGAGE) pinned.current = true;
-    else if (distance >= PIN_RELEASE) pinned.current = false;
+    if (distance <= PIN_ENGAGE) {
+      pinned.current = true;
+      // The reader reached the bottom of the mounted window and there are
+      // newer turns: slide one page down so they can keep reading.
+      if (cur.end < len) {
+        const size = Math.min(MAX_MOUNTED, Math.max(PAGE, cur.end - cur.start));
+        const nextEnd = Math.min(len, cur.end + PAGE);
+        moveView({ start: Math.max(0, nextEnd - size), end: nextEnd }, { anchor: true });
+      }
+    } else if (distance >= PIN_RELEASE) {
+      pinned.current = false;
+    }
     setAway((shown) => (shown ? distance > PIN_ENGAGE : distance > TO_BOTTOM_DISTANCE));
-    if (!adjusting.current && el.scrollTop < LOAD_MARGIN && first > 0) {
-      anchorHeight.current = el.scrollHeight;
-      setMounted((n) => n + PAGE);
+    if (!adjusting.current && el.scrollTop < LOAD_MARGIN && cur.start > 0) {
+      const size = Math.min(MAX_MOUNTED, Math.max(PAGE, cur.end - cur.start) + PAGE);
+      const nextStart = Math.max(0, cur.start - PAGE);
+      moveView({ start: nextStart, end: Math.min(len, nextStart + size) }, { anchor: true });
     }
     // The turn at the reading line, for the scrubber.
     const top = el.getBoundingClientRect().top + 80;
@@ -357,14 +527,33 @@ export function Thread({ sessionId }: { sessionId: string }) {
 
   // The last turn is live while the session runs and no newer message waits.
   const lastIndex = turns.length - 1;
+  const pillMode = busy ? "live" : newWhileAway ? "new" : undefined;
 
   return (
-    <div className="thread">
-      <Scrubber turns={turns} active={shownActive} onJump={jump} />
+    <div className="thread" ref={threadRef}>
+      <Scrubber turns={turns} active={shownActive} matchedTurns={matchedTurns} onJump={jump} />
+      {findOpen && (
+        <ThreadFind
+          query={findQuery}
+          caseSensitive={findCase}
+          total={findMatches.length}
+          activeIndex={safeFindIndex}
+          containerRef={content}
+          onQueryChange={setFindQuery}
+          onToggleCase={() => setFindCase((v) => !v)}
+          onPrev={() => stepFind(-1)}
+          onNext={() => stepFind(1)}
+          onClose={() => {
+            setFindOpen(false);
+            setFindQuery("");
+          }}
+        />
+      )}
+      <SelectionToolbar sessionId={sessionId} threadRef={threadRef} scrollRef={scroller} />
       <div className="thread-scroll" ref={scroller} onScroll={onScroll}>
         <div className="thread-column" ref={content}>
-          {turns.slice(first).map((turn, i) => {
-            const index = first + i;
+          {turns.slice(view.start, view.end).map((turn, i) => {
+            const index = view.start + i;
             return <TurnView key={turn.id} turn={turn} index={index} active={busy && !optimistic && index === lastIndex} last={index === lastIndex} waiting={waiting} unfoldAll={unfoldAll} />;
           })}
           {optimistic && (
@@ -382,6 +571,7 @@ export function Thread({ sessionId }: { sessionId: string }) {
         type="button"
         className="to-bottom"
         data-away={away || undefined}
+        data-pill={pillMode}
         aria-hidden={!away}
         tabIndex={away ? 0 : -1}
         aria-label={t("thread.toBottom")}
@@ -391,10 +581,22 @@ export function Thread({ sessionId }: { sessionId: string }) {
           pinned.current = true;
           holdUntil.current = 0;
           setAway(false);
+          setNewWhileAway(false);
           setActiveTurn(-1);
-          toBottom(true);
+          jumpToBottom();
         }}
       >
+        {pillMode === "live" && (
+          <>
+            <span className="to-bottom-dot" aria-hidden="true" />
+            <span className="to-bottom-label">
+              {liveToolCount > 0
+                ? t("thread.workingTools").replace("{0}", String(liveToolCount))
+                : t("thread.workingLive")}
+            </span>
+          </>
+        )}
+        {pillMode === "new" && <span className="to-bottom-label">{t("thread.newReply")}</span>}
         <IconArrowDown />
       </button>
     </div>

@@ -3,22 +3,29 @@
    data views, the thread header, and the summary popover. Values come from
    tokens.css; Ember is not used. */
 
-/* Thread header: the row above a thread, as tall as the panel's tab strip. */
-.thread-head { flex: none; display: flex; align-items: center; gap: var(--atlas-space-1); block-size: 48px; padding-inline: var(--atlas-space-4) var(--atlas-space-2); }
+/* Thread header: the row above a thread, flows openly into the conversation like OpenCode. */
+.thread-head { flex: none; display: flex; align-items: center; gap: var(--atlas-space-1_5); block-size: 48px; padding-inline: var(--atlas-space-4) var(--atlas-space-2); }
 .thread-head-icon { flex: none; color: var(--atlas-ink-2); margin-inline-end: var(--atlas-space-1); }
 .thread-head-title { flex: 1; min-inline-size: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--atlas-text-ui); line-height: var(--atlas-lh-ui); font-weight: var(--atlas-weight-semibold); }
 
 /* The panel: no card, a 1px divider, flush to the window's edge. */
-.side-panel { position: relative; display: flex; flex: none; flex-direction: column; block-size: 100%; inline-size: var(--pc-open); min-inline-size: 0; background: var(--atlas-surface); border-inline-start: 1px solid var(--atlas-line-2); container-type: inline-size; container-name: panel; }
+.side-panel {
+  position: relative; display: flex; flex: none; flex-direction: column;
+  block-size: 100%; inline-size: var(--pc-open);
+  min-inline-size: 0; background: var(--atlas-surface);
+  border-inline-start: 1px solid var(--atlas-line-2);
+  overflow: hidden;
+  container-type: inline-size; container-name: panel;
+}
 .side-panel[data-expanded] { border-inline-start: 0; }
 
-.panel-handle { position: absolute; inset-block: 0; inset-inline-start: -4px; inline-size: 8px; z-index: 26; cursor: col-resize; touch-action: none; outline: none; }
+.panel-handle { position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: 8px; z-index: 26; cursor: col-resize; touch-action: none; outline: none; }
 .panel-handle::after { content: ""; position: absolute; inset-block: 0; inset-inline-start: 3px; inline-size: 2px; background: transparent; transition: background-color var(--atlas-dur-fast) var(--atlas-ease-standard); }
 .panel-handle:hover::after, .panel-handle:focus-visible::after, :root[data-resizing] .panel-handle::after { background: var(--atlas-line-3); }
 
 /* Tabs: the active one a bordered card, the others flat with a thin line
    between them; they shrink evenly; the plus follows the last. */
-.panel-head { flex: none; display: flex; align-items: center; gap: var(--atlas-space-1); block-size: 48px; padding: 0 var(--atlas-space-3) 0 20px; border-block-end: 1px solid var(--atlas-line-2); }
+.panel-head { flex: none; display: flex; align-items: center; gap: var(--atlas-space-1); block-size: 48px; padding: 0 var(--atlas-space-3) 0 16px; border-block-end: 1px solid var(--atlas-line-1); }
 .ptabs { flex: 1; min-inline-size: 0; display: flex; align-items: center; gap: 0; overflow: hidden; }
 .ptab { position: relative; display: flex; align-items: center; flex: 1 1 0; max-inline-size: 238px; min-inline-size: 60px; block-size: 32px; border-radius: var(--atlas-radius-md); color: var(--atlas-ink-2); border: 1px solid transparent; transition: background-color var(--atlas-dur-fast) var(--atlas-ease-standard), color var(--atlas-dur-fast) var(--atlas-ease-standard); }
 .ptab:not([data-active])::after { content: ""; position: absolute; inset-inline-end: -1px; inset-block: 8px; inline-size: 1px; background: var(--atlas-line-2); }

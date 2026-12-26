@@ -16,7 +16,8 @@ var builtinNames = []string{
 	"architect", "backend", "browser-operator", "data-analyst", "debug",
 	"desktop-operator", "docs", "documents", "explore", "frontend", "integration-engineer",
 	"it-support", "motion-designer", "operations", "orchestrator", "planner", "presentations", "product-designer",
-	"refactor", "research", "review", "security", "template-builder", "test", "visual-qa",
+	"refactor", "research", "review", "security", "security-mapper", "security-recon",
+	"security-reporter", "security-tester", "security-validator", "template-builder", "test", "visual-qa",
 }
 
 func TestBuiltinShipsTheExpectedModes(t *testing.T) {

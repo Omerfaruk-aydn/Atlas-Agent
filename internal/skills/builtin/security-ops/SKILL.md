@@ -1,6 +1,6 @@
 ---
 name: security-ops
-description: "Run scope-gated, evidence-backed security testing and bug bounty work with Atlas native security tools (security_scope, security_run, security_results, security_reference): program scopes, web/templates/crawl/ports/browser/script adapters, MITM traffic, validation, triage, retests and submission reports."
+description: "Run scope-gated, evidence-backed security testing and bug bounty work with Atlas native security tools (security_scope, security_run, security_results, security_reference, security_playbook): program scopes, adaptive playbooks, web/templates/crawl/ports/browser/script adapters, MITM traffic, validation, triage, retests and submission reports."
 ---
 
 # Security operations and bug bounty workflow
@@ -113,6 +113,36 @@ findings, triage them and produce a submission-ready report.
    duplicate and fixed findings. Use `assets` and `coverage` to plan next
    steps and `diff` to review changes between runs.
 
+9. **Adaptive playbooks** (`security_playbook`): pick what to test with
+   `action: select` (`target`, `asset_type`, `phase`, `tags`, `limit`). UCB1
+   ranks built-in topic playbooks and workspace custom playbooks from recorded
+   outcomes: untried playbooks are explored first, proven ones stay selected
+   and repeatedly failing ones fade. Each selection returns checks, validation
+   steps, probes and suggested adapters. After applying one, record the result
+   with `action: feedback` (`id`, `result`: `confirmed`, `no_finding`,
+   `refuted`, `false_positive`) or set `playbook` on `security_run` triage so
+   confirming/rejecting the finding records the outcome once automatically.
+   `action: evolve` suggests `refine` work for underperforming playbooks and
+   `create` playbooks for confirmed CWE classes no playbook covers; store an
+   improved playbook with `action: save` (`pb-...` id, `based_on`, `rationale`,
+   `checks`, `validation`, optional `probes`). Built-in ids are reserved;
+   saving an existing custom id increments its version. Playbooks are
+   guidance, never proof: only evidence-backed validation confirms a finding.
+
+10. **Engagement plan (OPPLAN) and chains**: `security_opplan` shows or
+    refreshes phase-ordered objectives (recon → mapping → testing →
+    validation → reporting), RoE status/warnings, progress and next actions.
+    Objectives linked to playbooks complete when a matching outcome is
+    recorded; validation completes when all observations are triaged; mark
+    the manual report objective done with the report reference (`action:
+    update`). `security_results` action `chains` derives confirmed
+    asset → finding → weakness → impact chains, correlations and blast
+    radius; action `auditlog` shows the redacted action log. Authorization
+    metadata (`authorized_by`, `expires_at`) makes an expired scope refuse
+    every request; the workspace kill switch (`.atlas/security/KILL`,
+    `ATLAS_SECURITY_KILL_SWITCH`, CLI `atlas security kill-switch on|off`)
+    blocks runs, validations and proxied requests immediately.
+
 Notifications (`security_scope` `notify_*`, `oob_show`/`oob_set`) fire on run
 and plan completion/failure/partial/cancel; URLs and secrets stay masked.
 
@@ -128,6 +158,14 @@ and plan completion/failure/partial/cancel; URLs and secrets stay masked.
   `diff`, `report`, `assets`, `coverage`, `templates`, `plans`, `plan`,
   `notifications`, `triage`, `program`, `traffic`, `scripts`.
 - `security_reference`: search/list/read the 50-topic reference with probes.
+- `security_playbook`: `list`, `show`, `select`, `feedback`, `save`, `evolve`,
+  `generate`, `candidates`, `promote`, `reject`, `rollback` for adaptive
+  security playbooks backed by `.atlas/security/playbooks/`. Generated
+  candidates pass deterministic evaluation (schema, safety lint, novelty,
+  suggestion alignment) before promotion; versions are archived for
+  rollback. Mutating actions ask the user.
+- `security_opplan`: `show`, `refresh`, `build`, `update` for the engagement
+  plan (`.atlas/security/opplan.json`); build/update ask the user.
 
 ## Operator CLI reference
 
@@ -147,6 +185,9 @@ and plan completion/failure/partial/cancel; URLs and secrets stay masked.
 - `atlas security notify add|list|test|enable|disable|remove` / `atlas security oob set|show`
 - `atlas security mcp --root <workspace>` (MCP tool `security_bounty` covers program/scripts/triage/validate/retest/traffic)
 - `atlas security kb search ssrf` / `kb show xss`
+- `atlas security playbook list|show <id>|select [--target ... --asset-type ... --phase ... --tag ...]|feedback <id> --result ...|evolve|save <file.json>|candidates|promote <id>|reject <id>|rollback <id> --version N|benchmark`
+- `atlas security opplan show|build [--goal ...]|update <objective-id> --status ... --evidence ...` / `atlas security chains`
+- `atlas security audit-log [--limit N]` / `atlas security kill-switch on|off|status`
 
 The `security-audit` skill remains the deep defensive source audit with proof
 tests; use `security-ops` for dynamic testing, validation and bug bounty

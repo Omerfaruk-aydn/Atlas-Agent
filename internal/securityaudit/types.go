@@ -86,10 +86,20 @@ const (
 
 // Proof points at the test that demonstrates a finding.
 type Proof struct {
-	// File is the _test.go file, relative to the project root.
+	// File is the test file, relative to the project root.
 	File string `json:"file"`
-	// Test is the top-level test function name.
+	// Test is the test name: the function or method name for Go, Python,
+	// Ruby (Minitest), PHP, JVM languages, Rust, .NET languages, Swift,
+	// Solidity, Zig, C/C++, Perl and Erlang (qualified Class.method,
+	// Class/method, Suite.name or Contract::function forms are accepted),
+	// and the exact test title for JavaScript/TypeScript, RSpec, Dart,
+	// Elixir, Lua, Bash, Groovy, R, Julia, PowerShell, Clojure, Nim,
+	// Crystal and Haskell. HTML/CSS findings point at their browser/DOM
+	// test file in JavaScript/TypeScript. See docs/security-audit.md for
+	// the full table.
 	Test string `json:"test"`
+	// Language is inferred from File (and filled in during verification).
+	Language string `json:"language,omitempty"`
 	// SHA256 is the digest of File when the finding was confirmed. A fix
 	// may not change the proof: a "fix" that edits the test until it
 	// passes proves nothing.

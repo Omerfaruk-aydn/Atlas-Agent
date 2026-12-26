@@ -1,6 +1,8 @@
 package agent
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -129,4 +131,38 @@ func TestAddedLinesCountsDuplicates(t *testing.T) {
 	t.Parallel()
 	added := addedLines("a\nb\n", "a\nb\nb\nc\n")
 	require.Equal(t, []numberedLine{{n: 3, text: "b"}, {n: 4, text: "c"}}, added)
+}
+
+func TestReviewDiffKeepsHygieneLeftoversAdvisory(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	path := filepath.Join(root, "main.go")
+	require.NoError(t, os.WriteFile(path, []byte("package main\n// TODO: later\n"), 0o644))
+	a := gateAgent(t, root)
+	ledger := &evaluatorLedger{changed: true, baselines: map[string]fileBaseline{
+		path: {content: "package main\n", existed: true},
+	}}
+
+	decision, stop := a.reviewDiff("s", ledger)
+	require.False(t, stop)
+	require.Empty(t, decision.Continue)
+	require.Zero(t, ledger.diffRounds)
+	require.Contains(t, strings.Join(ledger.diffNotes, "\n"), "TODO/FIXME")
+	require.Len(t, ledger.diffRaised, 1, "an advisory leftover is still reported and not repeated")
+}
+
+func TestReviewDiffStillSendsBackWeakenedChecks(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	path := filepath.Join(root, "calc_test.go")
+	require.NoError(t, os.WriteFile(path, []byte("func TestCalc(t *testing.T) {\n\trequire.Equal(t, 1, calc())\n}\n"), 0o644))
+	a := gateAgent(t, root)
+	ledger := &evaluatorLedger{changed: true, baselines: map[string]fileBaseline{
+		path: {content: "func TestCalc(t *testing.T) {\n\trequire.Equal(t, 1, calc())\n\tassert.True(t, ok())\n}\n", existed: true},
+	}}
+
+	decision, stop := a.reviewDiff("s", ledger)
+	require.True(t, stop)
+	require.Contains(t, decision.Continue, "Checks that got weaker")
+	require.Equal(t, 1, ledger.diffRounds)
 }

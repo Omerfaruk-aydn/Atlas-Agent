@@ -155,6 +155,14 @@ func StartRecordingProxy(_ context.Context, root string, authorize func(string) 
 	if authorize == nil {
 		return nil, fmt.Errorf("recording proxy requires a scope authorization callback")
 	}
+	store := NewStore(root)
+	scopeAuthorize := authorize
+	authorize = func(target string) error {
+		if store.KillSwitchActive() {
+			return ErrKillSwitchActive
+		}
+		return scopeAuthorize(target)
+	}
 	listen := strings.TrimSpace(opts.Listen)
 	if listen == "" {
 		listen = "127.0.0.1:0"

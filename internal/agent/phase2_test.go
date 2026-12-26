@@ -98,7 +98,7 @@ func TestEvaluatorRepairsInvalidJSONOnceAndNeverCertifiesInvalidReply(t *testing
 	for _, repair := range []string{`{"verdict":"pass","findings":[]}`, "still invalid"} {
 		a, env, _ := newWorkLoopAgent(t, &scriptedModel{})
 		enabled := true
-		a.taskContextConfig = config.NewTestStore(&config.Config{Options: &config.Options{Harness: &config.Harness{EvaluatorRepair: &enabled}}}).Scoped(env.workingDir)
+		a.taskContextConfig = config.NewTestStore(&config.Config{Options: &config.Options{AuditMode: config.AuditModeStrict, Evaluator: &config.Evaluator{Enabled: true}, Harness: &config.Harness{EvaluatorRepair: &enabled}}}).Scoped(env.workingDir)
 		reviewer := &scriptedModel{steps: []scriptedStep{{text: "invalid"}, {text: repair}}}
 		withEvaluator(a, reviewer, 2)
 		sess, err := env.sessions.Create(t.Context(), "schema")

@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import type { PermissionMode } from "../api/types";
 import { useApp } from "../stores/app";
 import { usePanel } from "../stores/panel";
+import { useSessionTabs } from "../stores/sessionTabs";
 import type { Key } from "./i18n";
 import { emitThread } from "./thread-bus";
 
@@ -25,6 +26,17 @@ function cyclePermissionMode() {
   if (!settings) return;
   const at = MODES.indexOf(settings.permission_mode);
   void setPermissionMode(MODES[(at + 1) % MODES.length]);
+}
+
+function cycleSessionTab(delta: 1 | -1) {
+  const state = useApp.getState();
+  const project = state.project || state.workspace?.path || "default";
+  const tabs = useSessionTabs.getState().getTabs(project);
+  if (tabs.length < 2) return;
+  const current = state.currentId ? tabs.indexOf(state.currentId) : -1;
+  const nextIndex = current === -1 ? 0 : (current + delta + tabs.length) % tabs.length;
+  const nextId = tabs[nextIndex];
+  if (nextId) void state.selectSession(nextId);
 }
 
 export const SHORTCUTS: Shortcut[] = [
@@ -49,6 +61,9 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "prev", keys: ["Alt+ArrowUp"], label: "shortcut.prevTurn", run: () => emitThread("prev") },
   { id: "next", keys: ["Alt+ArrowDown"], label: "shortcut.nextTurn", run: () => emitThread("next") },
   { id: "fold", keys: ["Ctrl+."], label: "shortcut.fold", run: () => emitThread("fold") },
+  { id: "find", keys: ["Ctrl+F"], label: "shortcut.find", run: () => { if (useApp.getState().currentId) emitThread("find"); } },
+  { id: "nextTab", keys: ["Ctrl+Tab"], label: "shortcut.nextTab", run: () => cycleSessionTab(1) },
+  { id: "prevTab", keys: ["Ctrl+Shift+Tab"], label: "shortcut.prevTab", run: () => cycleSessionTab(-1) },
   { id: "send", keys: ["Enter"], label: "shortcut.send", info: true },
   { id: "newline", keys: ["Shift+Enter"], label: "shortcut.newline", info: true },
   { id: "stop", keys: ["Esc"], label: "shortcut.stop", info: true },
@@ -171,6 +186,8 @@ export function useShortcuts() {
       if (state.phase !== "ready" || e.isComposing) return;
       const hit = byChord(state.ui.shortcuts).get(chord(e));
       if (hit) {
+        // Only intercept Ctrl+F when a chat thread is open.
+        if (hit.id === "find" && !state.currentId) return;
         // Dialogs own the keyboard; the palette may still be toggled closed.
         if (state.dialog && hit.id !== "palette") return;
         if (state.dialog === "palette" && hit.id === "palette") {

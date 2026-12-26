@@ -65,7 +65,12 @@ export interface PlanFallback {
 }
 
 export function userText(m: Message): string {
-  return m.parts.flatMap((p) => (p.type === "text" ? [p.data.text] : [])).join("\n");
+  let cached = textCache.get(m);
+  if (cached === undefined) {
+    cached = m.parts.flatMap((p) => (p.type === "text" ? [p.data.text] : [])).join("\n");
+    textCache.set(m, cached);
+  }
+  return cached;
 }
 
 export interface UserFile {
@@ -73,15 +78,25 @@ export interface UserFile {
   image?: string;
 }
 
+// A message's attachments are derived once and reused while the message object
+// is unchanged; rebuilding a base64 data URL on every streamed token would
+// allocate a fresh copy of the picture each frame.
+const filesCache = new WeakMap<Message, UserFile[]>();
+const textCache = new WeakMap<Message, string>();
+
 /** Files that went along with a user message. */
 export function userFiles(m: Message): UserFile[] {
-  return m.parts.flatMap((p): UserFile[] => {
+  let cached = filesCache.get(m);
+  if (cached) return cached;
+  cached = m.parts.flatMap((p): UserFile[] => {
     if (p.type === "image_url") return [{ name: p.data.url, image: p.data.url }];
     if (p.type !== "binary") return [];
     const name = (p.data.Path ?? "").split(/[\\/]/).pop() || p.data.MIMEType || "file";
     const image = p.data.MIMEType?.startsWith("image/") && p.data.Data ? `data:${p.data.MIMEType};base64,${p.data.Data}` : undefined;
     return [{ name, image }];
   });
+  filesCache.set(m, cached);
+  return cached;
 }
 
 /** A user message's files, ready to go out again with an edited version. */
@@ -208,7 +223,20 @@ function changesOf(steps: Step[]): ChangedFile[] {
   return [...files.values()];
 }
 
+// Thread, Summary and Tools all read the same messages array for the open
+// chat. Caching by array identity avoids rebuilding every turn for each of
+// them on each streamed frame; a new array (a changed message) rebuilds.
+const turnsCache = new WeakMap<Message[], Turn[]>();
+
 export function buildTurns(messages: Message[]): Turn[] {
+  const cached = turnsCache.get(messages);
+  if (cached) return cached;
+  const turns = buildTurnsUncached(messages);
+  turnsCache.set(messages, turns);
+  return turns;
+}
+
+function buildTurnsUncached(messages: Message[]): Turn[] {
   const groups: Message[][] = [];
   for (const m of messages) {
     // A summary stands on its own, not as the answer of the turn before it.

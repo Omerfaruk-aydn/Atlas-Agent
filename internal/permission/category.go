@@ -97,6 +97,8 @@ var toolCategories = map[string]ToolCategory{
 	"security_results":   CategoryReadOnly,
 	"security_scope":     CategoryExecute,
 	"security_run":       CategoryExecute,
+	"security_playbook":  CategoryExecute,
+	"security_opplan":    CategoryExecute,
 	"debug_results":      CategoryReadOnly,
 	"debug_case":         CategoryExecute,
 	"debug_run":          CategoryExecute,

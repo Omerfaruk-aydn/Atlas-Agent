@@ -400,6 +400,11 @@ func (b *Backend) RefreshMCPTools(ctx context.Context, workspaceID, name string)
 	if err != nil {
 		return err
 	}
+	mcptools.EnsureStarted(ctx)
+	if err := mcptools.WaitForInitBudget(ctx, mcptools.InitWaitBudget); err != nil {
+		return err
+	}
+	mcptools.Touch()
 	mcptools.RefreshTools(ctx, ws.Cfg, name)
 	return nil
 }

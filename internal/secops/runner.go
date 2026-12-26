@@ -77,6 +77,10 @@ type preparedRun struct {
 }
 
 func (s *Service) prepare(req Request) (preparedRun, error) {
+	if s.store.KillSwitchActive() {
+		_ = s.store.AppendAudit(AuditEvent{Event: "kill_switch_blocked", Target: req.Target, Adapter: req.Adapter, Detail: "run refused"})
+		return preparedRun{}, ErrKillSwitchActive
+	}
 	adapterID := strings.ToLower(strings.TrimSpace(req.Adapter))
 	adapter, ok := s.adapters[adapterID]
 	if !ok {
@@ -405,6 +409,10 @@ func (s *Service) execute(ctx context.Context, prepared preparedRun, runID strin
 	// Best-effort graph update; if it fails the graph can be rebuilt from the
 	// persisted runs later without affecting the run result.
 	_ = s.store.applyRunToGraph(finalRun)
+	_ = s.store.AppendAudit(AuditEvent{
+		Event: "run_completed", Target: finalRun.Target, Adapter: finalRun.Adapter, RunID: finalRun.ID,
+		Status: string(finalRun.Status), Detail: fmt.Sprintf("findings=%d evidence=%d duration_ms=%d", len(finalRun.Findings), len(finalRun.Evidence), finalRun.DurationMS),
+	})
 	_ = s.notifyRun(ctx, finalRun)
 	return finalRun, nil
 }
@@ -424,6 +432,10 @@ func (s *Service) failRun(ctx context.Context, runID string, start time.Time, ca
 	if saveErr != nil {
 		return Run{}, saveErr
 	}
+	_ = s.store.AppendAudit(AuditEvent{
+		Event: "run_failed", Target: run.Target, Adapter: run.Adapter, RunID: run.ID,
+		Status: string(run.Status), Detail: run.Error,
+	})
 	_ = s.notifyRun(ctx, run)
 	return run, cause
 }

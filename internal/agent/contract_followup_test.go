@@ -130,6 +130,11 @@ func TestProbeCatchesACheckThatCannotFail(t *testing.T) {
 	writeWorkPlan(t, root, `{"verify":[{"command":"make all"}],"features":[{"id":"F1","title":"Totals","verify":"make totals","done":true}]}`)
 
 	a := gateAgent(t, root)
+	on := true
+	a.taskContextConfig = config.NewTestStore(&config.Config{Options: &config.Options{
+		DataDirectory: filepath.Join(root, ".atlas"),
+		WorkPlan:      &config.WorkPlan{Breaker: &on},
+	}})
 	ledger := &evaluatorLedger{changed: true}
 	ledger.record(steps(editStep("e", "a.txt"), bashStep("1", "make all", 0), bashStep("2", "make totals", 0)))
 
@@ -176,6 +181,11 @@ func TestBreakerPassWithoutGitFollowsUpEachFeatureOnce(t *testing.T) {
 	root := t.TempDir()
 	writeWorkPlan(t, root, `{"verify":[{"command":"make all"}],"features":[{"id":"F1","title":"Login","done":true},{"id":"F2","title":"Export"}]}`)
 	a := gateAgent(t, root)
+	on := true
+	a.taskContextConfig = config.NewTestStore(&config.Config{Options: &config.Options{
+		DataDirectory: filepath.Join(root, ".atlas"),
+		WorkPlan:      &config.WorkPlan{Breaker: &on},
+	}})
 	ledger := &evaluatorLedger{changed: true}
 	ledger.record(steps(editStep("e", "a.go"), bashStep("1", "make all", 0)))
 
@@ -188,6 +198,20 @@ func TestBreakerPassWithoutGitFollowsUpEachFeatureOnce(t *testing.T) {
 	ledger.changed = true
 	decision, stop = a.checkContract(t.Context(), "s", ledger)
 	require.False(t, stop, "nothing new to follow up")
+	require.Empty(t, decision.Continue)
+}
+
+func TestBreakerPassIsOptIn(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeWorkPlan(t, root, `{"verify":[{"command":"make all"}],"features":[{"id":"F1","title":"Login","done":true}]}`)
+	a := gateAgent(t, root)
+	ledger := &evaluatorLedger{changed: true}
+	ledger.record(steps(editStep("e", "a.go"), bashStep("1", "make all", 0)))
+
+	decision, stop := a.checkContract(t.Context(), "s", ledger)
+	require.False(t, stop)
 	require.Empty(t, decision.Continue)
 }
 

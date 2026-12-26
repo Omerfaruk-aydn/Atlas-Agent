@@ -170,11 +170,16 @@ function Handle({ width }: { width: number }) {
     document.documentElement.style.setProperty("--atlas-panel-eff", `${last.current}px`);
   };
 
+  // The saved width is the panel slot's width; the card inside keeps an 8px
+  // shell gap, so measuring the slot (not the card) makes the drag match the
+  // pointer one-to-one.
+  const slotWidth = (el: HTMLElement) =>
+    el.closest<HTMLElement>(".panel-slot")?.getBoundingClientRect().width ?? (el.parentElement as HTMLElement).getBoundingClientRect().width;
+
   const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    const panel = e.currentTarget.parentElement as HTMLElement;
-    start.current = { x: e.clientX, width: panel.getBoundingClientRect().width, container: container(e.currentTarget) };
+    start.current = { x: e.clientX, width: slotWidth(e.currentTarget), container: container(e.currentTarget) };
     last.current = start.current.width;
     document.documentElement.dataset.resizing = "";
   };
@@ -193,8 +198,7 @@ function Handle({ width }: { width: number }) {
     const step = e.key === "ArrowLeft" ? KEY_STEP : e.key === "ArrowRight" ? -KEY_STEP : 0;
     if (!step) return;
     e.preventDefault();
-    const box = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect();
-    apply(box.width + step, container(e.currentTarget));
+    apply(slotWidth(e.currentTarget) + step, container(e.currentTarget));
     setWidth(last.current);
   };
 

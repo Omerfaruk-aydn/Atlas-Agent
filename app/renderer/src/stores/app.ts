@@ -27,6 +27,7 @@ import { badgeImage } from "../lib/badge";
 import { newDesignTargets } from "../lib/design-follow";
 import { moveItem, newQueueItem, type QueueItem } from "../lib/chat";
 import { t } from "../lib/i18n";
+import { pruneMessages, touchRecent } from "../lib/message-cache";
 import { loadUI, type UIPrefs } from "../lib/prefs";
 import { usePanel, type PanelTool } from "./panel";
 
@@ -51,6 +52,7 @@ export type SettingsTab =
   | "import"
   | "models"
   | "permissions"
+  | "security"
   | "browser"
   | "agents"
   | "sage"
@@ -164,6 +166,7 @@ export interface AppState {
   selectModel(provider: string, model: string, options?: { type?: "large" | "small"; effort?: string; think?: boolean; scope?: "global" | "workspace" }): Promise<void>;
   loadSettings(): Promise<void>;
   setPermissionMode(mode: PermissionMode): Promise<void>;
+  setAuditMode(mode: Settings["audit_mode"]): Promise<void>;
   setSessionMode(mode: string, scope?: "global" | "workspace"): Promise<void>;
   setCompaction(change: { enabled?: boolean; percent?: number }): Promise<void>;
   summarize(): Promise<void>;
@@ -222,47 +225,143 @@ const message = (err: unknown) => (err instanceof Error ? err.message : String(e
 /** RFC 4122 v4 id; the gateway uses it to start a run exactly once. */
 const runId = () => crypto.randomUUID();
 
-// Message updates waiting for the next frame, newest version per message.
+// Message updates waiting for the next flush, newest version per message.
+// Streaming tokens arrive far faster than a useful paint rate; flushing at
+// most ~30 times a second keeps the state updates cheap without making the
+// answer visibly chunkier (the text still streams smoothly between flushes).
+const MAX_CACHED_CHATS = 4;
+const FLUSH_MIN_MS = 32;
 const queued = new Map<string, Message>();
 const deleted: Message[] = [];
 let frame = 0;
+let flushTimer = 0;
+let lastFlush = 0;
+/** Root sessions whose messages are kept, most recent first. */
+let messageOrder: string[] = [];
+
+function noteCache(sessionId: string | null | undefined) {
+  if (!sessionId) return;
+  messageOrder = touchRecent(messageOrder, sessionId, MAX_CACHED_CHATS);
+}
+
+/** Drops cached messages of chats older than the active + recent window. */
+function pruneStaleMessages(state: Pick<AppState, "messages" | "currentId">) {
+  return pruneMessages(state.messages, messageOrder, state.currentId, MAX_CACHED_CHATS);
+}
 
 function flushMessages() {
   frame = 0;
+  lastFlush = performance.now();
   const updates = [...queued.values()];
   queued.clear();
   const removals = deleted.splice(0);
+  if (updates.length === 0 && removals.length === 0) return;
   useApp.setState((state) => {
-    const messages = { ...state.messages };
-    const optimistic = { ...state.optimistic };
-    const compacting = { ...state.compacting };
+    const bySession = new Map<string, Message[]>();
     for (const m of updates) {
-      const list = messages[m.session_id];
-      if (m.is_summary_message) delete compacting[m.session_id];
-      if (!list) continue;
-      const at = list.findIndex((x) => x.id === m.id);
-      const next = list.slice();
-      if (at >= 0) next[at] = m;
-      else next.push(m);
-      messages[m.session_id] = next;
-      if (m.role === "user") delete optimistic[m.session_id];
+      let list = bySession.get(m.session_id);
+      if (!list) {
+        list = [];
+        bySession.set(m.session_id, list);
+      }
+      list.push(m);
     }
+    const removalsBySession = new Map<string, Message[]>();
     for (const m of removals) {
-      const list = messages[m.session_id];
-      if (list) messages[m.session_id] = list.filter((x) => x.id !== m.id);
+      let list = removalsBySession.get(m.session_id);
+      if (!list) {
+        list = [];
+        removalsBySession.set(m.session_id, list);
+      }
+      list.push(m);
+    }
+    let messages = state.messages;
+    let messagesCopied = false;
+    let optimistic = state.optimistic;
+    let optimisticCopied = false;
+    let compacting = state.compacting;
+    let compactingCopied = false;
+    const copyMessages = () => {
+      if (!messagesCopied) {
+        messages = { ...messages };
+        messagesCopied = true;
+      }
+    };
+    const dropOptimistic = (sid: string) => {
+      if (!(sid in optimistic)) return;
+      if (!optimisticCopied) {
+        optimistic = { ...optimistic };
+        optimisticCopied = true;
+      }
+      delete optimistic[sid];
+    };
+    const clearCompacting = (sid: string) => {
+      if (!(sid in compacting)) return;
+      if (!compactingCopied) {
+        compacting = { ...compacting };
+        compactingCopied = true;
+      }
+      delete compacting[sid];
+    };
+    for (const [sid, list] of bySession) {
+      let optimisticDrop = false;
+      let clearSummary = false;
+      for (const m of list) {
+        if (m.is_summary_message) clearSummary = true;
+        if (m.role === "user") optimisticDrop = true;
+      }
+      if (clearSummary) clearCompacting(sid);
+      if (optimisticDrop) dropOptimistic(sid);
+      const base = messages[sid];
+      if (!base) continue;
+      copyMessages();
+      const next = base.slice();
+      for (const m of list) {
+        const at = next.findIndex((x) => x.id === m.id);
+        if (at >= 0) next[at] = m;
+        else next.push(m);
+      }
+      messages[sid] = next;
+    }
+    for (const [sid, list] of removalsBySession) {
+      const base = messages[sid];
+      if (!base) continue;
+      copyMessages();
+      const gone = new Set(list.map((m) => m.id));
+      messages[sid] = base.filter((x) => !gone.has(x.id));
     }
     return { messages, optimistic, compacting };
   });
 }
 
+function requestFlush() {
+  if (frame || flushTimer) return;
+  frame = requestAnimationFrame(() => {
+    frame = 0;
+    const wait = FLUSH_MIN_MS - (performance.now() - lastFlush);
+    if (wait > 0) {
+      flushTimer = window.setTimeout(() => {
+        flushTimer = 0;
+        requestFlush();
+      }, wait);
+      return;
+    }
+    flushMessages();
+  });
+}
+
 function queueMessage(m: Message) {
   queued.set(m.id, m);
-  if (!frame) frame = requestAnimationFrame(flushMessages);
+  requestFlush();
 }
 
 async function loadMessages(sid: string) {
   const list = await http.get<Message[] | null>(`${sess(sid)}/messages`);
-  useApp.setState((s) => ({ messages: { ...s.messages, [sid]: list ?? [] } }));
+  noteCache(sid);
+  useApp.setState((s) => {
+    const messages = { ...s.messages, [sid]: list ?? [] };
+    return { messages: pruneStaleMessages({ messages, currentId: s.currentId }) };
+  });
 }
 
 /** Loads a session's messages again, for one whose live updates may have been missed. */
@@ -274,6 +373,7 @@ const loading = new Map<string, Promise<void>>();
 
 /** Loads a session's messages unless they are already here; one request serves every caller. */
 export async function ensureMessages(sid: string) {
+  noteCache(sid);
   if (useApp.getState().messages[sid]) return;
   let pending = loading.get(sid);
   if (!pending) {
@@ -380,7 +480,7 @@ function handleEvent(ev: HubEvent) {
       const env = ev.payload as Envelope<Message>;
       if (env.type === "deleted") {
         deleted.push(env.payload);
-        if (!frame) frame = requestAnimationFrame(flushMessages);
+        requestFlush();
       } else {
         queueMessage(env.payload);
         // The agent started a design: show it being made.
@@ -591,10 +691,12 @@ export const useApp = create<AppState>((set, get) => ({
   async selectSession(id) {
     // The new thread fades in (a keyed animation, see motion.css), so a second
     // click, as in a double click to rename, is never held up by a transition.
+    noteCache(id);
     set((s) => {
       const unread = { ...s.unread };
       if (id) delete unread[id];
-      return { currentId: id, notice: "", unread };
+      const messages = pruneStaleMessages({ messages: s.messages, currentId: id });
+      return { currentId: id, notice: "", unread, ...(messages !== s.messages ? { messages } : {}) };
     });
     void window.atlas?.setUI(sessionKey(), id ?? "");
     syncBadge();
@@ -615,11 +717,15 @@ export const useApp = create<AppState>((set, get) => ({
       if (!sid) {
         const session = await http.post<Session>(`${ws()}/sessions`, {});
         sid = session.id;
-        set((s) => ({
-          currentId: session.id,
-          messages: { ...s.messages, [session.id]: [] },
-          sessions: [session, ...s.sessions.filter((x) => x.id !== session.id)],
-        }));
+        noteCache(session.id);
+        set((s) => {
+          const messages = pruneStaleMessages({ messages: { ...s.messages, [session.id]: [] }, currentId: session.id });
+          return {
+            currentId: session.id,
+            messages,
+            sessions: [session, ...s.sessions.filter((x) => x.id !== session.id)],
+          };
+        });
       }
       const target = sid;
       if (!running) runStarted.set(target, Date.now());
@@ -650,11 +756,15 @@ export const useApp = create<AppState>((set, get) => ({
     if (!sid) {
       const session = await http.post<Session>(`${ws()}/sessions`, { title: command.slice(0, 80) });
       sid = session.id;
-      set((s) => ({
-        currentId: session.id,
-        messages: { ...s.messages, [session.id]: [] },
-        sessions: [session, ...s.sessions.filter((x) => x.id !== session.id)],
-      }));
+      noteCache(session.id);
+      set((s) => {
+        const messages = pruneStaleMessages({ messages: { ...s.messages, [session.id]: [] }, currentId: session.id });
+        return {
+          currentId: session.id,
+          messages,
+          sessions: [session, ...s.sessions.filter((x) => x.id !== session.id)],
+        };
+      });
     }
     try {
       await http.post(`${sess(sid)}/run`, { command });
@@ -758,10 +868,29 @@ export const useApp = create<AppState>((set, get) => ({
 
   async deleteSession(id) {
     await http.del(`${sess(id)}`);
-    set((s) => ({
-      sessions: s.sessions.filter((x) => x.id !== id),
-      currentId: s.currentId === id ? null : s.currentId,
-    }));
+    set((s) => {
+      const messages = { ...s.messages };
+      for (const key of Object.keys(messages)) {
+        if (key === id || key.startsWith(`${id}$$`)) delete messages[key];
+      }
+      const optimistic = { ...s.optimistic };
+      delete optimistic[id];
+      const busy = { ...s.busy };
+      delete busy[id];
+      const queue = { ...s.queue };
+      delete queue[id];
+      const queued = { ...s.queued };
+      delete queued[id];
+      return {
+        sessions: s.sessions.filter((x) => x.id !== id),
+        currentId: s.currentId === id ? null : s.currentId,
+        messages,
+        optimistic,
+        busy,
+        queue,
+        queued,
+      };
+    });
   },
 
   async renameSession(id, title) {
@@ -841,6 +970,17 @@ export const useApp = create<AppState>((set, get) => ({
     if (before) set({ settings: { ...before, permission_mode: mode } });
     try {
       await http.post(`${ws()}/permission-mode`, { mode });
+    } catch (err) {
+      set({ settings: before });
+      get().toast(message(err), "danger");
+    }
+  },
+
+  async setAuditMode(mode) {
+    const before = get().settings;
+    if (before) set({ settings: { ...before, audit_mode: mode } });
+    try {
+      await http.post(`${ws()}/audit-mode`, { mode });
     } catch (err) {
       set({ settings: before });
       get().toast(message(err), "danger");

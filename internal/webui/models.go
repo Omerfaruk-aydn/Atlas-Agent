@@ -333,8 +333,10 @@ func (g *Gateway) handleSettings(w http.ResponseWriter, r *http.Request, h *hub)
 	sort.Slice(lsps, func(i, j int) bool { return lsps[i].Name < lsps[j].Name })
 
 	sessionMode := ""
+	auditMode := config.AuditModeNormal
 	if cfg.Options != nil {
 		sessionMode = strings.TrimSpace(cfg.Options.SessionMode)
+		auditMode = cfg.Options.AuditModeValue()
 	}
 	var agentInfo proto.AgentInfo
 	_ = g.getJSON(ctx, "/workspaces/"+id+"/agent", nil, &agentInfo)
@@ -349,6 +351,7 @@ func (g *Gateway) handleSettings(w http.ResponseWriter, r *http.Request, h *hub)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"session_mode":    sessionMode,
 		"active_mode":     activeMode,
+		"audit_mode":      auditMode,
 		"modes":           modes,
 		"permission_mode": mode.Mode,
 		"auto_compact":    autoCompact,
@@ -476,4 +479,45 @@ func (g *Gateway) handleSessionMode(w http.ResponseWriter, r *http.Request, h *h
 		"active_mode":  strings.TrimSpace(updatedAgent.ActiveMode),
 		"scope":        scope.String(),
 	})
+}
+
+// handleAuditMode switches how much completion auditing Atlas runs: off
+// disables automatic gates and on-demand audits, normal lets the model ask
+// for an audit or breaker pass itself, and strict also runs the independent
+// reviewer automatically at the end of a turn that changed files.
+func (g *Gateway) handleAuditMode(w http.ResponseWriter, r *http.Request, h *hub) {
+	var req struct {
+		Mode string `json:"mode"`
+	}
+	if !decodeJSON(w, r, maxJSONBody, &req) {
+		return
+	}
+	mode := strings.ToLower(strings.TrimSpace(req.Mode))
+	switch mode {
+	case config.AuditModeOff, config.AuditModeNormal, config.AuditModeStrict:
+	default:
+		writeError(w, http.StatusBadRequest, "audit mode must be off, normal or strict")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 2*upstreamTimeout)
+	defer cancel()
+	id := url.PathEscape(h.workspaceID())
+	var agent proto.AgentInfo
+	if err := g.getJSON(ctx, "/workspaces/"+id+"/agent", nil, &agent); err == nil && agent.IsBusy {
+		writeError(w, http.StatusConflict, "the agent is busy; switch audit mode when it is idle")
+		return
+	}
+	if err := g.sendJSON(ctx, http.MethodPost, "/workspaces/"+id+"/config/set", nil, proto.ConfigSetRequest{Scope: config.ScopeGlobal, Key: "options.audit_mode", Value: mode}, nil); err != nil {
+		writeUpstreamError(w, err)
+		return
+	}
+	if err := g.sendJSON(ctx, http.MethodPost, "/workspaces/"+id+"/agent/update", nil, nil, nil); err != nil {
+		writeUpstreamError(w, err)
+		return
+	}
+	applied := mode
+	if cfg, err := g.workspaceConfig(ctx, h); err == nil && cfg.Options != nil {
+		applied = cfg.Options.AuditModeValue()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"audit_mode": applied})
 }

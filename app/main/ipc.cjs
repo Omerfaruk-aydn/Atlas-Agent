@@ -218,6 +218,110 @@ async function gitInitialize(project) {
   return { ok: out !== null };
 }
 
+function gitExec(cwd, args, timeout = GIT_TIMEOUT_MS) {
+  return new Promise((resolve) => {
+    execFile("git", ["-C", cwd, "--no-optional-locks", ...args], { timeout, windowsHide: true, maxBuffer: 4 << 20 }, (err, stdout, stderr) => {
+      resolve({
+        ok: !err,
+        stdout: String(stdout ?? ""),
+        stderr: String(stderr ?? (err ? err.message : "")).trim(),
+      });
+    });
+  });
+}
+
+async function isValidBranchName(project, name) {
+  if (typeof name !== "string") return false;
+  const trimmed = name.trim();
+  if (!trimmed || trimmed.startsWith("-") || trimmed.length > 200) return false;
+  const check = await gitExec(project, ["check-ref-format", "--branch", trimmed]);
+  return check.ok;
+}
+
+function parseWorktreeList(output, project) {
+  const normProject = path.resolve(project).replaceAll("\\", "/").toLowerCase();
+  const blocks = output.split(/\r?\n\r?\n/);
+  const out = [];
+  for (const block of blocks) {
+    const lines = block.split(/\r?\n/).filter(Boolean);
+    let wtPath = "";
+    let branch = "";
+    let detached = false;
+    for (const line of lines) {
+      if (line.startsWith("worktree ")) wtPath = line.slice("worktree ".length).trim();
+      else if (line.startsWith("branch refs/heads/")) branch = line.slice("branch refs/heads/".length).trim();
+      else if (line.startsWith("branch ")) branch = line.slice("branch ".length).trim();
+      else if (line === "detached") detached = true;
+    }
+    if (!wtPath) continue;
+    const normWt = path.resolve(wtPath).replaceAll("\\", "/").toLowerCase();
+    out.push({
+      path: wtPath,
+      branch: branch || (detached ? "HEAD" : ""),
+      current: normWt === normProject,
+    });
+  }
+  return out;
+}
+
+async function gitBranches(project) {
+  if (!isDir(project)) return { ok: false, error: "not a folder" };
+  const [refsRes, wtRes] = await Promise.all([
+    gitExec(project, ["for-each-ref", "--format=%(HEAD)%09%(refname:short)%09%(objectname:short)", "refs/heads"]),
+    gitExec(project, ["worktree", "list", "--porcelain"]),
+  ]);
+  if (!refsRes.ok) {
+    return { ok: false, error: refsRes.stderr || "not a git repository" };
+  }
+  let current = "";
+  const branches = [];
+  for (const line of refsRes.stdout.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const [head = "", name = "", commit = ""] = line.split("\t");
+    if (!name) continue;
+    const isCurrent = head.trim() === "*";
+    if (isCurrent) current = name;
+    branches.push({ name, current: isCurrent, commit });
+  }
+  branches.sort((a, b) => Number(b.current) - Number(a.current) || a.name.localeCompare(b.name));
+  const worktrees = wtRes.ok ? parseWorktreeList(wtRes.stdout, project) : [];
+  if (!current) {
+    const headRes = await gitExec(project, ["rev-parse", "--abbrev-ref", "HEAD"]);
+    if (headRes.ok) current = headRes.stdout.trim();
+  }
+  return { ok: true, current: current || "HEAD", branches, worktrees };
+}
+
+async function gitCheckout(project, branch, create = false) {
+  if (!isDir(project)) return { ok: false, error: "not a folder" };
+  const name = typeof branch === "string" ? branch.trim() : "";
+  if (!(await isValidBranchName(project, name))) {
+    return { ok: false, error: "invalid branch name" };
+  }
+  const args = create ? ["checkout", "-b", name] : ["checkout", name];
+  const res = await gitExec(project, args, GIT_READ_TIMEOUT_MS);
+  if (!res.ok) return { ok: false, error: res.stderr || "checkout failed" };
+  return { ok: true, branch: name };
+}
+
+async function gitCreateWorktree(project, branch) {
+  if (!isDir(project)) return { ok: false, error: "not a folder" };
+  const name = typeof branch === "string" ? branch.trim() : "";
+  if (!(await isValidBranchName(project, name))) {
+    return { ok: false, error: "invalid branch name" };
+  }
+  const resolved = path.resolve(project);
+  const parent = path.dirname(resolved);
+  const repoName = path.basename(resolved);
+  const safeBranch = name.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "worktree";
+  const target = path.join(parent, `${repoName}-wt-${safeBranch}`);
+  const exists = await gitExec(project, ["show-ref", "--verify", "--quiet", `refs/heads/${name}`]);
+  const args = exists.ok ? ["worktree", "add", target, name] : ["worktree", "add", "-b", name, target];
+  const res = await gitExec(project, args, GIT_READ_TIMEOUT_MS);
+  if (!res.ok) return { ok: false, error: res.stderr || "failed to create worktree" };
+  return { ok: true, path: target, branch: name };
+}
+
 const favicons = new Map();
 
 /** Pages may not reach the web, so favicons come through here, size-limited. */
@@ -300,6 +404,9 @@ function register(ctx) {
     source === "git" || source == null ? gitReviewFile(project, source, relPath, status) : Promise.resolve({ ok: false, error: "unknown review source" }),
   );
   handle("atlas:git-init", (_e, project) => gitInitialize(project));
+  handle("atlas:git-branches", (_e, project) => gitBranches(project));
+  handle("atlas:git-checkout", (_e, project, branch, create) => gitCheckout(project, branch, create === true));
+  handle("atlas:git-worktree-add", (_e, project, branch) => gitCreateWorktree(project, branch));
   handle("atlas:favicon", (_e, host) => favicon(host));
   handle("atlas:notify", (event, note) => {
     if (!Notification.isSupported() || typeof note !== "object" || note === null) return;

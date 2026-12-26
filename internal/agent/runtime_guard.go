@@ -163,8 +163,11 @@ func (t *guardedTool) Run(ctx context.Context, call fantasy.ToolCall) (response 
 							if *meta.ExitCode == 0 {
 								record.Phase = outcome.PhaseVerified
 							} else {
-								record.Phase = outcome.PhaseUnknown
+								// The job finished and reported its exit code, so
+								// the outcome is observed even when it failed.
+								record.Phase = outcome.PhaseFailed
 							}
+							record.Resolved = true
 							record.At = time.Now().UnixMilli()
 							st.Outcomes.Record(record)
 							break

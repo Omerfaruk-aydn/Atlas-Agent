@@ -6,7 +6,7 @@
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { usePanelState } from "../../stores/panel";
-import { dropGuest, ensureGuest, guestIds, hasBeenShown, hasGuest, setLayer, shownVersion, subscribeShown } from "./webviews";
+import { dropGuest, ensureGuest, guestIds, hasGuest, hasRegion, setLayer, shownVersion, subscribeShown } from "./webviews";
 
 export function WebLayer() {
   const panel = usePanelState();
@@ -18,15 +18,17 @@ export function WebLayer() {
     return () => setLayer(null);
   }, []);
 
-  // A tab that is closed loses its tag, and with it its page; a tab with an
-  // address gets one once it has been shown (a tab opened for an extension is
-  // wanted at once, because the extension is waiting for it).
+  // A tab that is closed loses its tag, and with it its page; a tab in front
+  // (or one opened for an extension, which is waiting for it) gets a guest
+  // once its page area exists. Background tabs are left asleep: their guest
+  // is built when they are shown and suspended again once they leave the
+  // screen for good.
   useEffect(() => {
     const wanted = new Set(panel.tabs.filter((t) => t.kind === "web").map((t) => t.id));
     for (const id of guestIds()) if (!wanted.has(id)) dropGuest(id);
     for (const tab of panel.tabs) {
       if (tab.kind !== "web" || !tab.url || hasGuest(tab.id)) continue;
-      if (hasBeenShown(tab.id) || tab.id.startsWith("x")) void ensureGuest(tab.id, tab.url);
+      if (hasRegion(tab.id) || tab.id.startsWith("x")) void ensureGuest(tab.id, tab.url);
     }
   }, [panel.tabs, panel.active, panel.open, shown]);
 

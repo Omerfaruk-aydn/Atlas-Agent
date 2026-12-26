@@ -145,6 +145,16 @@ func TestBackgroundJournalClosesOnlyOnObservedJobExit(t *testing.T) {
 	state, err = s.Read(ctx, "s")
 	require.NoError(t, err)
 	require.Equal(t, "failed", state.Operations[0].Status)
+	require.Empty(t, state.Outcomes.Unresolved(), "an observed failed job must not stay an unknown effect")
+	found := false
+	for _, record := range state.Outcomes.Records {
+		if record.OpID == state.Operations[0].ID {
+			require.Equal(t, outcome.PhaseFailed, record.Phase)
+			require.True(t, record.Resolved)
+			found = true
+		}
+	}
+	require.True(t, found)
 }
 
 // A background job the model stops with job_kill (a local preview server)

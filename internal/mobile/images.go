@@ -9,6 +9,7 @@ import (
 	_ "image/png"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -71,6 +72,24 @@ func messageImages(m message.Message) []map[string]any {
 		if data, mime := chatImage(part); data != nil {
 			out = append(out, map[string]any{"url": "/api/sessions/" + url.PathEscape(m.SessionID) + "/messages/" + url.PathEscape(m.ID) + "/images/" + strconv.Itoa(i), "mime_type": mime})
 		}
+	}
+	return out
+}
+
+// messageFiles lists non-image attachments of a message so the phone can show
+// the files the user sent even when it has no inline preview for them.
+func messageFiles(m message.Message) []map[string]any {
+	out := []map[string]any{}
+	for _, part := range m.Parts {
+		bc, ok := part.(message.BinaryContent)
+		if !ok || len(bc.Data) == 0 || strings.HasPrefix(bc.MIMEType, "image/") {
+			continue
+		}
+		name := filepath.Base(bc.Path)
+		if name == "" || name == "." || name == "/" || name == `\` {
+			name = "attachment"
+		}
+		out = append(out, map[string]any{"name": name, "mime_type": bc.MIMEType, "size": len(bc.Data)})
 	}
 	return out
 }

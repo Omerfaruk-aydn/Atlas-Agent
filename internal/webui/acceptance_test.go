@@ -501,6 +501,71 @@ func TestAcceptance_AttachmentsReachTheModel(t *testing.T) {
 	require.Equal(t, http.StatusRequestEntityTooLarge, status)
 }
 
+// Scenario 13b: audio, video, PDF and generic data attachments are accepted,
+// stored with normalized MIME types, and reach the model request.
+func TestAcceptance_MediaAttachmentsReachTheModel(t *testing.T) {
+	h := newHarness(t)
+	b := h.signIn()
+	ws := b.open(h.project)
+	ev := b.events(ws.ID, 0)
+	sess := b.newSession(ws.ID)
+	wav := append([]byte("RIFF\x24\x00\x00\x00WAVEfmt "), make([]byte, 16)...)
+	mp4 := append([]byte{0x00, 0x00, 0x00, 0x18, 'f', 't', 'y', 'p', 'm', 'p', '4', '2'}, make([]byte, 20)...)
+	pdf := []byte("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n")
+	data := []byte{0x00, 0x01, 0x02, 0xff, 0xfe, 0x10}
+	runID := uuid.NewString()
+	body := map[string]any{
+		"prompt": "look at these media files",
+		"run_id": runID,
+		"attachments": []map[string]any{
+			{"file_name": "voice.wav", "mime_type": "", "content": base64.StdEncoding.EncodeToString(wav)},
+			{"file_name": "clip.mp4", "mime_type": "application/octet-stream", "content": base64.StdEncoding.EncodeToString(mp4)},
+			{"file_name": "paper.pdf", "mime_type": "application/octet-stream", "content": base64.StdEncoding.EncodeToString(pdf)},
+			{"file_name": "mystery.bin", "mime_type": "application/octet-stream", "content": base64.StdEncoding.EncodeToString(data)},
+		},
+	}
+	require.Equal(t, http.StatusAccepted, b.json(http.MethodPost, wsPath(ws.ID, "/sessions/", sess.ID, "/prompt"), body, nil))
+	ev.waitFor(t, 60*time.Second, isRun(runID))
+	h.waitIdle(ws.ID, sess.ID, 30*time.Second)
+
+	raw, err := json.Marshal(lastAgentRequest(t, h)["messages"])
+	require.NoError(t, err)
+	require.Contains(t, string(raw), "input_audio")
+	require.Contains(t, string(raw), "paper.pdf")
+	require.Contains(t, string(raw), "clip.mp4")
+
+	stored := map[string]string{}
+	for _, m := range b.messages(ws.ID, sess.ID) {
+		for _, p := range m.Parts {
+			if bc, ok := p.(proto.BinaryContent); ok {
+				stored[bc.Path] = bc.MIMEType
+			}
+		}
+	}
+	require.Equal(t, "audio/wav", stored["voice.wav"])
+	require.Equal(t, "video/mp4", stored["clip.mp4"])
+	require.Equal(t, "application/pdf", stored["paper.pdf"])
+	require.Equal(t, "application/octet-stream", stored["mystery.bin"])
+
+	// A message made only of an attachment is valid too.
+	onlyID := uuid.NewString()
+	only := map[string]any{
+		"prompt": "",
+		"run_id": onlyID,
+		"attachments": []map[string]any{
+			{"file_name": "photo.png", "mime_type": "image/png", "content": base64.StdEncoding.EncodeToString([]byte("\x89PNG\r\n\x1a\n"))},
+		},
+	}
+	require.Equal(t, http.StatusAccepted, b.json(http.MethodPost, wsPath(ws.ID, "/sessions/", sess.ID, "/prompt"), only, nil))
+	ev.waitFor(t, 60*time.Second, isRun(onlyID))
+	h.waitIdle(ws.ID, sess.ID, 30*time.Second)
+
+	// Executable content disguised as an image is still refused.
+	disguised := map[string]any{"prompt": "x", "run_id": uuid.NewString(), "attachments": []map[string]any{{"file_name": "evil.png", "mime_type": "image/png", "content": base64.StdEncoding.EncodeToString([]byte("MZ\x90\x00 not a png"))}}}
+	status, _ := b.raw(http.MethodPost, wsPath(ws.ID, "/sessions/", sess.ID, "/prompt"), disguised)
+	require.Equal(t, http.StatusUnsupportedMediaType, status)
+}
+
 // Scenario 14: the file view and the change history show what is on disk.
 func TestAcceptance_FilesAndHistoryMatchDisk(t *testing.T) {
 	h := newHarness(t)

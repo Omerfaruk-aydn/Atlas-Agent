@@ -8,8 +8,9 @@ import { clock, duration } from "../../lib/format";
 import { languageOfFile } from "../../lib/highlight";
 import { t } from "../../lib/i18n";
 import { category, groupLabel, isDenied, toolArg, toolCommand, toolFile, toolMeta, toolVerb, type ToolMeta } from "../../lib/tools";
-import { IconAlert, IconBan, IconCheck, IconChevron } from "../../primitives/icons";
+import { IconAlert, IconBan, IconCheck, IconChevron, IconCopy, IconDiff } from "../../primitives/icons";
 import { AnimatedNumber, Collapse, Shimmer, useElapsed } from "../../primitives/motion";
+import { usePanel } from "../../stores/panel";
 import { Code } from "./CodeView";
 import { GeneratedImages } from "./GeneratedImages";
 import { Markdown } from "./Markdown";
@@ -43,9 +44,32 @@ export function diffLines(meta: ToolMeta): DiffLine[] {
     });
 }
 
+function InlineCopy({ text }: { text: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      className="tool-foot-btn"
+      onClick={() => {
+        void navigator.clipboard.writeText(text).then(() => {
+          setDone(true);
+          window.setTimeout(() => setDone(false), 1200);
+        });
+      }}
+    >
+      {done ? <IconCheck /> : <IconCopy />}
+      <span>{done ? t("thread.copied") : t("thread.copy")}</span>
+    </button>
+  );
+}
+
 export function Diff({ meta, full }: { meta: ToolMeta; full?: boolean }) {
+  const [expanded, setExpanded] = useState(!!full);
   const lines = useMemo(() => diffLines(meta), [meta]);
-  const shown = full ? lines : lines.slice(0, MAX_PREVIEW_LINES);
+  const showAll = full || expanded;
+  const shown = showAll ? lines : lines.slice(0, MAX_PREVIEW_LINES);
+  const hidden = lines.length - shown.length;
+  const raw = useMemo(() => lines.map((l) => (l.kind === "add" ? `+${l.text}` : l.kind === "del" ? `-${l.text}` : l.text)).join("\n"), [lines]);
   return (
     <div className="diff">
       {shown.map((line, i) => (
@@ -53,24 +77,43 @@ export function Diff({ meta, full }: { meta: ToolMeta; full?: boolean }) {
           {line.text || " "}
         </div>
       ))}
-      {lines.length > shown.length && (
-        <div data-kind="hunk">
-          {lines.length - shown.length} {t("thread.moreLines")}
-        </div>
-      )}
+      <div className="tool-foot">
+        {!full && lines.length > MAX_PREVIEW_LINES && (
+          <button type="button" className="tool-foot-btn" onClick={() => setExpanded((v) => !v)}>
+            <span>{expanded ? t("thread.showLess") : t("tool.showAllLines").replace("{0}", String(hidden))}</span>
+          </button>
+        )}
+        <button type="button" className="tool-foot-btn" onClick={() => usePanel.getState().openTool("changes")}>
+          <IconDiff />
+          <span>{t("tool.openDiff")}</span>
+        </button>
+        <InlineCopy text={raw} />
+      </div>
     </div>
   );
 }
 
 function Preview({ text, language = "" }: { text: string; language?: string }) {
-  const lines = text.split("\n");
-  const shown = lines.slice(0, MAX_PREVIEW_LINES).join("\n");
+  const [expanded, setExpanded] = useState(false);
+  const lines = useMemo(() => text.split("\n"), [text]);
+  const shown = expanded ? text : lines.slice(0, MAX_PREVIEW_LINES).join("\n");
   const rest = lines.length - MAX_PREVIEW_LINES;
   return (
-    <pre className="tool-output">
-      {language ? <Code code={shown} language={language} delay={0} /> : shown}
-      {rest > 0 && `\n… ${rest} ${t("thread.moreLines")}`}
-    </pre>
+    <div className="tool-preview-wrap">
+      <pre className="tool-output">
+        {language ? <Code code={shown} language={language} delay={0} /> : shown}
+      </pre>
+      {(rest > 0 || text.length > 0) && (
+        <div className="tool-foot">
+          {rest > 0 && (
+            <button type="button" className="tool-foot-btn" onClick={() => setExpanded((v) => !v)}>
+              <span>{expanded ? t("thread.showLess") : t("tool.showAllLines").replace("{0}", String(rest))}</span>
+            </button>
+          )}
+          <InlineCopy text={text} />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -195,8 +238,8 @@ export const ToolGroupRow = memo(function ToolGroupRow({ cat, calls, active, wai
   const label = groupLabel(cat, calls[0].call.name, calls.length, !running);
 
   return (
-    <div className="tool" data-state={failed ? "error" : running ? "running" : "success"} data-fresh={active || undefined}>
-      <button type="button" className="tool-row" aria-expanded={expanded} onClick={() => setOpen(!expanded)}>
+    <div className="tool" data-state={failed ? "error" : running ? "running" : "success"} data-fresh={active || undefined} data-group-open={expanded || undefined}>
+      <button type="button" className="tool-row" data-sticky-group={expanded || undefined} aria-expanded={expanded} onClick={() => setOpen(!expanded)}>
         {failed && <IconAlert className="tool-ind" />}
         <span className="tool-verb">{running ? <Shimmer text={label} /> : label}</span>
         <span className="tool-meta">{running && <span className="tool-time"><AnimatedNumber value={done} />/{calls.length}</span>}</span>

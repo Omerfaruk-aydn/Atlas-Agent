@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/agent/tools"
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/config"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-llm"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/message"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/workplan"
@@ -221,6 +222,11 @@ func TestContractGateStopsAtRoundLimit(t *testing.T) {
 	}
 	model := &scriptedModel{steps: script}
 	a, env, _ := newWorkLoopAgent(t, model, fakeEditTool(), fakeBashTool())
+	// The contract's own round limit is the subject here; disable the
+	// cross-gate budget so it does not end the loop earlier.
+	a.taskContextConfig = config.NewTestStore(&config.Config{Options: &config.Options{
+		Harness: &config.Harness{MaxGateContinuations: -1},
+	}})
 	writeWorkPlan(t, a.workingDir, `{"verify":[{"command":"make fail"}]}`)
 	sess, err := env.sessions.Create(t.Context(), "s")
 	require.NoError(t, err)

@@ -45,7 +45,7 @@
   --atlas-info: #2f5bd3;     --atlas-info-bg: #edf2fe;     --atlas-info-line: #c3d4fd;
   --atlas-mode-multi: #7154b5;
   --atlas-diff-add: #157347; --atlas-diff-add-bg: rgb(23 128 79 / 0.10);
-  --atlas-diff-del: #c9362f; --atlas-diff-del-bg: rgb(201 54 47 / 0.10);
+  --atlas-diff-del: #b32b24; --atlas-diff-del-bg: rgb(179 43 36 / 0.10);
 
   /* Elevation (warm-tinted, hairline included). */
   --atlas-shadow-hairline: 0 0 0 0.5px rgb(26 25 23 / 0.12);

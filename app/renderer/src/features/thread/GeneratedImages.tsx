@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import type { ToolResult } from "../../api/types";
 import { t } from "../../lib/i18n";
 import { IconFolder } from "../../primitives/icons";
+import { LazyImage } from "../../primitives/LazyImage";
 
 interface GeneratedImage {
   path: string;
@@ -41,7 +42,7 @@ export function GeneratedImages({ result }: { result: ToolResult }) {
     <div className="generated-images">
       {src && (
         <button type="button" className="generated-image" data-zoomed={zoomed || undefined} aria-label={t("image.zoom")} onClick={() => setZoomed(!zoomed)}>
-          <img src={src} alt={meta.prompt ?? ""} width={first?.width} height={first?.height} />
+          <LazyImage src={src} alt={meta.prompt ?? ""} width={first?.width} height={first?.height} />
         </button>
       )}
       {images.map((img) => (

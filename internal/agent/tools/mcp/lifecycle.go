@@ -126,6 +126,12 @@ func Reinitialize(ctx context.Context, cfg *config.ConfigStore) {
 
 // reconcileOnce applies one reconciliation pass against the current config.
 func reconcileOnce(ctx context.Context, cfg *config.ConfigStore) {
+	// With lazy MCP not started yet there is nothing to reconcile: the next
+	// EnsureStarted reads the latest configuration directly.
+	if lazilyManaged() {
+		return
+	}
+	Touch()
 	current := cfg.Config().MCP
 	actions := reconcile(current, states.Copy())
 	for name, action := range actions {

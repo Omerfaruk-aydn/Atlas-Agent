@@ -416,8 +416,8 @@
       "properties": {
         "enabled": {
           "type": "boolean",
-          "description": "Turn the completion gate on. It is on unless this is set to false or the harness switches it off.",
-          "default": true
+          "description": "Kept for configuration compatibility. Automatic completion review is controlled by options.audit_mode (strict); in normal mode the model requests reviews through the audit tool and this block only configures the reviewer.",
+          "default": false
         },
         "max_rounds": {
           "type": "integer",
@@ -590,6 +590,13 @@
           },
           "type": "array",
           "description": "Opt-in experiment disabling named gates: evaluator, contract, advisor, goal_judge, escalator, lint_fix, mutation, open_issues, victory_audit, background_workers, swarm_integration or swarm_finish. Empty preserves configured gate policies."
+        },
+        "max_gate_continuations": {
+          "type": "integer",
+          "maximum": 20,
+          "minimum": -1,
+          "description": "Total automatic completion-gate continuations allowed for one user request across all gates. Zero uses the default of 2; a negative value disables the cap. Once reached, remaining findings are reported instead of opening another turn.",
+          "default": 2
         },
         "trace": {
           "type": "boolean",
@@ -1740,9 +1747,19 @@
           "$ref": "#/$defs/Advisor",
           "description": "A second model that reviews each turn and can leave a note for the next one. Needs a \"advisor\" entry in model_roles to run on."
         },
+        "audit_mode": {
+          "type": "string",
+          "enum": [
+            "off",
+            "normal",
+            "strict"
+          ],
+          "description": "Completion audit mode. off disables automatic completion gates and on-demand audits; normal (default) runs deterministic checks and lets the model request an independent review or breaker pass itself; strict also runs the independent reviewer automatically at the end of a turn that changed files.",
+          "default": "normal"
+        },
         "evaluator": {
           "$ref": "#/$defs/Evaluator",
-          "description": "An independent reviewer that checks a turn which changed files before it ends. A failing verdict sends its findings back to the agent to fix. Runs on the \"evaluator\" model role, else the \"advisor\" role, else the session's large model."
+          "description": "An independent reviewer that checks a turn which changed files before it ends. Off unless an evaluator block is configured. A failing verdict sends its findings back to the agent to fix. Runs on the \"evaluator\" model role, else the \"advisor\" role, else the session's large model."
         },
         "product_verify": {
           "$ref": "#/$defs/ProductVerify",
@@ -3783,8 +3800,8 @@
         },
         "breaker": {
           "type": "boolean",
-          "description": "After features are finished, ask for an adversarial pass that tries to break them.",
-          "default": true
+          "description": "Opt-in after features are finished, ask for an adversarial pass that tries to break them.",
+          "default": false
         },
         "learn_recipes": {
           "type": "boolean",

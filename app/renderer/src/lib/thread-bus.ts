@@ -1,6 +1,6 @@
 // Commands for the open thread, which keeps its own scroll position.
 
-export type ThreadCommand = "prev" | "next" | "fold";
+export type ThreadCommand = "prev" | "next" | "fold" | "find";
 
 const listeners = new Set<(command: ThreadCommand) => void>();
 

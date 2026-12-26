@@ -37,8 +37,14 @@ type Options struct {
 	Fix bool
 	// Deps scans dependencies. Nil skips the dependency check.
 	Deps DependencyScanner
-	// Run executes tests. Nil means gotest.Run.
+	// Playbooks are optional adaptive review playbook hints selected for
+	// this audit. They are guidance for the discovery agent, never proof.
+	Playbooks []string
+	// Run executes Go tests. Nil means gotest.Run.
 	Run TestRunner
+	// Commands executes non-Go proof tests and suites. Nil means
+	// execCommand.
+	Commands CommandRunner
 	// Repeat is how many failing runs confirm a proof. Zero means two.
 	Repeat int
 	// ProofTimeout bounds each proof run. Zero means one minute.
@@ -49,7 +55,16 @@ type Options struct {
 }
 
 func (o Options) verifier() Verifier {
-	return Verifier{Root: o.Root, Run: o.Run, Repeat: o.Repeat, Timeout: o.ProofTimeout}
+	return Verifier{Root: o.Root, Run: o.Run, Commands: o.Commands, Repeat: o.Repeat, Timeout: o.ProofTimeout}
+}
+
+func isSupportedProofLanguage(lang ProofLanguage) bool {
+	for _, supported := range proofLanguageNames {
+		if supported == lang {
+			return true
+		}
+	}
+	return false
 }
 
 func (o Options) runner() TestRunner {
@@ -107,7 +122,7 @@ func Audit(ctx context.Context, opts Options) (Report, error) {
 	}
 
 	if opts.Agent != nil {
-		prompt := AuditPrompt(model, static, ManifestPath(opts.StateDir))
+		prompt := AuditPrompt(model, static, ManifestPath(opts.StateDir), opts.Playbooks...)
 		if runErr := opts.Agent.Run(ctx, prompt); runErr != nil {
 			if ctx.Err() != nil {
 				return report, ctx.Err()
@@ -150,8 +165,8 @@ func Audit(ctx context.Context, opts Options) (Report, error) {
 			report.Notes = append(report.Notes, notes...)
 		}
 	}
-	if model.Languages["go"] == 0 {
-		report.Notes = append(report.Notes, "no Go source in scope: proof tests can only be verified for Go, so nothing can be confirmed")
+	if !hasSupportedProofLanguage(model.Languages) {
+		report.Notes = append(report.Notes, "no source in a language with a proof runner was found in scope ("+SupportedProofLanguages()+"), so nothing can be confirmed")
 	}
 
 	if opts.Fix {
@@ -286,10 +301,44 @@ func applyFixes(ctx context.Context, opts Options, report *Report) error {
 		confirmed = append(confirmed, f)
 	}
 
-	baseline, err := suiteFailures(ctx, opts, proofNames)
-	if err != nil {
-		report.Notes = append(report.Notes, "fix skipped: could not run the baseline test suite: "+err.Error())
-		return nil
+	hasGo := existingFile(filepath.Join(opts.Root, "go.mod")) != "" || report.ThreatModel.Languages["go"] > 0
+	var err error
+	baseline := map[string]bool{}
+	if hasGo {
+		baseline, err = suiteFailures(ctx, opts, proofNames)
+		if err != nil {
+			report.Notes = append(report.Notes, "fix skipped: could not run the baseline test suite: "+err.Error())
+			return nil
+		}
+	}
+
+	// Record the baseline of every non-Go language suite present in the
+	// audited project, so a fix that breaks another language's tests is
+	// caught the same way as a Go regression.
+	type languageBaseline struct {
+		lang     ProofLanguage
+		failures map[string]bool
+	}
+	var languageBaselines []languageBaseline
+	runner := opts.commandRunner()
+	suiteTimeout := commandTimeout(opts.SuiteTimeout)
+	for _, lang := range proofLanguageNames {
+		if lang == ProofLangGo || report.ThreatModel.Languages[string(lang)] == 0 {
+			continue
+		}
+		commands := suiteCommandsFor(lang, opts.Root)
+		if len(commands) == 0 {
+			continue
+		}
+		failures, suiteErr := runSuiteCandidates(ctx, runner, lang, opts.Root, commands, suiteTimeout)
+		if suiteErr != nil {
+			report.Notes = append(report.Notes, fmt.Sprintf("full test suite for %s was not run: %v", lang, suiteErr))
+			continue
+		}
+		languageBaselines = append(languageBaselines, languageBaseline{
+			lang:     lang,
+			failures: filterSuiteFailures(failures, proofNames),
+		})
 	}
 
 	if runErr := opts.Agent.Run(ctx, FixPrompt(confirmed)); runErr != nil {
@@ -307,13 +356,14 @@ func applyFixes(ctx context.Context, opts Options, report *Report) error {
 			f.Reason = "proof test file was modified or removed during the fix"
 			continue
 		}
-		abs, checkErr := verifier.checkProofFile(*f)
+		abs, lang, checkErr := verifier.checkProofFile(*f)
 		if checkErr != nil {
 			f.Status = StatusFixFailed
 			f.Reason = checkErr.Error()
 			continue
 		}
-		outcome, output := verifier.runProof(ctx, *f, abs)
+		f.Proof.Language = string(lang)
+		outcome, output := verifier.runFindingProof(ctx, lang, *f, abs)
 		if outcome == outcomePass {
 			f.Status = StatusFixed
 			f.Reason = "proof test " + f.Proof.Test + " now passes"
@@ -324,17 +374,20 @@ func applyFixes(ctx context.Context, opts Options, report *Report) error {
 		case outcomeFail:
 			f.Reason = "proof test still fails after the fix"
 			f.Evidence = clip(trimTestOutput(output), 800)
-		case outcomeBuild:
+		case outcomeBuild, outcomeToolMissing:
 			f.Reason = "proof test no longer compiles: " + output
 		default:
 			f.Reason = "proof test did not pass after the fix"
 		}
 	}
 
-	after, err := suiteFailures(ctx, opts, proofNames)
-	if err != nil {
-		report.Notes = append(report.Notes, "could not re-run the suite after the fix: "+err.Error())
-		after = nil
+	after := map[string]bool{}
+	if hasGo {
+		after, err = suiteFailures(ctx, opts, proofNames)
+		if err != nil {
+			report.Notes = append(report.Notes, "could not re-run the suite after the fix: "+err.Error())
+			after = nil
+		}
 	}
 	var regressions []string
 	for name := range after {
@@ -342,13 +395,35 @@ func applyFixes(ctx context.Context, opts Options, report *Report) error {
 			regressions = append(regressions, name)
 		}
 	}
+	suiteRerunFailed := false
+	for _, lb := range languageBaselines {
+		commands := suiteCommandsFor(lb.lang, opts.Root)
+		failures, suiteErr := runSuiteCandidates(ctx, runner, lb.lang, opts.Root, commands, suiteTimeout)
+		if suiteErr != nil {
+			suiteRerunFailed = true
+			report.Notes = append(report.Notes, fmt.Sprintf("could not re-run the %s test suite after the fix: %v", lb.lang, suiteErr))
+			continue
+		}
+		for name := range filterSuiteFailures(failures, proofNames) {
+			if !lb.failures[name] {
+				regressions = append(regressions, string(lb.lang)+": "+name)
+			}
+		}
+	}
 	sort.Strings(regressions)
 	report.Regressions = regressions
-	if err != nil || len(regressions) > 0 {
-		reason := "the suite could not be re-run after the fix, so it is not known to be safe"
-		if len(regressions) > 0 {
-			reason = fmt.Sprintf("the fix broke %d previously passing test(s): %s", len(regressions), strings.Join(firstN(regressions, 5), ", "))
+	if err != nil || suiteRerunFailed || len(regressions) > 0 {
+		var reasons []string
+		if err != nil {
+			reasons = append(reasons, "the suite could not be re-run after the fix, so it is not known to be safe")
 		}
+		if suiteRerunFailed {
+			reasons = append(reasons, "a language test suite could not be re-run after the fix, so it is not known to be safe")
+		}
+		if len(regressions) > 0 {
+			reasons = append(reasons, fmt.Sprintf("the fix broke %d previously passing test(s): %s", len(regressions), strings.Join(firstN(regressions, 5), ", ")))
+		}
+		reason := strings.Join(reasons, "; ")
 		for _, i := range targets {
 			f := &report.Findings[i]
 			if f.Status == StatusFixed {

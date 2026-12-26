@@ -70,7 +70,6 @@ var (
 	states   = csync.NewMap[string, ClientInfo]()
 	authURLs = csync.NewMap[string, *mcpoauth.Handler]()
 	broker   = pubsub.NewBroker[Event]()
-	initOnce sync.Once
 	initDone = make(chan struct{})
 
 	// initStarted records whether Initialize has been armed. WaitForInit only
@@ -78,10 +77,13 @@ var (
 	// startup never arm it and so must not wait forever. initArmedAt anchors
 	// WaitForInitBudget's deadline: the budget is measured from arming, not
 	// from each call, so sequential waiters share one deadline instead of
-	// stacking fresh budgets.
+	// stacking fresh budgets. initEpoch identifies the current init cycle so
+	// a stale attempt (from before an idle close) cannot finish a newer one.
 	initMu      sync.Mutex
 	initStarted bool
 	initArmedAt time.Time
+	initEpoch   uint64
+	initClosed  bool
 
 	// renewMus serializes lazy session renewals per server so concurrent tool
 	// calls cannot race to rebuild the same session.
@@ -113,10 +115,36 @@ type suppressBrowserKey struct{}
 // goroutine; otherwise WaitForInit could observe the not-yet-started state and
 // return early, letting the tool list be read before MCP tools register.
 func ArmInit() {
+	armInitCycle()
+}
+
+// armInitCycle arms the gate for one initialization cycle and returns the
+// cycle's epoch. A second call while the same cycle is armed keeps the
+// existing channel and deadline, so Initialize can follow EnsureStarted
+// without resetting the shared budget.
+func armInitCycle() uint64 {
 	initMu.Lock()
-	initStarted = true
-	initArmedAt = time.Now()
-	initMu.Unlock()
+	defer initMu.Unlock()
+	if !initStarted || initClosed {
+		initEpoch++
+		initDone = make(chan struct{})
+		initStarted = true
+		initArmedAt = time.Now()
+		initClosed = false
+	}
+	return initEpoch
+}
+
+// markInitDone closes the gate for the cycle that finished. A stale attempt
+// whose cycle was superseded (for example by an idle close) does nothing.
+func markInitDone(epoch uint64) {
+	initMu.Lock()
+	defer initMu.Unlock()
+	if initEpoch != epoch || initClosed {
+		return
+	}
+	initClosed = true
+	close(initDone)
 }
 
 // DisarmInit undoes ArmInit so WaitForInit stops blocking and returns
@@ -318,7 +346,11 @@ func Close(ctx context.Context) error {
 
 // Initialize initializes MCP clients based on the provided configuration.
 func Initialize(ctx context.Context, permissions permission.Service, cfg *config.ConfigStore) {
-	ArmInit()
+	epoch := armInitCycle()
+	initializeCore(ctx, permissions, cfg, epoch)
+}
+
+func initializeCore(ctx context.Context, permissions permission.Service, cfg *config.ConfigStore, epoch uint64) {
 	slog.Info("Initializing MCP clients")
 	start := time.Now()
 
@@ -336,7 +368,7 @@ func Initialize(ctx context.Context, permissions permission.Service, cfg *config
 		goInitClient(ctx, cfg, name, m, &wg)
 	}
 	wg.Wait()
-	initOnce.Do(func() { close(initDone) })
+	markInitDone(epoch)
 	// Non-interactive runs wait for this to finish before sending a prompt, so
 	// the total is the floor on their startup latency. Interactive runs do not
 	// wait, but the total still explains when late-arriving tools show up.
@@ -351,12 +383,13 @@ func Initialize(ctx context.Context, permissions permission.Service, cfg *config
 func WaitForInit(ctx context.Context) error {
 	initMu.Lock()
 	started := initStarted
+	done := initDone
 	initMu.Unlock()
 	if !started {
 		return nil
 	}
 	select {
-	case <-initDone:
+	case <-done:
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()
@@ -387,20 +420,23 @@ func WaitForInitBudget(ctx context.Context, budget time.Duration) error {
 	initMu.Lock()
 	started := initStarted
 	armedAt := initArmedAt
+	done := initDone
 	initMu.Unlock()
 	if !started {
 		return nil
 	}
 	waitCtx, cancel := context.WithDeadline(ctx, armedAt.Add(budget))
 	defer cancel()
-	if err := WaitForInit(waitCtx); err == nil {
+	select {
+	case <-done:
+		return nil
+	case <-waitCtx.Done():
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		slog.Warn("MCP initialization still pending after wait budget; continuing without unfinished servers", "budget", budget)
 		return nil
 	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	slog.Warn("MCP initialization still pending after wait budget; continuing without unfinished servers", "budget", budget)
-	return nil
 }
 
 // InitializeSingle initializes a single MCP client by name.

@@ -13,7 +13,7 @@ vi.stubGlobal("location", { search: "" });
 
 const { buildTurns, finalTextStart, toolCalls, turnPreview, userFiles } = await import("../renderer/src/lib/turns");
 const { category, groupLabel, isDenied, toolArg, toolVerb } = await import("../renderer/src/lib/tools");
-const { addFiles, attachmentMime, MAX_ATTACHMENTS, MAX_FILE_BYTES } = await import("../renderer/src/lib/attachments");
+const { addFiles, attachmentMime, MAX_ATTACHMENTS, MAX_FILE_BYTES, MAX_TOTAL_BYTES } = await import("../renderer/src/lib/attachments");
 const { languageOf, languageOfFile } = await import("../renderer/src/lib/highlight");
 const { clock, compact, duration, money, toMs } = await import("../renderer/src/lib/format");
 const { contextLevel, contextShares, formatPartShare, formatShare, remainingTokens } = await import("../renderer/src/lib/context");
@@ -40,6 +40,8 @@ const { allChords, canBind, holderOf, keysOf, rebind, SHORTCUTS } = shortcutsMod
 const { providerGroup } = await import("../renderer/src/features/models/Providers");
 const { pcmWav } = await import("../renderer/src/features/composer/VoiceInput");
 const changes = await import("../renderer/src/lib/changes");
+const { guestsToSuspend, DEFAULT_GUEST_LIMITS } = await import("../renderer/src/features/panel/guest-policy");
+const { pruneMessages, rootOf, touchRecent } = await import("../renderer/src/lib/message-cache");
 const { LaunchQueue } = createRequire(import.meta.url)("../main/launch-queue.cjs");
 const { watchLoading } = createRequire(import.meta.url)("../main/window-loading.cjs");
 
@@ -305,12 +307,20 @@ describe("attachments", () => {
   vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x" }));
   const file = (name: string, type: string, size = 10) => ({ name, type, size }) as File;
 
-  test("types follow the gateway", () => {
+  test("types follow the gateway and accept media, documents and unknown files", () => {
     expect(attachmentMime(file("a.png", "image/png"))).toBe("image/png");
     expect(attachmentMime(file("a.svg", "image/svg+xml"))).toBe("");
     expect(attachmentMime(file("a.go", ""))).toBe("text/plain");
     expect(attachmentMime(file("a.json", "application/json"))).toBe("application/json");
     expect(attachmentMime(file("a.exe", "application/x-msdownload"))).toBe("");
+    expect(attachmentMime(file("clip.mp4", "video/mp4"))).toBe("video/mp4");
+    expect(attachmentMime(file("clip.mp4", ""))).toBe("video/mp4");
+    expect(attachmentMime(file("song.mp3", "audio/mpeg"))).toBe("audio/mpeg");
+    expect(attachmentMime(file("voice.wav", "audio/wav"))).toBe("audio/wav");
+    expect(attachmentMime(file("paper.pdf", "application/pdf"))).toBe("application/pdf");
+    expect(attachmentMime(file("paper.pdf", "application/octet-stream"))).toBe("application/pdf");
+    expect(attachmentMime(file("data.bin", "application/octet-stream"))).toBe("application/octet-stream");
+    expect(attachmentMime(file("evil.svg", "application/octet-stream"))).toBe("");
   });
 
   test("limits stop what does not fit and keep the rest", () => {
@@ -324,8 +334,8 @@ describe("attachments", () => {
   });
 
   test("the total is capped", () => {
-    const eight = 8 << 20;
-    const { next, error } = addFiles([], [1, 2, 3, 4].map((i) => file(`${i}.txt`, "text/plain", eight)));
+    const each = Math.floor(MAX_TOTAL_BYTES / 3) - 1024;
+    const { next, error } = addFiles([], [1, 2, 3, 4].map((i) => file(`${i}.txt`, "text/plain", each)));
     expect(next).toHaveLength(3);
     expect(error).not.toBe("");
   });
@@ -2777,5 +2787,58 @@ describe("the review and files panels", () => {
     expect(whole?.del).toEqual([{ text: "if (a) { x(); }", mark: true }]);
 
     expect(changes.overviewMarkers(rows).every((m) => m.height > 0 && m.top >= 0)).toBe(true);
+  });
+});
+
+describe("browser guest suspension policy", () => {
+  const limits = { hiddenGraceMs: 30_000, maxLive: 2 };
+  test("a hidden guest is kept for the grace period and suspended after it", () => {
+    const guest = (id: string, lastVisibleAt: number, visible = false) => ({ id, lastVisibleAt, visible });
+    expect(guestsToSuspend([guest("a", 1_000)], limits, 30_999)).toEqual([]);
+    expect(guestsToSuspend([guest("a", 1_000)], limits, 31_000)).toEqual(["a"]);
+    expect(guestsToSuspend([guest("a", 1_000, true)], limits, 100_000)).toEqual([]);
+  });
+  test("the live limit suspends the least recently visible hidden guests first", () => {
+    const guests = [
+      { id: "visible", lastVisibleAt: 1, visible: true },
+      { id: "old", lastVisibleAt: 10, visible: false },
+      { id: "newer", lastVisibleAt: 20, visible: false },
+      { id: "newest", lastVisibleAt: 30, visible: false },
+    ];
+    expect(guestsToSuspend(guests, { hiddenGraceMs: 60_000, maxLive: 2 }, 40)).toEqual(["old", "newer"]);
+    expect(guestsToSuspend(guests, { hiddenGraceMs: 60_000, maxLive: DEFAULT_GUEST_LIMITS.maxLive }, 40)).toEqual(["old", "newer"]);
+  });
+});
+
+describe("session message cache", () => {
+  test("sub-agent keys belong to their root chat", () => {
+    expect(rootOf("chat-1")).toBe("chat-1");
+    expect(rootOf("chat-1$$call-2")).toBe("chat-1");
+    expect(rootOf("$$odd")).toBe("$$odd");
+  });
+  test("recent chats move to the front and the list stays bounded", () => {
+    let order: string[] = [];
+    for (const id of ["a", "b", "c", "d", "e"]) order = touchRecent(order, id, 3);
+    expect(order).toEqual(["e", "d", "c"]);
+    order = touchRecent(order, "c", 3);
+    expect(order).toEqual(["c", "e", "d"]);
+    order = touchRecent(order, "c$$sub", 3);
+    expect(order).toEqual(["c", "e", "d"]);
+  });
+  test("pruning keeps the active chat, recent chats and their sub-agents", () => {
+    const messages = {
+      active: [1],
+      "active$$tool": [2],
+      older: [3],
+      "older$$tool": [4],
+      stale: [5],
+      "stale$$tool": [6],
+    };
+    const order = touchRecent(touchRecent(touchRecent([], "stale", 4), "older", 4), "active", 4);
+    // With max 2 only active and older survive; the active chat is always kept.
+    const pruned = pruneMessages(messages, order, "active", 2);
+    expect(Object.keys(pruned).sort()).toEqual(["active", "active$$tool", "older", "older$$tool"]);
+    // Nothing to drop returns the same object so callers can skip a state update.
+    expect(pruneMessages(pruned, order, "active", 2)).toBe(pruned);
   });
 });

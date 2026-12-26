@@ -56,12 +56,32 @@ export function languageOfFile(path: string): string {
   return languageOf(base.split(".").pop() ?? "");
 }
 
-const MAX_CODE = 200_000;
-const CACHE_SIZE = 200;
+// Larger blocks still highlight, but are not kept in the token cache; the
+// cache is an LRU with both an entry cap and a total source-size budget so a
+// few huge code blocks cannot hold tens of megabytes of token arrays.
+const MAX_CODE = 100_000;
+const CACHE_SIZE = 24;
+const CACHE_CHARS = 400_000;
+const MAX_CACHED_CODE = 40_000;
 
 let core: Promise<HighlighterCore> | null = null;
 const loaded = new Map<string, Promise<void>>();
 const cache = new Map<string, ThemedToken[][]>();
+let cachedChars = 0;
+
+function sourceChars(key: string): number {
+  const at = key.indexOf("\0");
+  return at >= 0 ? key.length - at - 1 : key.length;
+}
+
+function readCache(key: string): ThemedToken[][] | undefined {
+  const hit = cache.get(key);
+  if (!hit) return undefined;
+  // Touch: Map iteration order is insertion order, so re-insert for LRU.
+  cache.delete(key);
+  cache.set(key, hit);
+  return hit;
+}
 
 function highlighter() {
   core ??= (async () => {
@@ -88,11 +108,20 @@ async function tokenize(code: string, lang: string): Promise<ThemedToken[][]> {
 }
 
 function remember(key: string, tokens: ThemedToken[][]) {
-  if (cache.size >= CACHE_SIZE) {
+  const chars = sourceChars(key);
+  if (chars > MAX_CACHED_CODE) return;
+  if (cache.has(key)) {
+    cachedChars -= sourceChars(key);
+    cache.delete(key);
+  }
+  while (cache.size >= CACHE_SIZE || cachedChars + chars > CACHE_CHARS) {
     const oldest = cache.keys().next().value;
-    if (oldest !== undefined) cache.delete(oldest);
+    if (oldest === undefined) break;
+    cachedChars -= sourceChars(oldest);
+    cache.delete(oldest);
   }
   cache.set(key, tokens);
+  cachedChars += chars;
 }
 
 /**
@@ -103,14 +132,14 @@ function remember(key: string, tokens: ThemedToken[][]) {
 export function useTokens(code: string, tag: string, delay = 120): ThemedToken[][] | null {
   const lang = languageOf(tag);
   const key = `${lang}\0${code}`;
-  const [tokens, setTokens] = useState<ThemedToken[][] | null>(() => cache.get(key) ?? null);
+  const [tokens, setTokens] = useState<ThemedToken[][] | null>(() => readCache(key) ?? null);
 
   useEffect(() => {
     if (!lang || code.length > MAX_CODE) {
       setTokens(null);
       return;
     }
-    const hit = cache.get(key);
+    const hit = readCache(key);
     if (hit) {
       setTokens(hit);
       return;

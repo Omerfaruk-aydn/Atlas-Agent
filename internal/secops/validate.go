@@ -78,6 +78,10 @@ func (s *Service) ValidateFinding(ctx context.Context, req ValidateRequest) (Val
 	default:
 		return ValidationOutcome{}, fmt.Errorf("%w: unknown validation kind %q (use auto, replay, request or oob)", ErrInvalidRun, req.Kind)
 	}
+	if s.store.KillSwitchActive() {
+		_ = s.store.AppendAudit(AuditEvent{Event: "kill_switch_blocked", Target: req.URL, FindingKey: req.Key, Detail: "validation refused"})
+		return ValidationOutcome{}, ErrKillSwitchActive
+	}
 	runID, findingID, key := strings.TrimSpace(req.RunID), strings.TrimSpace(req.FindingID), strings.TrimSpace(req.Key)
 	if runID == "" && findingID == "" && key != "" {
 		if records, err := s.store.LoadTriage(); err == nil {
@@ -507,6 +511,10 @@ func (s *Service) recordValidation(run Run, finding Finding, key string, validat
 	}
 	record.LastSeenAt = run.StartedAt
 	record.LastSeenRunID = run.ID
+	previousStatus := record.Status
+	if previousStatus == "" {
+		previousStatus = TriageUnconfirmed
+	}
 	switch validation.Status {
 	case ValidationConfirmed:
 		record.Status = TriageConfirmed
@@ -519,10 +527,20 @@ func (s *Service) recordValidation(run Run, finding Finding, key string, validat
 	}
 	record.UpdatedAt = now
 	record.Key = key
+	outcome, credit := playbookOutcomeForTransition(&record, previousStatus, key, PlaybookResultRefuted, "validation "+validation.Status)
 	records[key] = record
 	if err := s.store.SaveTriage(records); err != nil {
 		return TriageRecord{}, err
 	}
+	if credit {
+		if _, outcomeErr := s.store.RecordPlaybookOutcome(outcome); outcomeErr != nil {
+			return TriageRecord{}, outcomeErr
+		}
+	}
+	_ = s.store.AppendAudit(AuditEvent{
+		Event: "validation", Target: finding.MatchedAtOrTarget(), FindingKey: key, Status: validation.Status,
+		Detail: fmt.Sprintf("kind=%s evidence=%s %s", validation.Kind, validation.EvidenceID, validation.Summary),
+	})
 	findingStatus := findingStatusForTriage(record.Status)
 	evidenceID := validation.EvidenceID
 	rawEvidence := validation.evidence

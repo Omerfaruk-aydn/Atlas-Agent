@@ -9,6 +9,7 @@ import { buildFileTree, filterPaths, reviewFromMessages, sortedPaths, type FileN
 import { t } from "../../../lib/i18n";
 import { useApp } from "../../../stores/app";
 import { useChanges } from "../../../stores/changes";
+import { formatDiffCommentsPrompt, useDiffComments } from "../../../stores/diffComments";
 import { usePanel } from "../../../stores/panel";
 import { DiffView, type DiffMode } from "./DiffView";
 import { FileTree } from "./Tree";
@@ -70,6 +71,33 @@ export function Changes() {
   const forgetDiff = useChanges((s) => s.forgetDiff);
   const initGit = useChanges((s) => s.initGit);
   const setCount = useChanges((s) => s.setCount);
+  const comments = useDiffComments((s) => s.comments);
+  const hydrateComments = useDiffComments((s) => s.hydrate);
+  const removeComment = useDiffComments((s) => s.remove);
+  const clearComments = useDiffComments((s) => s.clear);
+
+  useEffect(() => {
+    hydrateComments(root);
+  }, [root, hydrateComments]);
+
+  const sendPrompt = (prompt: string, sentIds: string[]) => {
+    if (!prompt.trim()) return;
+    const app = useApp.getState();
+    const target = usePanel.getState().activeThread();
+    if (target && app.busy[target]) {
+      app.enqueue(target, prompt);
+    } else {
+      void app.send(prompt, undefined, target);
+    }
+    for (const id of sentIds) removeComment(id);
+    app.toast(t("rv.comment.sent"));
+  };
+
+  const sendAllComments = () => {
+    if (comments.length === 0) return;
+    const ids = comments.map((c) => c.id);
+    sendPrompt(formatDiffCommentsPrompt(comments), ids);
+  };
 
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState("");
@@ -362,6 +390,7 @@ export function Changes() {
           forgetDiff(active.path);
           void loadGitDiff(active);
         }}
+        onSendCommentPrompt={sendPrompt}
       />
     );
   }
@@ -409,9 +438,32 @@ export function Changes() {
     <WorkFrame
       sidebar={sidebar}
       main={
-        <div className="rw-review" ref={mainRef}>
+        <div
+          className="rw-review"
+          ref={mainRef}
+          onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && comments.length > 0 && !(e.target instanceof HTMLTextAreaElement)) {
+              e.preventDefault();
+              sendAllComments();
+            }
+          }}
+        >
           {showToolbar && toolbar}
           {body}
+          {comments.length > 0 && (
+            <div className="rw-comments-bar" role="region" aria-label={t("rv.comment.barLabel")}>
+              <span className="rw-comments-count">
+                {t(comments.length === 1 ? "rv.comment.countOne" : "rv.comment.count").replace("{0}", String(comments.length))}
+              </span>
+              <span className="rw-spacer" />
+              <button type="button" className="rw-comment-btn-secondary" onClick={() => clearComments()}>
+                {t("rv.comment.clear")}
+              </button>
+              <button type="button" className="rw-comment-btn-primary" onClick={sendAllComments}>
+                {t("rv.comment.sendAll")}
+              </button>
+            </div>
+          )}
         </div>
       }
     />

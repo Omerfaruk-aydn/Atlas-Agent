@@ -40,6 +40,8 @@ Workspace config lives in `.atlas/` in the project root.
 | `options.model_fallbacks` | `map` | Ordered failover targets per model type on 429s. |
 | `options.fallback_cooldown` | `int` | Seconds a fallback stays active after failover. |
 | `options.advisor` | `object` | A second model reviewing each turn; needs an `advisor` role. |
+| `options.audit_mode` | `string` | Completion auditing: `off`, `normal` (default, model requests reviews and breaker passes via the `audit` tool), or `strict` (also runs the independent reviewer automatically). |
+| `options.evaluator` | `object` | Independent reviewer settings (reviewer role, `max_rounds`). The block configures the reviewer; in the default `normal` audit mode the model decides when to call it through the `audit` tool. Automatic review runs only in `strict` mode. |
 | `options.auto_summarize_at` | `float` | Context fraction (0–1) at which to compact. |
 | `options.disable_auto_summarize` | `bool` | Turn compaction off entirely. |
 | `options.memory` | `object` | Bounds on prose carried between sessions. |
@@ -90,3 +92,17 @@ Workspace config lives in `.atlas/` in the project root.
   }
 }
 ```
+
+### Process and memory
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `ATLAS_MCP_IDLE_TIMEOUT` | `10m` | Closes MCP server processes after this much time without MCP use; the next turn starts them again. `0` or `off` keeps them running. |
+| `GOMEMLIMIT` | `128MiB` in the desktop gateway | Soft Go heap target for the gateway child. `ATLAS_APP_GOMEMLIMIT` sets it when `GOMEMLIMIT` is unset. |
+| `ATLAS_APP_MEMTRIM=0` | on | Set to `0` to stop the desktop gateway and the shared server from returning idle Go heap pages to the OS after a minute without heap growth. |
+| `ATLAS_APP_MEDIA_IN_PROCESS=0` | on | Set to `0` to run Chromium's audio/video-capture services as separate utility processes again (the desktop app keeps them in-process so they do not linger after a media tab closes). |
+| `ATLAS_APP_SOFTWARE=1` | off | Software rendering: the GPU process uses about 45 MB less memory, at the cost of CPU-rendered scrolling and animation. |
+
+MCP servers start lazily on the first turn or MCP operation that needs them, and the desktop
+browser suspends background tabs' guests after 30 seconds (or as soon as more than two guests
+would stay alive), rebuilding the page at its saved address when the tab is shown again.

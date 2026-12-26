@@ -18,8 +18,8 @@ var securityResultsDescription string
 
 // SecurityResultsParams selects a read-only view over persisted security state.
 type SecurityResultsParams struct {
-	Action      string `json:"action,omitempty" description:"list (default), findings, diff, report, assets, coverage, templates, plans, plan, notifications, triage, program, traffic or scripts."`
-	RunID       string `json:"run_id,omitempty" description:"Run id or latest for findings/report."`
+	Action      string `json:"action,omitempty" description:"list (default), findings, diff, report, assets, coverage, templates, plans, plan, notifications, triage, program, traffic, scripts, opplan, chains or auditlog."`
+	RunID       string `json:"run_id,omitempty" description:"Run id or latest for findings/report; optional goal for opplan on first build."`
 	BaseRunID   string `json:"base_run_id,omitempty" description:"Baseline run for diff; defaults to the previous run."`
 	TargetRunID string `json:"target_run_id,omitempty" description:"Target run for diff; defaults to latest."`
 	PlanID      string `json:"plan_id,omitempty" description:"Plan id for action plan."`
@@ -297,8 +297,29 @@ func NewSecurityResultsTool(root string) fantasy.AgentTool {
 				fmt.Fprintf(&b, "- %s | %d bytes | %s | sha256=%s\n", script.Name, script.Size, script.Interpreter, script.SHA256[:min(16, len(script.SHA256))])
 			}
 			return fantasy.NewTextResponse(b.String()), nil
+		case "opplan":
+			if _, err := store.EnsureOpplan(strings.TrimSpace(p.RunID)); err != nil {
+				return fantasy.NewTextErrorResponse(err.Error()), nil
+			}
+			plan, err := store.RefreshOpplan()
+			if err != nil {
+				return fantasy.NewTextErrorResponse(err.Error()), nil
+			}
+			return fantasy.NewTextResponse(secops.RenderOpplanMarkdown(plan)), nil
+		case "chains", "chain":
+			graph, err := store.BuildChainGraph()
+			if err != nil {
+				return fantasy.NewTextErrorResponse(err.Error()), nil
+			}
+			return fantasy.NewTextResponse(secops.RenderChainGraphMarkdown(graph)), nil
+		case "auditlog", "audit":
+			events, err := store.ListAudit(limit)
+			if err != nil {
+				return fantasy.NewTextErrorResponse(err.Error()), nil
+			}
+			return fantasy.NewTextResponse(secops.RenderAuditLog(events)), nil
 		default:
-			return fantasy.NewTextErrorResponse(fmt.Sprintf("unknown action %q (use list, findings, diff, report, assets, coverage, templates, plans, plan, notifications, triage, program, traffic or scripts)", p.Action)), nil
+			return fantasy.NewTextErrorResponse(fmt.Sprintf("unknown action %q (use list, findings, diff, report, assets, coverage, templates, plans, plan, notifications, triage, program, traffic, scripts, opplan, chains or auditlog)", p.Action)), nil
 		}
 	})
 }

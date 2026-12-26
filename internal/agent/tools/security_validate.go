@@ -41,6 +41,7 @@ type SecurityTriageParams struct {
 	Notes       *string  `json:"notes,omitempty" description:"Internal notes (empty string clears)."`
 	POC         *string  `json:"poc,omitempty" description:"Proof-of-concept description/commands (empty string clears)."`
 	DuplicateOf *string  `json:"duplicate_of,omitempty" description:"Reference of the duplicate finding (empty string clears)."`
+	Playbook    *string  `json:"playbook,omitempty" description:"Playbook id that led to this finding; confirming or rejecting records one outcome for learning (empty string clears)."`
 }
 
 func runSecurityAuxAction(ctx context.Context, perms permission.Service, root, action string, p SecurityRunParams, call fantasy.ToolCall) (fantasy.ToolResponse, error) {
@@ -134,10 +135,11 @@ func runSecurityAuxAction(ctx context.Context, perms permission.Service, root, a
 			update.Notes = t.Notes
 			update.ProofOfConcept = t.POC
 			update.DuplicateOf = t.DuplicateOf
+			update.Playbook = t.Playbook
 		}
 		if update.Status == "" && update.Severity == "" && update.CVSS == "" && !update.ClearCVSS &&
 			len(update.CWE) == 0 && update.Impact == nil && update.Steps == nil && update.Notes == nil &&
-			update.ProofOfConcept == nil && update.DuplicateOf == nil {
+			update.ProofOfConcept == nil && update.DuplicateOf == nil && update.Playbook == nil {
 			return fantasy.NewTextErrorResponse("triage is required for triage action"), nil
 		}
 		record, err := service.UpdateTriage(ctx, update)

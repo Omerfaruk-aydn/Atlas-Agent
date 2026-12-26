@@ -25,7 +25,7 @@ type securityOverview struct {
 func writeSecurityError(w http.ResponseWriter, err error) {
 	status := http.StatusBadRequest
 	switch {
-	case errors.Is(err, secops.ErrOutOfScope):
+	case errors.Is(err, secops.ErrOutOfScope), errors.Is(err, secops.ErrKillSwitchActive):
 		status = http.StatusForbidden
 	case errors.Is(err, secops.ErrToolMissing):
 		status = http.StatusConflict

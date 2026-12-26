@@ -784,7 +784,7 @@ func parseEvaluatorVerdict(reply string) (pass bool, findings string, ok bool) {
 // failure policy stay in one place and the report is persisted with the
 // completion checkpoint.
 func (a *sessionAgent) evaluateTurn(ctx context.Context, sessionID, report string) (decision evaluatorDecision) {
-	if !a.completionGateActive() {
+	if !a.completionGateActive() || !a.auditEnabled() {
 		return evaluatorDecision{}
 	}
 	var observation *gateObservation
@@ -848,8 +848,12 @@ func (a *sessionAgent) evaluateTurn(ctx context.Context, sessionID, report strin
 			return a.contractReviewAfterQuality(ctx, sessionID, ledger)
 		}},
 		{Name: "evaluator", Run: func() (evaluatorDecision, bool) {
-			if !a.evaluatorActive() || !a.harnessOptions().GateEnabled("evaluator") {
-				a.sessionTrace(sessionID).record(harnessmetrics.TraceEvent{Kind: "gate", Name: "evaluator", Outcome: "skipped", Reason: "no_configured_reviewer_or_ablation"})
+			if !a.evaluatorActive() || !a.harnessOptions().GateEnabled("evaluator") || !a.evaluatorAutoEnabled() {
+				reason := "no_configured_reviewer_or_ablation"
+				if a.evaluatorActive() && a.harnessOptions().GateEnabled("evaluator") {
+					reason = "auto_review_off"
+				}
+				a.sessionTrace(sessionID).record(harnessmetrics.TraceEvent{Kind: "gate", Name: "evaluator", Outcome: "skipped", Reason: reason})
 				if d, stop := a.confirmChecklist(sessionID, ledger); stop {
 					return d, true
 				}
@@ -1030,7 +1034,15 @@ func evaluatorContinuationPrompt(findings string, round, limit int) string {
 func (a *sessionAgent) runEvaluator(ctx context.Context, sessionID, review string, images []fantasy.FilePart) (string, error) {
 	model := a.evaluatorModel.Get().v
 	if model == nil {
-		return "", fmt.Errorf("evaluator has no model")
+		// No reviewer was configured (or the reviewer role failed to build).
+		// Fall back to the session model, which still reviews independently
+		// because the reviewer call starts from a fresh context.
+		session := a.largeModel.Get()
+		if session.Model == nil {
+			return "", fmt.Errorf("evaluator has no model")
+		}
+		model = &session
+		a.adoptReviewerModel(session)
 	}
 	system, _, _ := strings.Cut(evaluatorSystemPrompt, "Reply in exactly this format")
 	system += structuredReviewFormat

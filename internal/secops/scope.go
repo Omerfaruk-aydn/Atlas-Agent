@@ -295,6 +295,12 @@ func (s Scope) Validate() error {
 	if len(s.Note) > 2000 {
 		return fmt.Errorf("%w: note is too long", ErrInvalidScope)
 	}
+	if len(s.AuthorizedBy) > 200 || strings.ContainsAny(s.AuthorizedBy, "\x00\r\n") {
+		return fmt.Errorf("%w: authorized_by is invalid or too long", ErrInvalidScope)
+	}
+	if !s.ExpiresAt.IsZero() && !s.AuthorizedAt.IsZero() && !s.ExpiresAt.After(s.AuthorizedAt) {
+		return fmt.Errorf("%w: expires_at must be after authorized_at", ErrInvalidScope)
+	}
 	if len(s.Exclude) > maxTargets {
 		return fmt.Errorf("%w: at most %d excluded targets are allowed", ErrInvalidScope, maxTargets)
 	}
@@ -327,6 +333,9 @@ func (s Scope) matchesExclude(ref TargetRef) bool {
 // Check verifies that target is covered by the scope. It returns a canonical
 // description of the target and whether it matched.
 func (s Scope) Check(target string) error {
+	if !s.AuthorizationValid(time.Now().UTC()) {
+		return fmt.Errorf("%w: authorization window expired at %s", ErrOutOfScope, s.ExpiresAt.UTC().Format(time.RFC3339))
+	}
 	ref, err := ParseTarget(target)
 	if err != nil {
 		return err
@@ -440,6 +449,9 @@ func (s *Scope) Remove(target string) (bool, error) {
 
 // CanRun validates the active flag against the scope.
 func (s Scope) CanRun(active bool) error {
+	if !s.AuthorizationValid(time.Now().UTC()) {
+		return fmt.Errorf("%w: authorization window expired at %s", ErrInvalidRun, s.ExpiresAt.UTC().Format(time.RFC3339))
+	}
 	if active && !s.AllowActive {
 		return fmt.Errorf("%w: active scanning requires allow_active on the workspace scope", ErrInvalidRun)
 	}

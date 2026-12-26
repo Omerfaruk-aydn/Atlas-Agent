@@ -13,6 +13,12 @@ const MODES: { id: PermissionMode; label: Key; hint: Key }[] = [
   { id: "bypass", label: "mode.bypass", hint: "mode.bypass.hint" },
 ];
 
+const AUDIT_MODES: { id: "off" | "normal" | "strict"; label: Key; hint: Key }[] = [
+  { id: "off", label: "settings.auditOff", hint: "settings.auditOffHint" },
+  { id: "normal", label: "settings.auditNormal", hint: "settings.auditNormalHint" },
+  { id: "strict", label: "settings.auditStrict", hint: "settings.auditStrictHint" },
+];
+
 interface ComputerUseState {
   enabled: boolean;
   runtime: boolean;
@@ -74,6 +80,8 @@ export function PermissionsPage() {
 
   const sessionMode = settings?.session_mode || "auto";
   const modes = settings?.modes ?? [];
+  const auditMode = settings?.audit_mode ?? "normal";
+  const setAuditMode = useApp((s) => s.setAuditMode);
 
   return (
     <>
@@ -103,6 +111,21 @@ export function PermissionsPage() {
         </Card>
         {!computer?.runtime && computer !== null && <Note tone="warning">{t("settings.computerUseRuntimeNote")}</Note>}
         <Note>{t("settings.computerUseNote")}</Note>
+      </Section>
+
+      <Section title={t("settings.sectionAuditMode")} hint={t("settings.auditModeHint")}>
+        <Card role="radiogroup" ariaLabel={t("settings.sectionAuditMode")}>
+          {AUDIT_MODES.map((m) => (
+            <button key={m.id} type="button" role="radio" aria-checked={m.id === auditMode} className="radio-row" onClick={() => void setAuditMode(m.id)}>
+              <span className="radio-mark" />
+              <span>
+                <span className="radio-title">{t(m.label)}</span>
+                <span className="setting-hint">{t(m.hint)}</span>
+              </span>
+            </button>
+          ))}
+        </Card>
+        <Note>{t("settings.auditModeNote")}</Note>
       </Section>
 
       <Section title={t("settings.sectionAgentMode")} hint={t("settings.agentModeHint")}>

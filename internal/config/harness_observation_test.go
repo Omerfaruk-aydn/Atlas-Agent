@@ -21,4 +21,11 @@ func TestHarnessAblationPreservesDefaultAndRejectsUnknownGates(t *testing.T) {
 	require.Error(t, h.ValidateAblation())
 	require.False(t, unset.MutationEnabled())
 	require.False(t, unset.LintFixEnabled())
+	require.Equal(t, 2, unset.GateContinuationLimit())
+	require.Equal(t, 1, (&Harness{MaxGateContinuations: 1}).GateContinuationLimit())
+	require.Negative(t, (&Harness{MaxGateContinuations: -1}).GateContinuationLimit())
+	var plan *WorkPlan
+	require.False(t, plan.BreakerEnabled(), "breaker passes are opt-in")
+	on := true
+	require.True(t, (&WorkPlan{Breaker: &on}).BreakerEnabled())
 }

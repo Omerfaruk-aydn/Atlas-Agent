@@ -336,7 +336,7 @@ func (g *Gateway) handlePrompt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	text := strings.TrimSpace(req.Text)
-	if text == "" || len(text) > 16000 {
+	if (text == "" && len(req.AttachmentIDs) == 0) || len(text) > 16000 {
 		apiError(w, http.StatusBadRequest, "invalid_prompt", "prompt must be 1-16000 characters")
 		return
 	}
@@ -519,15 +519,13 @@ func (g *Gateway) handleQuestion(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-var uploadTypes = map[string]bool{"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true, "text/plain; charset=utf-8": true, "application/pdf": true}
-
-const maxUpload = 10 << 20
+const maxUpload = 25 << 20
 
 func (g *Gateway) handleUpload(w http.ResponseWriter, r *http.Request) {
 	d := device(r)
 	r.Body = http.MaxBytesReader(w, r.Body, maxUpload+1<<20)
 	if err := r.ParseMultipartForm(maxUpload); err != nil {
-		apiError(w, http.StatusRequestEntityTooLarge, "too_large", "attachments are limited to 10 MiB")
+		apiError(w, http.StatusRequestEntityTooLarge, "too_large", "attachments are limited to 25 MiB")
 		return
 	}
 	f, hdr, err := r.FormFile("file")
@@ -538,13 +536,7 @@ func (g *Gateway) handleUpload(w http.ResponseWriter, r *http.Request) {
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, maxUpload+1))
 	if err != nil || len(data) == 0 || len(data) > maxUpload {
-		apiError(w, http.StatusRequestEntityTooLarge, "too_large", "attachments are limited to 10 MiB")
-		return
-	}
-	// The detected type, not the client's claim, decides acceptance.
-	detected := http.DetectContentType(data)
-	if !uploadTypes[detected] {
-		apiError(w, http.StatusUnsupportedMediaType, "unsupported_type", "accepted: PNG, JPEG, GIF, WebP, plain text, PDF (detected "+detected+")")
+		apiError(w, http.StatusRequestEntityTooLarge, "too_large", "attachments are limited to 25 MiB")
 		return
 	}
 	name := strings.Map(func(r rune) rune {
@@ -553,10 +545,21 @@ func (g *Gateway) handleUpload(w http.ResponseWriter, r *http.Request) {
 		}
 		return r
 	}, hdr.Filename)
+	if name == "" {
+		name = "attachment"
+	}
 	if len(name) > 100 {
 		name = name[:100]
 	}
-	mime := strings.TrimSuffix(detected, "; charset=utf-8")
+	// The detected type and the file's own signature decide acceptance: media,
+	// PDF, documents, text and data files are welcome; executables and active
+	// SVG never are.
+	detected := http.DetectContentType(data)
+	if message.IsExecutableContent(data) || !message.AllowedAttachment(detected, name) {
+		apiError(w, http.StatusUnsupportedMediaType, "unsupported_type", "executable files and active SVG cannot be attached")
+		return
+	}
+	mime := message.NormalizeAttachmentMime(detected, name)
 	aid := "up-" + random(9)
 	g.mu.Lock()
 	for k, u := range g.uploads {

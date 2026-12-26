@@ -6,8 +6,10 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strings"
 	"time"
 
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/secops"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/securityaudit"
 	"github.com/spf13/cobra"
 )
@@ -69,6 +71,11 @@ func newSecurityCommand() *cobra.Command {
 		newSecurityProxyCommand(),
 		newSecurityTrafficCommand(),
 		newSecurityKBCommand(),
+		newSecurityPlaybookCommand(),
+		newSecurityOpplanCommand(),
+		newSecurityChainsCommand(),
+		newSecurityAuditLogCommand(),
+		newSecurityKillSwitchCommand(),
 		newSecurityMCPCommand(),
 	)
 	return command
@@ -84,10 +91,11 @@ func newSecurityAuditCommand() *cobra.Command {
 		Use:   "audit [path]",
 		Short: "Audit a project you own and confirm each finding with a failing proof test",
 		Long: "Builds a threat model, asks the security agent for vulnerabilities, and requires every " +
-			"finding to carry a Go proof test in your project that fails for the stated reason. " +
-			"Findings without such a proof are reported as unconfirmed and never as confirmed. " +
+			"finding to carry a proof test in your project that fails for the stated reason. " +
+			"Proofs are verified for " + securityaudit.SupportedProofLanguages() + " when the project " +
+			"toolchain is available. Findings without such a proof are reported as unconfirmed and never as confirmed. " +
 			"With --fix the agent repairs confirmed findings and the audit re-runs each proof and the " +
-			"full test suite to verify the proof turns green and nothing else regresses. " +
+			"language test suites to verify the proof turns green and nothing else regresses. " +
 			"Only audit code you own or are authorized to test. Proof tests run in your project.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -118,6 +126,7 @@ func newSecurityAuditCommand() *cobra.Command {
 					root: root, dataDir: dataDir, model: model,
 					stdin: cmd.InOrStdin(), stdout: stdout, stderr: cmd.ErrOrStderr(),
 				}
+				opts.Playbooks = securityAuditPlaybookHints(root)
 			}
 
 			report, err := securityaudit.Audit(cmd.Context(), opts)
@@ -151,6 +160,37 @@ func newSecurityAuditCommand() *cobra.Command {
 	command.Flags().StringVar(&model, "model", "", "Model for the agent passes")
 	command.Flags().DurationVar(&proofTimeout, "proof-timeout", 0, "Time limit for each proof test run (default 1m)")
 	return command
+}
+
+func securityAuditPlaybookHints(root string) []string {
+	selections, err := secops.NewStore(root).SelectPlaybooks(secops.PlaybookSelectOptions{
+		AssetType: "source",
+		Phase:     secops.PlaybookPhaseTesting,
+		Limit:     3,
+	})
+	if err != nil {
+		return nil
+	}
+	hints := make([]string, 0, len(selections))
+	for _, selection := range selections {
+		pb := selection.Playbook
+		var b strings.Builder
+		fmt.Fprintf(&b, "%s (%s, %s): %s", pb.ID, pb.Title, pb.Category, pb.Description)
+		if len(pb.Checks) > 0 {
+			b.WriteString(" Checks: ")
+			b.WriteString(strings.Join(pb.Checks[:min(3, len(pb.Checks))], "; "))
+		}
+		if len(pb.Validation) > 0 {
+			b.WriteString(" Validation: ")
+			b.WriteString(strings.Join(pb.Validation[:min(2, len(pb.Validation))], "; "))
+		}
+		hint := strings.Join(strings.Fields(b.String()), " ")
+		if len(hint) > 800 {
+			hint = hint[:800] + "..."
+		}
+		hints = append(hints, hint)
+	}
+	return hints
 }
 
 func init() { rootCmd.AddCommand(newSecurityCommand()) }

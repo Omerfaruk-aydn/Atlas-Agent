@@ -1299,10 +1299,7 @@
   border-inline-start-color: rgb(0 0 0 / 0.1);
 }
 .side-panel .panel-head {
-  border-block-end-color: rgb(255 255 255 / 0.1);
-}
-:root[data-color-scheme="light"] .side-panel .panel-head {
-  border-block-end-color: rgb(0 0 0 / 0.1);
+  border-block-end-color: var(--atlas-line-1);
 }
 .side-panel .ptabs {
   gap: 4px;
@@ -1343,6 +1340,199 @@
 }
 .side-panel .ptab-main > svg {
   color: inherit;
+}
+
+/* ---- Inline diff comments (OpenCode / Codex review flow) -------------------- */
+
+.rw-dl[data-commented],
+.rw-sc[data-commented] {
+  box-shadow: inset -2px 0 0 var(--atlas-info);
+}
+
+.rw-comment-btn {
+  position: absolute;
+  inset-inline-start: 4px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  inline-size: 18px;
+  block-size: 18px;
+  border-radius: var(--atlas-radius-xs);
+  display: grid;
+  place-items: center;
+  background: var(--atlas-surface);
+  color: var(--atlas-ink-2);
+  box-shadow: var(--atlas-shadow-raised);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 2;
+  transition: opacity var(--atlas-dur-fast) var(--atlas-ease-standard), background-color var(--atlas-dur-fast) var(--atlas-ease-standard), color var(--atlas-dur-fast) var(--atlas-ease-standard);
+}
+.rw-comment-btn svg {
+  inline-size: 11px;
+  block-size: 11px;
+}
+.rw-dl:hover .rw-comment-btn,
+.rw-dl:focus-within .rw-comment-btn,
+.rw-sc:hover .rw-comment-btn,
+.rw-sc:focus-within .rw-comment-btn {
+  opacity: 1;
+  pointer-events: auto;
+}
+.rw-comment-btn:hover {
+  background: var(--atlas-ink);
+  color: var(--atlas-surface);
+}
+.rw-comment-btn:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+  outline: 2px solid var(--atlas-focus);
+  outline-offset: 1px;
+}
+
+.rw-comment-slot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--atlas-space-2);
+  padding: var(--atlas-space-2) var(--atlas-space-3);
+  background: var(--atlas-surface-1);
+  border-block: 1px solid var(--atlas-line-2);
+  font-family: var(--atlas-font-sans);
+}
+
+.rw-comment-editor,
+.rw-comment-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--atlas-space-1_5);
+  padding: var(--atlas-space-2) var(--atlas-space-3);
+  border-radius: var(--atlas-radius-md);
+  background: var(--atlas-surface);
+  box-shadow: inset 0 0 0 1px var(--atlas-line-2);
+}
+.rw-comment-editor-head,
+.rw-comment-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--atlas-space-2);
+  font-size: var(--atlas-text-caption);
+  color: var(--atlas-ink-3);
+}
+.rw-comment-loc {
+  font-family: var(--atlas-font-mono);
+  color: var(--atlas-ink-2);
+  font-weight: var(--atlas-weight-medium);
+}
+.rw-comment-card-actions {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--atlas-space-1);
+}
+.rw-comment-link {
+  padding: 2px var(--atlas-space-1_5);
+  border-radius: var(--atlas-radius-xs);
+  color: var(--atlas-accent-text);
+  font-size: var(--atlas-text-caption);
+}
+.rw-comment-link:hover {
+  background: var(--atlas-hover);
+}
+.rw-comment-icon {
+  inline-size: 22px;
+  block-size: 22px;
+  border-radius: var(--atlas-radius-xs);
+  display: grid;
+  place-items: center;
+  color: var(--atlas-ink-3);
+}
+.rw-comment-icon svg {
+  inline-size: 12px;
+  block-size: 12px;
+}
+.rw-comment-icon:hover {
+  background: var(--atlas-hover);
+  color: var(--atlas-ink);
+}
+.rw-comment-body {
+  font-size: var(--atlas-text-ui);
+  line-height: var(--atlas-lh-ui-loose);
+  color: var(--atlas-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.rw-comment-input {
+  inline-size: 100%;
+  resize: vertical;
+  min-block-size: 54px;
+  padding: var(--atlas-space-1_5) var(--atlas-space-2);
+  border: 0;
+  border-radius: var(--atlas-radius-sm);
+  background: var(--atlas-surface-1);
+  box-shadow: inset 0 0 0 1px var(--atlas-line-2);
+  color: var(--atlas-ink);
+  font-family: var(--atlas-font-sans);
+  font-size: var(--atlas-text-ui);
+  line-height: var(--atlas-lh-ui-loose);
+  outline: none;
+}
+.rw-comment-input:focus {
+  box-shadow: inset 0 0 0 1px var(--atlas-focus);
+}
+.rw-comment-editor-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--atlas-space-1_5);
+}
+.rw-comment-btn-secondary,
+.rw-comment-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--atlas-space-1);
+  block-size: 26px;
+  padding-inline: var(--atlas-space-2);
+  border-radius: var(--atlas-radius-sm);
+  font-size: var(--atlas-text-small);
+  font-weight: var(--atlas-weight-medium);
+  white-space: nowrap;
+  transition: background-color var(--atlas-dur-fast) var(--atlas-ease-standard), color var(--atlas-dur-fast) var(--atlas-ease-standard);
+}
+.rw-comment-btn-secondary {
+  color: var(--atlas-ink-2);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--atlas-line-2);
+}
+.rw-comment-btn-secondary:hover:not(:disabled) {
+  background: var(--atlas-hover);
+  color: var(--atlas-ink);
+}
+.rw-comment-btn-primary {
+  background: var(--atlas-ink);
+  color: var(--atlas-surface);
+}
+.rw-comment-btn-primary:hover:not(:disabled) {
+  opacity: 0.9;
+}
+.rw-comment-btn-secondary:disabled,
+.rw-comment-btn-primary:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.rw-comments-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--atlas-space-2);
+  padding: var(--atlas-space-2) var(--atlas-space-3);
+  background: var(--atlas-surface-1);
+  border-block-start: 1px solid var(--atlas-line-2);
+}
+.rw-comments-count {
+  font-size: var(--atlas-text-small);
+  font-weight: var(--atlas-weight-medium);
+  color: var(--atlas-ink);
 }
 
 /* Reduced motion: the same states without the movement. */

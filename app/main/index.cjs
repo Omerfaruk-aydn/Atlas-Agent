@@ -23,6 +23,19 @@ const { record } = require("./startup-log.cjs");
 const softwareGraphics = process.platform === "win32" && (process.env.ATLAS_APP_SOFTWARE === "1" || process.argv.includes("--software"));
 if (softwareGraphics) app.disableHardwareAcceleration();
 
+// Chromium's audio and video-capture services normally run as their own
+// utility processes for the life of the app. Once a media site has launched
+// them they stay resident even after its tab closes (about 245 MB measured).
+// Keeping both in the browser process removes those processes entirely; the
+// memory they need, when a page actually plays media, is shared with the
+// browser process instead of being held forever by two idle utility children.
+if (process.env.ATLAS_APP_MEDIA_IN_PROCESS !== "0") {
+  const features = ["AudioServiceOutOfProcess", "RunVideoCaptureServiceInBrowserProcess"];
+  const existing = app.commandLine.getSwitchValue("disable-features");
+  const merged = existing ? `${existing},${features.join(",")}` : features.join(",");
+  app.commandLine.appendSwitch("disable-features", merged);
+}
+
 function argValue(argv, name) {
   const prefix = `--${name}=`;
   const hit = argv.find((a) => a.startsWith(prefix));

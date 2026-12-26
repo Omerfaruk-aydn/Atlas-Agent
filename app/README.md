@@ -66,3 +66,7 @@ Windows SmartScreen may warn about the unsigned `Atlas.exe` the first time.
 | `ATLAS_APP_DEVTOOLS=1` | Open DevTools with each window |
 | `ATLAS_APP_DEV_GATEWAY` | Development only: use a running gateway (the tests' fake one) |
 | `ATLAS_APP_USER_DATA` | Development only: another user data folder |
+| `ATLAS_APP_MEDIA_IN_PROCESS=0` | Keep Chromium's audio/video-capture utility processes separate (default: in the browser process, so they do not linger after a media tab closes) |
+| `ATLAS_APP_SOFTWARE=1` | Software rendering: the GPU process uses about 45 MB less memory, at the cost of CPU-rendered scrolling and animation |
+| `GOMEMLIMIT` / `ATLAS_APP_GOMEMLIMIT` | Soft Go heap limit for the gateway child (default `128MiB`) |
+| `ATLAS_APP_MEMTRIM=0` | Do not return idle Go heap pages to the OS in the gateway and shared server (default: return them after a minute without heap growth) |

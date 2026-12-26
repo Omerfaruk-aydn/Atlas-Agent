@@ -765,13 +765,23 @@ type Options struct {
 	// "advisor" ModelRoles entry; with none configured, Advisor has
 	// nothing to run on and is silently inert even if Enabled is true.
 	Advisor *Advisor `json:"advisor,omitempty" jsonschema:"description=A second model that reviews each turn and can leave a note for the next one. Needs a \"advisor\" entry in model_roles to run on."`
+	// AuditMode controls automatic completion audits: off, normal or strict.
+	// Normal (the default) keeps deterministic checks and lets the model
+	// request the independent reviewer or a breaker pass through the audit
+	// tool when it judges them useful. Strict also runs the independent
+	// reviewer automatically at the end of a turn that changed files. Off
+	// disables automatic completion gates and the audit tool.
+	AuditMode string `json:"audit_mode,omitempty" jsonschema:"description=Completion audit mode. off disables automatic completion gates and on-demand audits; normal (default) runs deterministic checks and lets the model request an independent review or breaker pass itself; strict also runs the independent reviewer automatically at the end of a turn that changed files.,enum=off,enum=normal,enum=strict,default=normal"`
 	// Evaluator gates the end of a turn that changed files on an
 	// independent reviewer. Unlike the advisor, which leaves a note for
 	// the next prompt, a failing verdict sends the findings straight back
 	// to the agent, which keeps working before the user sees the turn as
 	// finished. It runs on the "evaluator" model role, then the "advisor"
-	// role, then the session's own large model with a fresh context.
-	Evaluator *Evaluator `json:"evaluator,omitempty" jsonschema:"description=An independent reviewer that checks a turn which changed files before it ends. A failing verdict sends its findings back to the agent to fix. Runs on the \"evaluator\" model role\\, else the \"advisor\" role\\, else the session's large model."`
+	// role, then the session's own large model with a fresh context. The
+	// automatic send-back is opt-in (off by default); configuring an
+	// evaluator block turns it on, and the model can also call the audit
+	// tool on demand.
+	Evaluator *Evaluator `json:"evaluator,omitempty" jsonschema:"description=An independent reviewer that checks a turn which changed files before it ends. Off unless an evaluator block is configured. A failing verdict sends its findings back to the agent to fix. Runs on the \"evaluator\" model role\\, else the \"advisor\" role\\, else the session's large model."`
 	// ProductVerify opens the running web app in Atlas's own browser
 	// before web/UI work counts as done. See product_verify.go.
 	ProductVerify *ProductVerify `json:"product_verify,omitempty" jsonschema:"description=Product verification for web/UI work: before a turn that changed UI files ends\\, open the locally served app at three viewports\\, check console errors\\, failed requests\\, accessibility and load time\\, drive the flows in .atlas/verify.json and have a vision model review screenshots. Evidenced findings are sent back to the agent. Off by default."`
@@ -945,14 +955,14 @@ func (a Advisor) EscalateSeverityThreshold() string {
 	}
 }
 
-// WorkPlan holds the work plan options. See Options.WorkPlan. A nil
-// pointer field means the default, on.
+// WorkPlan holds the work plan options. See Options.WorkPlan. Except for
+// Breaker, a nil pointer field means the default, on.
 type WorkPlan struct {
 	PlanReview   *bool  `json:"plan_review,omitempty" jsonschema:"description=Have a reviewer critique a new or changed plan once before the work goes on.,default=true"`
 	ReviewPolicy string `json:"review_policy,omitempty" jsonschema:"description=Plan review failure policy: optional preserves best-effort review\\, risky requires a valid verdict for plans with risky verification commands\\, required requires every enabled review.,enum=optional,enum=risky,enum=required,default=optional"`
 	ProveChecks  *bool  `json:"prove_checks,omitempty" jsonschema:"description=Ask that each finished feature's check be run against the code from before the feature\\, where it must fail.,default=true"`
 	Checkpoints  *bool  `json:"checkpoints,omitempty" jsonschema:"description=Record a git checkpoint whenever the contract holds\\, so a check that breaks later comes with the files changed since it last passed.,default=true"`
-	Breaker      *bool  `json:"breaker,omitempty" jsonschema:"description=After features are finished\\, ask for an adversarial pass that tries to break them.,default=true"`
+	Breaker      *bool  `json:"breaker,omitempty" jsonschema:"description=Opt-in after features are finished\\, ask for an adversarial pass that tries to break them.,default=false"`
 	LearnRecipes *bool  `json:"learn_recipes,omitempty" jsonschema:"description=Save the commands that verified the work to project memory.,default=true"`
 	// FeatureHandoff starts the next feature from the plan and progress
 	// notes once a feature is finished and checked, instead of carrying the
@@ -1006,7 +1016,11 @@ func (w *WorkPlan) ProveChecksEnabled() bool { return w == nil || defaultOn(w.Pr
 func (w *WorkPlan) CheckpointsEnabled() bool { return w == nil || defaultOn(w.Checkpoints) }
 
 // BreakerEnabled reports whether a breaker pass follows finished features.
-func (w *WorkPlan) BreakerEnabled() bool { return w == nil || defaultOn(w.Breaker) }
+// It is opt-in so a request does not keep opening adversarial follow-up
+// rounds unless the user asked for one.
+func (w *WorkPlan) BreakerEnabled() bool {
+	return w != nil && w.Breaker != nil && *w.Breaker
+}
 
 // LearnRecipesEnabled reports whether verified commands are remembered.
 func (w *WorkPlan) LearnRecipesEnabled() bool { return w == nil || defaultOn(w.LearnRecipes) }
@@ -1034,6 +1048,7 @@ type Harness struct {
 	FuzzHints                *bool    `json:"fuzz_hints,omitempty" jsonschema:"description=Offer one advisory property/fuzz test hint for changed parser/codec/numeric code.,default=true"`
 	NoProgressSteps          int      `json:"no_progress_steps,omitempty" jsonschema:"description=Steps without new verification/file/finding/contract evidence before strategy review; zero selects 8.,default=8,minimum=0,maximum=100"`
 	DisabledGates            []string `json:"disabled_gates,omitempty" jsonschema:"description=Opt-in experiment disabling named gates: evaluator\\, contract\\, advisor\\, goal_judge\\, escalator\\, lint_fix\\, mutation\\, open_issues\\, victory_audit\\, background_workers\\, swarm_integration or swarm_finish. Empty preserves configured gate policies."`
+	MaxGateContinuations     int      `json:"max_gate_continuations,omitempty" jsonschema:"description=Total automatic completion-gate continuations allowed for one user request across all gates. Zero uses the default of 2; a negative value disables the cap. Once reached\\, remaining findings are reported instead of opening another turn.,default=2,minimum=-1,maximum=20"`
 	Trace                    *bool    `json:"trace,omitempty" jsonschema:"description=Record bounded local metadata-only turn traces without model payloads.,default=true"`
 	CheckGuard               *bool    `json:"check_guard,omitempty" jsonschema:"description=Send the work back once when a turn weakens its own checks: removed assertions or tests\\, new skip or focus markers\\, new lint suppressions\\, lowered coverage thresholds or loosened plan checks.,default=true"`
 	RequestChecklist         *bool    `json:"request_checklist,omitempty" jsonschema:"description=Split a request with several asks into a checklist that survives compaction and is checked item by item before the turn ends.,default=true"`
@@ -1193,7 +1208,7 @@ func (h *Harness) StrategyHintsEnabled() bool { return h == nil || defaultOn(h.S
 
 // Evaluator holds settings for the completion gate. See Options.Evaluator.
 type Evaluator struct {
-	Enabled bool `json:"enabled,omitempty" jsonschema:"description=Turn the completion gate on. It is on unless this is set to false or the harness switches it off.,default=true"`
+	Enabled bool `json:"enabled,omitempty" jsonschema:"description=Kept for configuration compatibility. Automatic completion review is controlled by options.audit_mode (strict); in normal mode the model requests reviews through the audit tool and this block only configures the reviewer.,default=false"`
 	// MaxRounds bounds how many times one request can be sent back to the
 	// agent. The gate is a quality aid, not a proof of correctness: a
 	// reviewer and an agent that keep disagreeing must not loop on the
@@ -1275,8 +1290,9 @@ func (r *Router) FastRoleName() string {
 func (r *Router) IsEnabled() bool { return r == nil || defaultOn(r.Enabled) }
 
 // UnmarshalJSON makes a configured evaluator block enabled unless it says
-// otherwise, so setting only max_rounds tunes the gate instead of turning it
-// off.
+// otherwise, so setting only max_rounds tunes the reviewer instead of turning
+// it off. Whether the reviewer runs automatically is decided by
+// options.audit_mode, not by this block.
 func (e *Evaluator) UnmarshalJSON(data []byte) error {
 	type plain Evaluator
 	decoded := plain{Enabled: true}
@@ -1287,14 +1303,54 @@ func (e *Evaluator) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// EvaluatorSettings returns the completion gate's settings. With no evaluator
-// block the gate is on with its defaults; the block can turn it off with
-// enabled=false.
+// EvaluatorSettings returns the independent reviewer's settings. With no
+// evaluator block the zero settings apply; a block configures the reviewer
+// used by the audit tool and by strict audit mode.
 func (o *Options) EvaluatorSettings() Evaluator {
 	if o == nil || o.Evaluator == nil {
-		return Evaluator{Enabled: true}
+		return Evaluator{Enabled: false}
 	}
 	return *o.Evaluator
+}
+
+// Audit mode values accepted by Options.AuditMode.
+const (
+	AuditModeOff    = "off"
+	AuditModeNormal = "normal"
+	AuditModeStrict = "strict"
+)
+
+// AuditModeValue returns the validated completion audit mode, defaulting to
+// normal for an unset or unrecognized value.
+func (o *Options) AuditModeValue() string {
+	if o == nil {
+		return AuditModeNormal
+	}
+	switch strings.ToLower(strings.TrimSpace(o.AuditMode)) {
+	case AuditModeOff:
+		return AuditModeOff
+	case AuditModeStrict:
+		return AuditModeStrict
+	default:
+		return AuditModeNormal
+	}
+}
+
+// AuditEnabled reports whether completion audits (automatic checks and the
+// on-demand audit tool) are available.
+func (o *Options) AuditEnabled() bool {
+	return o.AuditModeValue() != AuditModeOff
+}
+
+// EvaluatorAutoEnabled reports whether the independent reviewer runs on its
+// own at the end of a turn that changed files. Only strict audit mode turns
+// it on; in normal mode the decision belongs to the model through the audit
+// tool, even when an evaluator block configures the reviewer.
+func (o *Options) EvaluatorAutoEnabled() bool {
+	if o == nil {
+		return false
+	}
+	return o.AuditModeValue() == AuditModeStrict
 }
 
 // defaultEvaluatorRounds and maxEvaluatorRounds bound Evaluator.MaxRounds.
@@ -2346,6 +2402,7 @@ func allToolNames() []string {
 		"plan",
 		"spec",
 		"verify",
+		"audit",
 		"project_map",
 		"project_model",
 		"tool_search",
@@ -2359,6 +2416,8 @@ func allToolNames() []string {
 		"security_run",
 		"security_reference",
 		"security_results",
+		"security_playbook",
+		"security_opplan",
 		"debug_case",
 		"debug_run",
 		"debug_results",

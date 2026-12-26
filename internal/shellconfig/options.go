@@ -143,6 +143,17 @@ func handleOption(ctx context.Context, args []string, stdin io.Reader, stdout, s
 		return nil
 	}
 
+	if key == "audit-mode" {
+		switch val {
+		case "off", "normal", "strict":
+		default:
+			return usage(stderr, "option: audit-mode expects off, normal, or strict")
+		}
+		o["audit_mode"] = val
+		slog.Info("Option set in shell config", "key", key, "value", val)
+		return nil
+	}
+
 	if key == "harness-disable-gate" {
 		if val != "evaluator" && val != "contract" && val != "advisor" && val != "goal_judge" && val != "escalator" && val != "lint_fix" && val != "mutation" {
 			return usage(stderr, "unsupported harness gate ablation")
@@ -174,10 +185,10 @@ func handleOption(ctx context.Context, args []string, stdin io.Reader, stdout, s
 		}
 		return nil
 	}
-	if key == "harness-lint-timeout-seconds" || key == "harness-completion-timeout-seconds" || key == "harness-mutation-max" || key == "harness-mutation-timeout-seconds" || key == "harness-no-progress-steps" || key == "harness-attachment-reference-bytes" || key == "harness-idle-compact-minutes" || key == "harness-idle-compact-tokens" {
+	if key == "harness-lint-timeout-seconds" || key == "harness-completion-timeout-seconds" || key == "harness-mutation-max" || key == "harness-mutation-timeout-seconds" || key == "harness-no-progress-steps" || key == "harness-attachment-reference-bytes" || key == "harness-idle-compact-minutes" || key == "harness-idle-compact-tokens" || key == "harness-max-gate-continuations" {
 		n, err := strconv.Atoi(val)
 		minimum := 0
-		if key == "harness-attachment-reference-bytes" {
+		if key == "harness-attachment-reference-bytes" || key == "harness-max-gate-continuations" {
 			minimum = -1
 		}
 		if err != nil || n < minimum {

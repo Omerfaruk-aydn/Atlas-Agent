@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/secops"
 	"github.com/spf13/cobra"
@@ -13,13 +14,15 @@ import (
 
 func newSecurityScopeCommand() *cobra.Command {
 	var (
-		add, remove []string
-		clear       bool
-		asJSON      bool
-		allowActive bool
-		rateLimit   int
-		timeout     int
-		note        string
+		add, remove  []string
+		clear        bool
+		asJSON       bool
+		allowActive  bool
+		rateLimit    int
+		timeout      int
+		note         string
+		authorizedBy string
+		expiresAt    string
 	)
 	command := &cobra.Command{
 		Use:   "scope",
@@ -80,6 +83,27 @@ func newSecurityScopeCommand() *cobra.Command {
 				scope.Note = strings.TrimSpace(note)
 				changed = true
 			}
+			if cmd.Flags().Changed("authorized-by") {
+				scope.AuthorizedBy = strings.TrimSpace(authorizedBy)
+				if scope.AuthorizedBy == "" {
+					scope.AuthorizedAt = time.Time{}
+					scope.ExpiresAt = time.Time{}
+				} else if scope.AuthorizedAt.IsZero() {
+					scope.AuthorizedAt = time.Now().UTC()
+				}
+				changed = true
+			}
+			if cmd.Flags().Changed("expires-at") {
+				expiry, expiryErr := parseSecurityAuditExpiry(expiresAt)
+				if expiryErr != nil {
+					return expiryErr
+				}
+				scope.ExpiresAt = expiry
+				if !expiry.IsZero() && scope.AuthorizedAt.IsZero() {
+					scope.AuthorizedAt = time.Now().UTC()
+				}
+				changed = true
+			}
 			if changed {
 				if err := store.SaveScope(scope); err != nil {
 					return err
@@ -117,6 +141,19 @@ func newSecurityScopeCommand() *cobra.Command {
 			if scope.Note != "" {
 				fmt.Fprintf(out, "Note: %s\n", scope.Note)
 			}
+			if scope.AuthorizedBy != "" {
+				fmt.Fprintf(out, "Authorized by: %s\n", scope.AuthorizedBy)
+			}
+			if !scope.AuthorizedAt.IsZero() {
+				fmt.Fprintf(out, "Authorized at: %s\n", scope.AuthorizedAt.UTC().Format(time.RFC3339))
+			}
+			if !scope.ExpiresAt.IsZero() {
+				state := "valid"
+				if !scope.AuthorizationValid(time.Now().UTC()) {
+					state = "EXPIRED"
+				}
+				fmt.Fprintf(out, "Authorization expires: %s (%s)\n", scope.ExpiresAt.UTC().Format(time.RFC3339), state)
+			}
 			return nil
 		},
 	}
@@ -127,8 +164,24 @@ func newSecurityScopeCommand() *cobra.Command {
 	command.Flags().IntVar(&rateLimit, "rate-limit", 0, "Requests per second cap (0 = adapter default)")
 	command.Flags().IntVar(&timeout, "timeout", secops.DefaultTimeoutSeconds, "Per-run timeout in seconds")
 	command.Flags().StringVar(&note, "note", "", "Authorization note for the scope")
+	command.Flags().StringVar(&authorizedBy, "authorized-by", "", "Who authorized the scope (empty clears authorization metadata)")
+	command.Flags().StringVar(&expiresAt, "expires-at", "", "Authorization expiry: RFC3339 timestamp or YYYY-MM-DD date (empty clears)")
 	command.Flags().BoolVar(&asJSON, "json", false, "Print the scope as JSON")
 	return command
+}
+
+func parseSecurityAuditExpiry(raw string) (time.Time, error) {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return time.Time{}, nil
+	}
+	if parsed, err := time.Parse(time.RFC3339, value); err == nil {
+		return parsed.UTC(), nil
+	}
+	if parsed, err := time.Parse("2006-01-02", value); err == nil {
+		return parsed.Add(24*time.Hour - time.Second).UTC(), nil
+	}
+	return time.Time{}, fmt.Errorf("expires-at must be an RFC3339 timestamp (2026-01-31T18:00:00Z) or a date (2026-01-31)")
 }
 
 func enabledLabel(v bool) string {

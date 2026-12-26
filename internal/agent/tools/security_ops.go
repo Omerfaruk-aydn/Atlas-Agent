@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-llm"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/permission"
@@ -41,9 +42,11 @@ type SecurityScopeParams struct {
 	OOB          *SecurityOOBParams          `json:"oob,omitempty" description:"OOB callback settings for oob_set."`
 	// Excludes, program and script settings support bug bounty engagement
 	// management without adding a separate tool.
-	Excludes []string               `json:"excludes,omitempty" description:"Out-of-scope targets excluded even when a broader target matches (exclude_add/exclude_remove)."`
-	Program  *SecurityProgramParams `json:"program,omitempty" description:"Bug bounty program profile for program_* actions."`
-	Script   *SecurityScriptParams  `json:"script,omitempty" description:"Workspace security script for script_save/script_remove."`
+	Excludes     []string               `json:"excludes,omitempty" description:"Out-of-scope targets excluded even when a broader target matches (exclude_add/exclude_remove)."`
+	AuthorizedBy *string                `json:"authorized_by,omitempty" description:"Who authorized the scope (empty clears). Recorded with authorized_at."`
+	ExpiresAt    *string                `json:"expires_at,omitempty" description:"Authorization expiry: RFC3339 timestamp or YYYY-MM-DD date (empty clears). An expired authorization blocks every request."`
+	Program      *SecurityProgramParams `json:"program,omitempty" description:"Bug bounty program profile for program_* actions."`
+	Script       *SecurityScriptParams  `json:"script,omitempty" description:"Workspace security script for script_save/script_remove."`
 }
 
 // SecurityScopeResponseMetadata summarizes the current scope.
@@ -178,19 +181,49 @@ func NewSecurityScopeTool(perms permission.Service, root string) fantasy.AgentTo
 				scope.Note = strings.TrimSpace(*p.Note)
 				changed = true
 			}
+			if p.AuthorizedBy != nil {
+				by := strings.TrimSpace(*p.AuthorizedBy)
+				if by != scope.AuthorizedBy {
+					changed = true
+				}
+				scope.AuthorizedBy = by
+				if by == "" {
+					scope.AuthorizedAt = time.Time{}
+					scope.ExpiresAt = time.Time{}
+				} else if scope.AuthorizedAt.IsZero() {
+					scope.AuthorizedAt = time.Now().UTC()
+				}
+			}
+			if p.ExpiresAt != nil {
+				expiry, expiryErr := parseSecurityExpiry(*p.ExpiresAt)
+				if expiryErr != nil {
+					return fantasy.NewTextErrorResponse(expiryErr.Error()), nil
+				}
+				if !expiry.Equal(scope.ExpiresAt) {
+					changed = true
+				}
+				scope.ExpiresAt = expiry
+				if !expiry.IsZero() && scope.AuthorizedAt.IsZero() {
+					scope.AuthorizedAt = time.Now().UTC()
+				}
+			}
 			if err := store.SaveScope(scope); err != nil {
 				return fantasy.NewTextErrorResponse(err.Error()), nil
 			}
 		}
 
 		out, err := json.MarshalIndent(map[string]any{
-			"targets":         scope.Targets,
-			"exclude":         scope.Exclude,
-			"allow_active":    scope.AllowActive,
-			"rate_limit":      scope.RateLimit,
-			"timeout_seconds": scope.TimeoutSeconds,
-			"note":            scope.Note,
-			"scope_file":      store.ScopePath(),
+			"targets":             scope.Targets,
+			"exclude":             scope.Exclude,
+			"allow_active":        scope.AllowActive,
+			"rate_limit":          scope.RateLimit,
+			"timeout_seconds":     scope.TimeoutSeconds,
+			"note":                scope.Note,
+			"authorized_by":       scope.AuthorizedBy,
+			"authorized_at":       formatSecurityTime(scope.AuthorizedAt),
+			"expires_at":          formatSecurityTime(scope.ExpiresAt),
+			"authorization_valid": scope.AuthorizationValid(time.Now().UTC()),
+			"scope_file":          store.ScopePath(),
 		}, "", "  ")
 		if err != nil {
 			return fantasy.ToolResponse{}, err
@@ -203,6 +236,27 @@ func NewSecurityScopeTool(perms permission.Service, root string) fantasy.AgentTo
 		}
 		return fantasy.WithResponseMetadata(fantasy.NewTextResponse(string(out)), meta), nil
 	})
+}
+
+func parseSecurityExpiry(raw string) (time.Time, error) {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return time.Time{}, nil
+	}
+	if parsed, err := time.Parse(time.RFC3339, value); err == nil {
+		return parsed.UTC(), nil
+	}
+	if parsed, err := time.Parse("2006-01-02", value); err == nil {
+		return parsed.Add(24*time.Hour - time.Second).UTC(), nil
+	}
+	return time.Time{}, fmt.Errorf("expires_at must be an RFC3339 timestamp (2026-01-31T18:00:00Z) or a date (2026-01-31)")
+}
+
+func formatSecurityTime(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339)
 }
 
 // SecurityRunParams describes one dynamic security adapter run, a plan
@@ -282,13 +336,17 @@ func NewSecurityRunTool(perms permission.Service, root string) fantasy.AgentTool
 			if err := service.ValidatePlan(planReq); err != nil {
 				return fantasy.NewTextErrorResponse(err.Error()), nil
 			}
+			kind := "passive"
+			if p.Active {
+				kind = "active"
+			}
 			ok, permErr := perms.Request(ctx, permission.CreatePermissionRequest{
 				SessionID:   GetSessionFromContext(ctx),
 				Path:        root,
 				ToolCallID:  call.ID,
 				ToolName:    SecurityRunToolName,
 				Action:      "execute",
-				Description: fmt.Sprintf("Run security plan %s against %s", preset, strings.TrimSpace(p.Target)),
+				Description: fmt.Sprintf("Run %s security plan %s against %s", kind, preset, strings.TrimSpace(p.Target)),
 				Params:      p,
 			})
 			if permErr != nil {
@@ -341,13 +399,17 @@ func NewSecurityRunTool(perms permission.Service, root string) fantasy.AgentTool
 		if err := service.Validate(req); err != nil {
 			return fantasy.NewTextErrorResponse(err.Error()), nil
 		}
+		kind := "passive"
+		if p.Active {
+			kind = "active"
+		}
 		ok, err := perms.Request(ctx, permission.CreatePermissionRequest{
 			SessionID:   GetSessionFromContext(ctx),
 			Path:        root,
 			ToolCallID:  call.ID,
 			ToolName:    SecurityRunToolName,
 			Action:      "execute",
-			Description: fmt.Sprintf("Run %s against %s", strings.TrimSpace(p.Adapter), strings.TrimSpace(p.Target)),
+			Description: fmt.Sprintf("Run %s %s against %s", kind, strings.TrimSpace(p.Adapter), strings.TrimSpace(p.Target)),
 			Params:      p,
 		})
 		if err != nil {

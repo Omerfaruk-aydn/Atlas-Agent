@@ -12,6 +12,7 @@ import { useKeys } from "../../lib/shortcuts";
 import { agentCounts } from "../../lib/subagent";
 import { category, toolFile } from "../../lib/tools";
 import { IconChat, IconCopy, IconDiff, IconFile, IconFolder, IconGlobe, IconLink, IconMore, IconPlus, IconSummary, IconTerminal } from "../../primitives/icons";
+import { LazyImage } from "../../primitives/LazyImage";
 import { Menu, Modal, Tip } from "../../primitives/ui";
 import { sideOf, useApp } from "../../stores/app";
 import { usePanel } from "../../stores/panel";
@@ -91,7 +92,7 @@ export function useGathered(): Gathered {
 }
 
 function Thumb({ source }: { source: Source }) {
-  if (source.kind === "attachment" && source.mime.startsWith("image/")) return <img className="source-thumb" src={source.data} alt="" draggable={false} />;
+  if (source.kind === "attachment" && source.mime.startsWith("image/")) return <LazyImage className="source-thumb" src={source.data} alt="" draggable={false} />;
   if (source.kind === "link") return <SiteFavicon host={hostOf(source.url)} />;
   if (source.kind === "search") return <IconGlobe className="source-icon" />;
   return <IconFile className="source-icon" />;

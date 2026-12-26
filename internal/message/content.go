@@ -593,6 +593,21 @@ func PromptWithTextAttachmentsLimit(prompt string, attachments []Attachment, lim
 		sb.Write(content.Content)
 		sb.WriteString("\n</file>\n")
 	}
+	mediaHeader := false
+	for _, content := range attachments {
+		if content.IsText() {
+			continue
+		}
+		if !mediaHeader {
+			sb.WriteString("\n<system_info>The user attached the following media/files; inspect them with the available tools when needed.</system_info>\n")
+			mediaHeader = true
+		}
+		name := content.FileName
+		if name == "" {
+			name = content.FilePath
+		}
+		fmt.Fprintf(&sb, "<attachment name=%q type=%q size=%d/>\n", name, content.MimeType, len(content.Content))
+	}
 	return sb.String()
 }
 
@@ -614,6 +629,19 @@ func (m *Message) ToAIMessage() []fantasy.Message {
 			})
 		}
 		text = PromptWithTextAttachments(text, textAttachments)
+		for _, content := range m.BinaryContent() {
+			if strings.HasPrefix(content.MIMEType, "text/") {
+				continue
+			}
+			name := content.Path
+			if name != "" {
+				name = filepath.Base(name)
+			}
+			if text != "" {
+				text += "\n"
+			}
+			text += AttachmentSummary(name, content.MIMEType, len(content.Data))
+		}
 		// Include bang-mode shell commands as context for the agent.
 		for _, sc := range m.ShellCommands() {
 			shellText := fmt.Sprintf("$ %s\n%s\n(exit code %d)", sc.Command, ansi.Strip(sc.Output), sc.ExitCode)

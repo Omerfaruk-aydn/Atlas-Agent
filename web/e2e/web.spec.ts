@@ -229,6 +229,31 @@ test("an image attachment goes through the server's attachment path (13)", async
   await expect(page.locator("[data-component='user-message'] img")).toBeVisible()
 })
 
+test("audio, video and PDF attachments attach and reach the server (13b)", async ({ page }) => {
+  await signIn(page)
+  await newSession(page)
+  const wav = Buffer.concat([Buffer.from("RIFF"), Buffer.from([0x24, 0, 0, 0]), Buffer.from("WAVEfmt "), Buffer.alloc(16)])
+  const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypmp42"), Buffer.alloc(20)])
+  const pdf = Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n")
+  await page.locator("input[type=file]").setInputFiles([
+    { name: "voice.wav", mimeType: "audio/wav", buffer: wav },
+    { name: "clip.mp4", mimeType: "video/mp4", buffer: mp4 },
+    { name: "paper.pdf", mimeType: "application/pdf", buffer: pdf },
+  ])
+  await expect(page.locator("[data-component='composer-attachments']")).toBeVisible()
+  await send(page, "check these files")
+  await expect(page.getByText(/Echo: check these files/)).toBeVisible()
+  const ws = await workspaceID(page)
+  const sid = await sessionID(page)
+  const messages = await server<{ role: string; parts: { type: string; data?: { MIMEType?: string; Path?: string } }[] }[]>(stack, "GET", `/workspaces/${ws}/sessions/${sid}/messages`)
+  const stored = messages.flatMap((m) => m.parts.filter((p) => p.type === "binary" && p.data?.MIMEType && p.data.MIMEType !== "image/png")).map((p) => [p.data?.Path, p.data?.MIMEType])
+  expect(stored).toEqual(expect.arrayContaining([
+    ["voice.wav", "audio/wav"],
+    ["clip.mp4", "video/mp4"],
+    ["paper.pdf", "application/pdf"],
+  ]))
+})
+
 test("a long answer stays responsive and the reader is not pulled down (18)", async ({ page }) => {
   await signIn(page)
   await newSession(page)

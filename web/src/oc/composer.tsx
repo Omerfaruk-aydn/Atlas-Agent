@@ -462,6 +462,15 @@ export function createComposerModel(input: {
       isDialogActive: () => !!dialog.active,
       duplicate: () => showToast({ title: language.t("prompt.toast.attachmentDuplicate.title") }),
       onUploadError: (error) => showToast({ variant: "error", title: language.t("prompt.toast.uploadFailed.title"), description: String((error as Error)?.message ?? error) }),
+      onReject: (reason, file) => {
+        if (reason === "tooLarge") {
+          showToast({ variant: "error", title: language.t("prompt.toast.attachmentTooLarge.title"), description: language.t("prompt.toast.attachmentTooLarge.description", { filename: file.name }) })
+        } else if (reason === "tooMany") {
+          showToast({ variant: "error", title: language.t("prompt.toast.attachmentTooMany.title"), description: language.t("prompt.toast.attachmentTooMany.description") })
+        } else {
+          showToast({ variant: "error", title: language.t("prompt.toast.attachmentUnsupported.title"), description: language.t("prompt.toast.attachmentUnsupported.description", { filename: file.name }) })
+        }
+      },
       onError: (error) => showToast({ variant: "error", title: language.t("common.requestFailed"), description: error instanceof Error ? error.message : String(error) }),
     },
     view: {

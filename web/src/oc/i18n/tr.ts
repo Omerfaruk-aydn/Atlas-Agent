@@ -287,6 +287,12 @@ export const dict = {
   "prompt.action.attachFile": "Dosya ekle",
 
   "prompt.toast.attachmentDuplicate.title": "Bu dosya zaten yüklendi",
+  "prompt.toast.attachmentTooLarge.title": "Dosya çok büyük",
+  "prompt.toast.attachmentTooLarge.description": "{{filename}} 25 MB sınırından büyük.",
+  "prompt.toast.attachmentTooMany.title": "Çok fazla ek",
+  "prompt.toast.attachmentTooMany.description": "Bir mesaja en fazla 10 dosya eklenebilir.",
+  "prompt.toast.attachmentUnsupported.title": "Dosya eklenemedi",
+  "prompt.toast.attachmentUnsupported.description": "{{filename}} çalıştırılabilir bir dosya veya etkin SVG.",
   "prompt.toast.modelAgentRequired.title": "Bir ajan ve model seçin",
   "prompt.toast.modelAgentRequired.description": "İstem göndermeden önce bir ajan ve model seçin.",
   "prompt.toast.worktreeCreateFailed.title": "Çalışma ağacı oluşturulamadı",

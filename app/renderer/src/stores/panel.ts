@@ -73,6 +73,8 @@ interface PanelState {
   newSideChat(): Promise<Session | undefined>;
   setTabUrl(id: string, url: string): void;
   report(id: string, live: LiveTab): void;
+  /** Forgets what a suspended page reported; the tab keeps its own url and title. */
+  forgetLive(id: string): void;
 }
 
 const initial = loadUI();
@@ -325,6 +327,15 @@ export const usePanel = create<PanelState>((set, get) => {
       edit((panel) => {
         panel.tabs = panel.tabs.map((x) => (x.id === id ? { ...x, url } : x));
       }, true);
+    },
+
+    forgetLive(id) {
+      set((s) => {
+        if (!(id in s.live)) return {};
+        const live = { ...s.live };
+        delete live[id];
+        return { live };
+      });
     },
 
     report(id, live) {

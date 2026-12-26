@@ -184,6 +184,7 @@ export interface Settings {
   active_mode?: string;
   modes: { name: string; description: string }[];
   permission_mode: PermissionMode;
+  audit_mode: "off" | "normal" | "strict";
   auto_compact: boolean;
   auto_compact_at: number;
   mcp: { name: string; state: string; enabled?: boolean; error?: string; tools?: number; prompts?: number; resources?: number }[];
@@ -534,6 +535,30 @@ export interface GitFileResult {
   error?: string;
 }
 
+export interface GitBranchInfo {
+  name: string;
+  current: boolean;
+  commit: string;
+}
+
+export interface GitWorktreeInfo {
+  path: string;
+  branch: string;
+  current: boolean;
+}
+
+export type GitBranchesResult =
+  | { ok: true; current: string; branches: GitBranchInfo[]; worktrees: GitWorktreeInfo[] }
+  | { ok: false; error?: string };
+
+export type GitCheckoutResult =
+  | { ok: true; branch: string }
+  | { ok: false; error?: string };
+
+export type GitWorktreeResult =
+  | { ok: true; path: string; branch: string }
+  | { ok: false; error?: string };
+
 export interface HubEvent {
   seq: number;
   type: string;
@@ -690,6 +715,9 @@ declare global {
       gitReview?(project: string, source: "git"): Promise<GitReviewResult>;
       gitFile?(project: string, source: "git", path: string, status: GitReviewStatus): Promise<GitFileResult>;
       gitInit?(project: string): Promise<{ ok: boolean; error?: string }>;
+      gitBranches?(project: string): Promise<GitBranchesResult>;
+      gitCheckout?(project: string, branch: string, create?: boolean): Promise<GitCheckoutResult>;
+      gitCreateWorktree?(project: string, branch: string): Promise<GitWorktreeResult>;
       favicon(host: string): Promise<string>;
       notify(note: { title: string; body: string; session: string; silent?: boolean }): Promise<void>;
       setBadge(count: number, image: string): Promise<void>;
@@ -779,6 +807,7 @@ declare global {
         forward(tab: string): Promise<void>;
         reload(tab: string): Promise<void>;
         stop(tab: string): Promise<void>;
+        url(tab: string): Promise<BrowserState | null>;
         close(tab: string): Promise<void>;
         onState(cb: (state: BrowserState) => void): () => void;
         onPopup(cb: (popup: { from: string; url: string; id?: string }) => void): () => void;

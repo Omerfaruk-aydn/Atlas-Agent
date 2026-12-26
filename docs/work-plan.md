@@ -122,9 +122,15 @@ Steps 1, 4, 5 and the follow-up rounds are bounded. Every step fails open: an
 error in git, the reviewer or the file system ends the turn as it would have
 ended without it.
 
-The contract is in addition to the [evaluator](../internal/agent/evaluator.go),
-not a replacement for it. When an evaluator model is configured, it reviews the
-code once the contract holds, and with the turn's latest screenshots it also
+The contract is deterministic and runs in the default `normal` audit mode. The
+independent [evaluator](../internal/agent/evaluator.go) is on demand by default:
+the model can call the `audit` tool whenever it judges an independent review or
+an adversarial breaker/red-team pass useful, and receives the findings as a tool
+result instead of an automatic send-back. Configuring an `evaluator` block
+only sets up that reviewer; setting `options.audit_mode` to `strict` makes it
+run automatically at the end of a turn that changed files, still bounded by
+`harness.max_gate_continuations`; `off` disables automatic completion gates and
+the audit tool. With the turn's latest screenshots an evaluator review also
 judges what the user will see.
 
 ## Handoff after a finished feature
@@ -154,7 +160,10 @@ handoff too.
 
 ## Options
 
-Everything above is on by default. Each follow-up can be turned off:
+Plan review, proven checks, checkpoints, recipes and handoff are on by default
+in `normal` audit mode. `breaker` is opt-in; the model can also request a
+breaker pass through the `audit` tool at any time. Each automatic follow-up can
+be turned off:
 
 ```json
 {

@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,7 +15,7 @@ import (
 )
 
 // The diff guard looks at what a request changed before the turn may end.
-// Two kinds of finding go back to the agent, each once:
+// Two kinds of finding are recorded:
 //
 //   - Weakened checks. An agent stuck on a failing check can make it pass
 //     by loosening the check instead of fixing the code: deleting
@@ -23,7 +24,10 @@ import (
 //     commands. Each can be legitimate, so the agent is asked to undo it or
 //     justify it, and the evaluator sees the list.
 //   - Leftovers: debug statements, conflict markers, new TODOs,
-//     commented-out code, likely secrets and large new files.
+//     commented-out code, likely secrets and large new files. Only
+//     leftovers that hide a real failure (conflict or secret markers, or a
+//     missing post-edit verification) send the turn back; the rest stay
+//     advisory for the evaluator and the final report.
 //
 // The analysis is textual and language-agnostic, built on patterns common
 // to many ecosystems. It only reads files captured by the edit baseline, so
@@ -402,7 +406,24 @@ func (a *sessionAgent) reviewDiff(sessionID string, ledger *evaluatorLedger) (de
 	}
 	newWeakened, newLeftovers := fresh(weakened), fresh(leftovers)
 	ledger.diffNotes = append(weakened, leftovers...)
-	if len(newWeakened)+len(newLeftovers) == 0 || ledger.diffRounds >= diffGuardMaxRounds {
+	blockingLeftovers := slices.DeleteFunc(slices.Clone(newLeftovers), func(f string) bool {
+		return !blockingDiffLeftover(f)
+	})
+	if len(newLeftovers) > 0 {
+		a.recordHarness(harnessmetrics.Leftovers, sessionID, map[string]string{"findings": fmt.Sprint(len(newLeftovers))})
+	}
+	if len(newWeakened) == 0 && len(blockingLeftovers) == 0 {
+		// Leftovers stay advisory for the evaluator and the final report;
+		// only a real risk justifies another automatic round.
+		for _, f := range newLeftovers {
+			ledger.diffRaised[f] = true
+		}
+		if len(newLeftovers) > 0 {
+			slog.Info("Diff guard recorded advisory leftovers", "session_id", sessionID, "leftovers", len(newLeftovers))
+		}
+		return evaluatorDecision{}, false
+	}
+	if ledger.diffRounds >= diffGuardMaxRounds {
 		return evaluatorDecision{}, false
 	}
 	for _, f := range append(newWeakened, newLeftovers...) {
@@ -411,9 +432,6 @@ func (a *sessionAgent) reviewDiff(sessionID string, ledger *evaluatorLedger) (de
 	ledger.diffRounds++
 	if len(newWeakened) > 0 {
 		a.recordHarness(harnessmetrics.ChecksWeakened, sessionID, map[string]string{"findings": fmt.Sprint(len(newWeakened))})
-	}
-	if len(newLeftovers) > 0 {
-		a.recordHarness(harnessmetrics.Leftovers, sessionID, map[string]string{"findings": fmt.Sprint(len(newLeftovers))})
 	}
 	slog.Info("Diff guard sent the turn back", "session_id", sessionID, "weakened", len(newWeakened), "leftovers", len(newLeftovers))
 	reason := "Changed files need cleanup or justification."
@@ -425,6 +443,14 @@ func (a *sessionAgent) reviewDiff(sessionID string, ledger *evaluatorLedger) (de
 		reason = fmt.Sprintf("Diff guard: %d leftover(s) to clean up or explain.", len(newLeftovers))
 	}
 	return evaluatorDecision{Continue: diffGuardPrompt(newWeakened, newLeftovers), ContinueKind: "diff_guard", ContinueReason: reason}, true
+}
+
+// blockingDiffLeftover reports whether a leftover is a concrete risk that
+// must be addressed before finishing rather than an advisory cleanup note.
+func blockingDiffLeftover(finding string) bool {
+	return strings.Contains(finding, "No passing verification command ran") ||
+		strings.Contains(finding, "merge conflict marker") ||
+		strings.Contains(finding, "load it from configuration or the environment instead")
 }
 
 func diffGuardPrompt(weakened, leftovers []string) string {

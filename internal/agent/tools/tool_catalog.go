@@ -68,14 +68,14 @@ var toolCategoryByName = map[string]string{
 	"memory": "memory", "facts": "memory", "session_search": "memory", "session_read": "memory", "walkthrough": "planning", "issues": "planning", "knowledge": "memory", "context_select": "memory",
 	"code_query": "code", "code_map": "code", "project_map": "code", "workspace_pulse": "code", "project_model": "code", "dead_code": "code", "type_hierarchy": "code", "import_graph": "code",
 	"impact_analysis": "code", "code_metrics": "code", "api_surface": "code", "anti_pattern_scan": "code", "todo_scan": "code",
-	"verify": "testing", "test_select": "testing", "mutation_test": "testing", "invariant_forge": "testing", "test_run": "testing", "coverage_report": "testing",
+	"verify": "testing", "audit": "testing", "test_select": "testing", "mutation_test": "testing", "invariant_forge": "testing", "test_run": "testing", "coverage_report": "testing",
 	"lint_run": "testing", "bug_reproduce": "testing", "repro_minimize": "testing", "benchmark_compare": "testing",
 	"failure_history": "testing", "generate_tests": "testing", "fixture_test": "testing", "debugger": "testing",
 	"ui_verify": "ui", "a11y_audit": "ui", "interaction_audit": "ui", "visual_diff": "ui", "design_system": "ui", "design_canvas": "ui", "video": "ui",
 	"worktree": "git", "changelog_gen": "git", "pr_describe": "git", "pre_commit_guard": "git", "audit_trail": "git", "github_pr_view": "git",
 	"atlas_config": "config", "atlas_info": "config", "atlas_logs": "config", "usage": "config", "skill_manage": "config",
 	"workflow": "workflow", "scenario": "workflow",
-	"scan_secrets": "quality", "security_scan": "quality", "security_verify": "quality", "security_scope": "quality", "security_run": "quality", "security_reference": "quality", "security_results": "quality",
+	"scan_secrets": "quality", "security_scan": "quality", "security_verify": "quality", "security_scope": "quality", "security_run": "quality", "security_reference": "quality", "security_results": "quality", "security_playbook": "quality", "security_opplan": "quality",
 	"debug_case": "testing", "debug_run": "testing", "debug_results": "testing",
 	"dep_audit": "quality", "docker_build_explain": "quality",
 	"k8s_manifest_lint": "quality", "terraform_lint": "quality", "ci_cd_pipeline_debugger": "quality",
@@ -339,9 +339,19 @@ func IntentTools(text string) []string {
 			add("security_reference", "security_scope", "security_run", "security_results")
 		}
 	}
-	for _, phrase := range []string{"security findings", "security results", "security diff", "security graph", "security assets", "security coverage", "tarama sonuc", "tarama bulgu", "yeniden test", "retest"} {
+	for _, phrase := range []string{"security playbook", "security playbooks", "guvenlik oyun kitabi", "guvenlik oyun kitab", "playbook", "oyun kitabi", "skill evolution", "playbook evolution", "deneyim kitabi"} {
+		if strings.Contains(folded, phrase) {
+			add("security_playbook")
+		}
+	}
+	for _, phrase := range []string{"security findings", "security results", "security diff", "security graph", "security assets", "security coverage", "tarama sonuc", "tarama bulgu", "yeniden test", "retest", "attack chain", "attack-chain", "saldiri zinciri", "blast radius", "etki alani", "kill chain"} {
 		if strings.Contains(folded, phrase) {
 			add("security_results")
+		}
+	}
+	for _, phrase := range []string{"engagement plan", "opplan", "next actions", "sonraki adim", "hedef plan", "security objective", "guvenlik hedef"} {
+		if strings.Contains(folded, phrase) {
+			add("security_opplan", "security_results")
 		}
 	}
 	for _, phrase := range []string{"debug case", "debug lab", "root cause", "kok neden", "stack trace", "stacktrace", "hata ayikla", "hata ayiklama", "cokme analizi", "crash log", "debug run", "debug report", "git bisect", "bisect", "reproduce the bug", "bug repro", "log analizi", "log analysis", "traceback", "symbolize", "minidump", "crash dump", "dwarf", "addr2line", "sembol", "dmp analizi", "cokme dokumu"} {

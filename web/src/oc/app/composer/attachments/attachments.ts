@@ -1,12 +1,15 @@
-import { onCleanup, onMount } from "solid-js"
+﻿import { onCleanup, onMount } from "solid-js"
 import { createStore } from "solid-js/store"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { createBlobReference } from "@/runtime/persistence/drafts"
 import { uuid } from "@/runtime/persistence/uuid"
+import { isAttachment } from "../prompt-parts"
 import type { ComposerPrompt } from "../types"
 import type { ImageAttachmentPart, PathAttachmentPart } from "../state"
 import type { AttachmentDestination } from "./destination"
 import { uploads } from "./uploads"
+
+type AttachmentReject = "unsupported" | "tooLarge" | "tooMany"
 
 type PromptTarget = {
   current: () => ComposerPrompt
@@ -25,6 +28,8 @@ export type ComposerAttachmentConfig = {
   duplicate: () => void
   onError: (error: unknown) => void
   onUploadError: (error: unknown) => void
+  /** Why a file was not attached (blocked type, too large, too many). */
+  onReject?: (reason: AttachmentReject, file: File) => void
   readClipboardImage?: () => Promise<File | null>
   getPathForFile?: (file: File) => string
   onDragCancel?: (callback: () => void) => () => void
@@ -56,21 +61,38 @@ export function createComposerAttachments(
   // Uploads this composer started; they finish (or fail) even if the composer unmounts.
   const [pending, setPending] = createStore<{ ids: string[] }>({ ids: [] })
 
-  // Media the model reads natively travels inline with the prompt, so its bytes live in the draft
-  // store. Everything else, including text, reaches the model as a path on the server that its
-  // tools open; those bytes never enter the store, and never get base64-encoded into the request.
+  // Every accepted file travels inline with the prompt unless the server has
+  // a local path or upload route for it. The gateway accepts images, audio,
+  // video, PDF, office documents, text and arbitrary data files; the agent
+  // and model decide how to read what they were sent.
   const add = async (file: File, target = capture(), clipboard = false) => {
     if (!target) return false
     const mime = await attachmentMime(file)
-    const destination = input.destination()
+    if (!mime) {
+      input.onReject?.("unsupported", file)
 
-    if (native(mime, destination.input) && file.size <= MAX_INLINE_BYTES) return addInline(file, mime, target, clipboard)
+      return false
+    }
+    if (target.prompt.current().filter(isAttachment).length >= MAX_ATTACHMENTS) {
+      input.onReject?.("tooMany", file)
+
+      return false
+    }
+    const destination = input.destination()
     const sourcePath = input.getPathForFile?.(file) || undefined
 
     if (destination.local && sourcePath) return addPath(target, { filename: file.name, mime, path: sourcePath })
-    void stage(file, mime, target, destination)
+    if (file.size > MAX_INLINE_BYTES) {
+      if (destination.upload) {
+        void stage(file, mime, target, destination)
+        return true
+      }
+      input.onReject?.("tooLarge", file)
 
-    return true
+      return false
+    }
+
+    return addInline(file, mime, target, clipboard)
   }
 
   const addInline = async (file: File, mime: string, target: NonNullable<ReturnType<typeof capture>>, clipboard: boolean) => {
@@ -126,9 +148,11 @@ export function createComposerAttachments(
     const id = uuid()
     setPending("ids", (ids) => [...ids, id])
 
+    const upload = destination.upload
+    if (!upload) return
     const path = await uploads
       .track({ id, filename: file.name, mime, size: file.size }, (report, signal) =>
-        destination.upload(file, report, signal),
+        upload(file, report, signal),
       )
       .catch((error: unknown) => {
         input.onUploadError(error)
@@ -262,26 +286,50 @@ export function createComposerAttachments(
   }
 }
 
-const imageMimes = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"])
+const MAX_ATTACHMENTS = 10
+// Matches the gateway's per-file limit (internal/webui/api.go).
+const MAX_INLINE_BYTES = 25 * 1024 * 1024
 
-// The server rejects inline attachments above this size, so larger media takes the path route.
-const MAX_INLINE_BYTES = 20 * 1024 * 1024
+const EXTENSION_MIMES = new Map<string, string>([
+  // Images.
+  ["png", "image/png"], ["jpg", "image/jpeg"], ["jpeg", "image/jpeg"], ["gif", "image/gif"],
+  ["webp", "image/webp"], ["bmp", "image/bmp"], ["avif", "image/avif"], ["tif", "image/tiff"], ["tiff", "image/tiff"],
+  // Audio.
+  ["mp3", "audio/mpeg"], ["wav", "audio/wav"], ["m4a", "audio/mp4"], ["aac", "audio/aac"],
+  ["ogg", "audio/ogg"], ["oga", "audio/ogg"], ["opus", "audio/opus"], ["flac", "audio/flac"],
+  ["wma", "audio/x-ms-wma"], ["aiff", "audio/aiff"], ["aif", "audio/aiff"],
+  // Video.
+  ["mp4", "video/mp4"], ["m4v", "video/mp4"], ["webm", "video/webm"], ["mov", "video/quicktime"],
+  ["mkv", "video/x-matroska"], ["avi", "video/x-msvideo"], ["mpeg", "video/mpeg"], ["mpg", "video/mpeg"],
+  ["wmv", "video/x-ms-wmv"], ["flv", "video/x-flv"], ["3gp", "video/3gpp"], ["ogv", "video/ogg"],
+  // Documents and archives.
+  ["pdf", "application/pdf"], ["doc", "application/msword"],
+  ["docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+  ["xls", "application/vnd.ms-excel"],
+  ["xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+  ["ppt", "application/vnd.ms-powerpoint"],
+  ["pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+  ["odt", "application/vnd.oasis.opendocument.text"], ["ods", "application/vnd.oasis.opendocument.spreadsheet"],
+  ["odp", "application/vnd.oasis.opendocument.presentation"], ["epub", "application/epub+zip"],
+  ["zip", "application/zip"], ["rar", "application/vnd.rar"], ["7z", "application/x-7z-compressed"],
+  ["tar", "application/x-tar"], ["gz", "application/gzip"], ["bz2", "application/x-bzip2"], ["xz", "application/x-xz"],
+])
 
-// Mirrors the media the server forwards to the model as message content.
-function native(mime: string, input: AttachmentDestination["input"]) {
-  if (imageMimes.has(mime)) return input.image
+const BLOCKED_EXTENSIONS = new Set(
+  "exe com scr pif cpl msi msp mst dll sys drv ocx jar jnlp lnk hta reg iso img vhd vhdx dmg cab appx msix msixbundle appxbundle gadget svg".split(" "),
+)
 
-  if (mime === "application/pdf") return input.pdf
-
-  return false
-}
-
-const imageExtensions = new Map([
-  ["gif", "image/gif"],
-  ["jpeg", "image/jpeg"],
-  ["jpg", "image/jpeg"],
-  ["png", "image/png"],
-  ["webp", "image/webp"],
+const BLOCKED_MIMES = new Set([
+  "application/x-msdownload",
+  "application/x-dosexec",
+  "application/x-msdos-program",
+  "application/x-executable",
+  "application/x-ms-installer",
+  "application/x-msi",
+  "application/vnd.microsoft.portable-executable",
+  "application/x-apple-diskimage",
+  "application/x-shockwave-flash",
+  "image/svg+xml",
 ])
 
 const textMimes = new Set([
@@ -292,32 +340,50 @@ const textMimes = new Set([
   "application/x-yaml",
   "application/xml",
   "application/yaml",
+  "application/x-ndjson",
 ])
 
-// Text-like files normalize to text/plain so the chip labels them as text; every other file keeps
-// a binary type. Delivery is decided separately: native media inline, everything else by path.
-async function attachmentMime(file: File) {
+// Text-like files normalize to text/plain so the chip labels them as text;
+// every other file keeps its real media type. Blocked executables and active
+// SVG return "" and are refused before they reach the prompt.
+export async function attachmentMime(file: File) {
   const type = file.type.split(";", 1)[0]?.trim().toLowerCase() ?? ""
-
-  if (imageMimes.has(type) || type === "application/pdf") return type
   const index = file.name.lastIndexOf(".")
-  const suffix = index === -1 ? "" : file.name.slice(index + 1).toLowerCase()
-  const fallback = imageExtensions.get(suffix) ?? (suffix === "pdf" ? "application/pdf" : undefined)
+  const suffix = index <= 0 ? "" : file.name.slice(index + 1).toLowerCase()
 
-  if ((!type || type === "application/octet-stream") && fallback) return fallback
+  if (suffix && BLOCKED_EXTENSIONS.has(suffix)) return ""
+  if (type && BLOCKED_MIMES.has(type)) return ""
 
+  let bytes: Uint8Array | null = null
+  try {
+    bytes = new Uint8Array(await file.slice(0, 4096).arrayBuffer())
+  } catch {
+    // A synthetic File without readable bytes still follows its declared type.
+    bytes = null
+  }
+  if (bytes) {
+    if (bytes.length >= 2 && bytes[0] === 0x4d && bytes[1] === 0x5a) return ""
+    if (bytes.length >= 4 && bytes[0] === 0x7f && bytes[1] === 0x45 && bytes[2] === 0x4c && bytes[3] === 0x46) return ""
+    if (bytes.length >= 4 && bytes[0] === 0xca && bytes[1] === 0xfe && bytes[2] === 0xba && bytes[3] === 0xbe) return ""
+  }
+
+  if (type.startsWith("image/")) return type
+  if (type.startsWith("audio/") || type.startsWith("video/")) return type === "audio/mp3" ? "audio/mpeg" : type
+  if (type === "application/pdf" || type.startsWith("application/vnd.") || type === "application/msword" || type === "application/rtf" || type === "application/zip" || type === "application/epub+zip" || type === "application/x-tar" || type === "application/gzip" || type === "application/x-7z-compressed" || type === "application/vnd.rar") {
+    return type
+  }
+  if ((!type || type === "application/octet-stream") && suffix && EXTENSION_MIMES.has(suffix)) {
+    return EXTENSION_MIMES.get(suffix)!
+  }
   if (type.startsWith("text/") || textMimes.has(type) || type.endsWith("+json") || type.endsWith("+xml")) {
     return "text/plain"
   }
 
-  const binary = type || "application/octet-stream"
-  const bytes = new Uint8Array(await file.slice(0, 4096).arrayBuffer())
-
+  const binary = type && type !== "application/octet-stream" ? type : "application/octet-stream"
+  if (!bytes) return binary
   if (bytes.some((byte) => byte === 0)) return binary
   const control = bytes.filter((byte) => byte < 9 || (byte > 13 && byte < 32)).length
-
   if (bytes.length > 0 && control / bytes.length > 0.3) return binary
-
   return "text/plain"
 }
 

@@ -212,3 +212,476 @@
   .finding-sev { min-inline-size: 0; }
   .finding-where, .finding-body { margin-inline-start: var(--atlas-space-3); max-inline-size: calc(100% - 2 * var(--atlas-space-3)); }
 }
+
+/* ── Composer dock bar: live changes chip, plan progress, comments pill ─ */
+.composer-dock-bar {
+  display: flex; flex-direction: column; gap: var(--atlas-space-1_5);
+  margin-inline: var(--atlas-space-3); margin-block-end: var(--atlas-space-1_5);
+  animation: panel-up var(--atlas-dur-moderate) var(--atlas-ease-out) both;
+}
+.dock-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--atlas-space-1_5); }
+.dock-chip {
+  display: inline-flex; align-items: center; gap: var(--atlas-space-1_5);
+  block-size: 26px; padding-inline: var(--atlas-space-2);
+  border-radius: var(--atlas-radius-pill);
+  background: var(--atlas-surface-1);
+  box-shadow: inset 0 0 0 1px var(--atlas-line-2);
+  color: var(--atlas-ink-2);
+  font-size: var(--atlas-text-small);
+  font-variant-numeric: tabular-nums;
+  transition: background-color var(--atlas-dur-fast) var(--atlas-ease-standard), color var(--atlas-dur-fast) var(--atlas-ease-standard);
+}
+button.dock-chip:hover { background: var(--atlas-hover); color: var(--atlas-ink); }
+.dock-chip svg { inline-size: 13px; block-size: 13px; flex: none; }
+.dock-chip-add { color: var(--atlas-diff-add); font-weight: var(--atlas-weight-medium); }
+.dock-chip-del { color: var(--atlas-diff-del); font-weight: var(--atlas-weight-medium); }
+.dock-chip-action { color: var(--atlas-ink); font-size: var(--atlas-text-small); }
+.dock-chip-send {
+  padding: 1px var(--atlas-space-1_5); border-radius: var(--atlas-radius-pill);
+  background: var(--atlas-ink); color: var(--atlas-surface);
+  font-size: var(--atlas-text-caption); font-weight: var(--atlas-weight-medium);
+}
+.dock-chip-send:hover { opacity: 0.9; }
+.dock-chip-clear {
+  display: inline-grid; place-items: center; inline-size: 18px; block-size: 18px;
+  border-radius: 50%; color: var(--atlas-ink-3);
+}
+.dock-chip-clear:hover { background: var(--atlas-hover); color: var(--atlas-ink); }
+
+.dock-plan {
+  border-radius: var(--atlas-radius-md);
+  background: var(--atlas-surface-1);
+  box-shadow: inset 0 0 0 1px var(--atlas-line-2);
+  overflow: hidden;
+}
+.dock-plan-head {
+  display: flex; align-items: center; gap: var(--atlas-space-2);
+  inline-size: 100%; block-size: 30px; padding-inline: var(--atlas-space-2_5, 10px);
+  color: var(--atlas-ink-2); font-size: var(--atlas-text-small); text-align: start;
+  transition: background-color var(--atlas-dur-fast) var(--atlas-ease-standard);
+}
+.dock-plan-head:hover { background: var(--atlas-hover); color: var(--atlas-ink); }
+.dock-plan-icon { inline-size: 13px; block-size: 13px; flex: none; }
+.dock-plan-count { font-variant-numeric: tabular-nums; font-weight: var(--atlas-weight-medium); color: var(--atlas-ink); flex: none; }
+.dock-plan-track {
+  flex: none; inline-size: 56px; block-size: 4px; border-radius: var(--atlas-radius-pill);
+  background: var(--atlas-surface-3); overflow: hidden;
+}
+.dock-plan-fill {
+  display: block; block-size: 100%; border-radius: inherit;
+  background: var(--atlas-success);
+  transition: inline-size var(--atlas-dur-moderate) var(--atlas-ease-emphasized);
+}
+.dock-plan-label { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock-plan-chev { inline-size: 13px; block-size: 13px; flex: none; transition: transform var(--atlas-dur-base) var(--atlas-ease-standard); }
+.dock-plan[data-open] .dock-plan-chev { transform: rotate(180deg); }
+.dock-plan-list {
+  list-style: none; margin: 0; padding: var(--atlas-space-1) var(--atlas-space-2_5, 10px) var(--atlas-space-2);
+  border-block-start: 1px solid var(--atlas-line-1);
+  display: flex; flex-direction: column; gap: 4px; max-block-size: 180px; overflow-y: auto;
+}
+.dock-plan-item {
+  display: flex; align-items: flex-start; gap: var(--atlas-space-2);
+  font-size: var(--atlas-text-small); line-height: var(--atlas-lh-small); color: var(--atlas-ink-2);
+}
+.dock-plan-item[data-status="done"] { color: var(--atlas-ink-3); text-decoration: line-through; }
+.dock-plan-item[data-status="active"] { color: var(--atlas-ink); font-weight: var(--atlas-weight-medium); }
+.dock-plan-mark { inline-size: 14px; block-size: 16px; display: grid; place-items: center; flex: none; }
+.dock-plan-mark svg { inline-size: 12px; block-size: 12px; color: var(--atlas-success); }
+.dock-plan-dot { inline-size: 5px; block-size: 5px; border-radius: 50%; background: var(--atlas-ink-4); }
+.dock-plan-spin,
+.session-spin,
+.stab-spin {
+  inline-size: 11px; block-size: 11px; border-radius: 50%; flex: none;
+  border: 1.5px solid var(--atlas-line-3);
+  border-block-start-color: var(--atlas-ink-2);
+  animation: atlas-spin var(--atlas-dur-loop-spin) linear infinite;
+}
+@keyframes atlas-spin { to { transform: rotate(360deg); } }
+
+/* ── Live-status scroll-to-bottom pill ────────────────────────────────── */
+.to-bottom[data-pill] {
+  inline-size: auto; block-size: 30px; padding-inline: var(--atlas-space-3);
+  border-radius: var(--atlas-radius-pill);
+  display: inline-flex; align-items: center; gap: var(--atlas-space-1_5);
+  font-size: var(--atlas-text-small); font-weight: var(--atlas-weight-medium);
+  white-space: nowrap;
+}
+.to-bottom[data-pill] svg { inline-size: 14px; block-size: 14px; }
+.to-bottom-dot {
+  inline-size: 7px; block-size: 7px; border-radius: 50%;
+  background: var(--atlas-ink-2);
+  animation: atlas-pulse 1.4s var(--atlas-ease-in-out) infinite;
+}
+@keyframes atlas-pulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+
+/* ── Sidebar live status & diff stats badges ──────────────────────────── */
+.session-diff {
+  display: inline-flex; align-items: center; gap: 4px; flex: none;
+  font-size: var(--atlas-text-caption); font-variant-numeric: tabular-nums;
+  font-family: var(--atlas-font-mono);
+}
+.session-diff .add { color: var(--atlas-diff-add); }
+.session-diff .del { color: var(--atlas-diff-del); }
+.session-row:hover .session-diff,
+.session-row:focus-within .session-diff { visibility: hidden; }
+.dot[data-state="waiting"] { animation: atlas-pulse 1.3s var(--atlas-ease-in-out) infinite; }
+
+/* ── Parallel session tabs strip ──────────────────────────────────────── */
+.stabs {
+  flex: none; display: flex; align-items: center; gap: 2px;
+  min-block-size: 34px; padding: 4px var(--atlas-space-2) 0;
+  border-block-end: 1px solid var(--atlas-line-1);
+  background: var(--atlas-surface-1);
+}
+.stabs-scroll {
+  flex: 1; min-inline-size: 0; display: flex; align-items: center; gap: 2px;
+  overflow-x: auto; scrollbar-width: none;
+}
+.stabs-scroll::-webkit-scrollbar { display: none; }
+.stab {
+  flex: none; max-inline-size: 210px; min-inline-size: 96px;
+  display: inline-flex; align-items: center;
+  block-size: 28px; border-radius: var(--atlas-radius-sm) var(--atlas-radius-sm) 0 0;
+  color: var(--atlas-ink-3);
+  transition: background-color var(--atlas-dur-fast) var(--atlas-ease-standard), color var(--atlas-dur-fast) var(--atlas-ease-standard);
+}
+.stab:hover { background: var(--atlas-hover); color: var(--atlas-ink-2); }
+.stab[data-active] {
+  background: var(--atlas-surface); color: var(--atlas-ink);
+  box-shadow: inset 0 1px 0 var(--atlas-line-2), inset 1px 0 0 var(--atlas-line-1), inset -1px 0 0 var(--atlas-line-1);
+}
+.stab-main {
+  flex: 1; min-inline-size: 0; display: inline-flex; align-items: center; gap: 6px;
+  block-size: 100%; padding-inline: var(--atlas-space-2) 2px; text-align: start;
+  font-size: var(--atlas-text-small); font-weight: var(--atlas-weight-medium);
+}
+.stab-title { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stab-dot { inline-size: 6px; block-size: 6px; border-radius: 50%; flex: none; background: var(--atlas-ink-2); }
+.stab-dot[data-state="waiting"] { background: var(--atlas-warning); animation: atlas-pulse 1.3s var(--atlas-ease-in-out) infinite; }
+.stab-dot[data-state="unread"] { background: var(--atlas-info); }
+.stab-close {
+  flex: none; inline-size: 20px; block-size: 20px; margin-inline-end: 3px;
+  border-radius: var(--atlas-radius-xs); display: grid; place-items: center;
+  color: var(--atlas-ink-4); opacity: 0;
+  transition: opacity var(--atlas-dur-fast) var(--atlas-ease-standard), background-color var(--atlas-dur-fast) var(--atlas-ease-standard);
+}
+.stab-close svg { inline-size: 11px; block-size: 11px; }
+.stab:hover .stab-close,
+.stab[data-active] .stab-close,
+.stab:focus-within .stab-close { opacity: 1; }
+.stab-close:hover { background: var(--atlas-hover); color: var(--atlas-ink); }
+.stabs-add {
+  flex: none; inline-size: 24px; block-size: 24px; margin-block-end: 4px;
+  border-radius: var(--atlas-radius-sm); display: grid; place-items: center;
+  color: var(--atlas-ink-3);
+}
+.stabs-add:hover { background: var(--atlas-hover); color: var(--atlas-ink); }
+.stabs-add svg { inline-size: 13px; block-size: 13px; }
+
+/* ── ThreadHeader breadcrumb & inline rename ──────────────────────────── */
+.thread-head-mark { inline-size: 16px; block-size: 16px; flex: none; color: var(--atlas-ink); }
+.thread-head-project {
+  flex: 0 1 auto; max-inline-size: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--atlas-text-ui); line-height: var(--atlas-lh-ui);
+  font-weight: var(--atlas-weight-medium); color: var(--atlas-ink-2);
+}
+.thread-head-sep { flex: none; color: var(--atlas-ink-4); font-size: var(--atlas-text-ui); }
+.thread-head-rename {
+  flex: 1; min-inline-size: 80px; block-size: 26px;
+  padding-inline: var(--atlas-space-2); border: 0; border-radius: var(--atlas-radius-sm);
+  background: var(--atlas-surface-1); box-shadow: inset 0 0 0 1px var(--atlas-focus);
+  color: var(--atlas-ink); font: inherit; font-weight: var(--atlas-weight-semibold); outline: none;
+}
+
+/* ── Titlebar-embedded OpenCode session tabs ──────────────────────────── */
+.stabs.stabs-inline {
+  flex: 1; min-inline-size: 0; min-block-size: 0; block-size: 28px;
+  padding: 0 var(--atlas-space-1); border-block-end: 0; background: transparent;
+  align-items: center; gap: 4px;
+}
+.stabs.stabs-inline .stab {
+  max-inline-size: 220px; min-inline-size: 80px; block-size: 26px;
+  border-radius: var(--atlas-radius-sm);
+  color: var(--atlas-ink-3);
+}
+.stabs.stabs-inline .stab:hover { background: var(--atlas-hover); color: var(--atlas-ink-2); }
+.stabs.stabs-inline .stab[data-active] {
+  background: var(--atlas-surface-2); color: var(--atlas-ink);
+  box-shadow: inset 0 0 0 1px var(--atlas-line-2);
+}
+.stabs.stabs-inline .stabs-scroll { flex: 0 1 auto; }
+.stabs.stabs-inline .stabs-add { margin-block-end: 0; }
+
+/* ── Git Branch & Worktree picker popover ─────────────────────────────── */
+.pop.branch-pop {
+  inline-size: 296px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.branch-search {
+  display: flex; align-items: center; gap: 6px;
+  block-size: 30px; padding-inline: 8px;
+  border-radius: var(--atlas-radius-sm);
+  background: var(--atlas-surface-1);
+  box-shadow: inset 0 0 0 1px var(--atlas-line-2);
+  color: var(--atlas-ink-3);
+}
+.branch-search:focus-within { box-shadow: inset 0 0 0 1px var(--atlas-focus); }
+.branch-search svg { inline-size: 13px; block-size: 13px; flex: none; }
+.branch-search input {
+  flex: 1; min-inline-size: 0; border: 0; outline: 0; background: transparent;
+  color: var(--atlas-ink); font-size: var(--atlas-text-small);
+}
+.branch-search input::placeholder { color: var(--atlas-ink-3); }
+.branch-error {
+  padding: 6px 8px; border-radius: var(--atlas-radius-sm);
+  background: var(--atlas-danger-bg); color: var(--atlas-danger);
+  font-size: var(--atlas-text-caption); overflow-wrap: anywhere;
+}
+.branch-list {
+  display: flex; flex-direction: column; gap: 6px;
+  max-block-size: 280px; overflow-y: auto;
+}
+.branch-group { display: flex; flex-direction: column; gap: 1px; }
+.branch-create-group { border-block-start: 1px solid var(--atlas-line-1); padding-block-start: 4px; }
+.branch-group-label {
+  padding: 2px 8px;
+  font-size: var(--atlas-text-caption); font-weight: var(--atlas-weight-medium);
+  color: var(--atlas-ink-3);
+}
+.branch-row {
+  display: flex; align-items: center; gap: 8px;
+  inline-size: 100%; min-block-size: 30px; padding-inline: 8px;
+  border-radius: var(--atlas-radius-sm);
+  color: var(--atlas-ink-2); font-size: var(--atlas-text-small); text-align: start;
+  transition: background-color var(--atlas-dur-fast) var(--atlas-ease-standard), color var(--atlas-dur-fast) var(--atlas-ease-standard);
+}
+.branch-row:hover:not(:disabled) { background: var(--atlas-hover); color: var(--atlas-ink); }
+.branch-row[data-current] { color: var(--atlas-ink); font-weight: var(--atlas-weight-medium); }
+.branch-row:disabled { opacity: 0.45; cursor: default; }
+.branch-row > svg { inline-size: 13px; block-size: 13px; flex: none; color: var(--atlas-ink-3); }
+.branch-row.branch-create { color: var(--atlas-ink); }
+.branch-name { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.branch-meta {
+  flex: none; font-family: var(--atlas-font-mono);
+  font-size: var(--atlas-text-caption); color: var(--atlas-ink-3);
+}
+.branch-check { color: var(--atlas-ink) !important; }
+.branch-empty { padding: 8px; font-size: var(--atlas-text-small); color: var(--atlas-ink-3); text-align: center; }
+.branch-foot { border-block-start: 1px solid var(--atlas-line-1); padding-block-start: 4px; }
+.branch-foot-btn {
+  display: flex; align-items: center; gap: 6px;
+  inline-size: 100%; block-size: 28px; padding-inline: 8px;
+  border-radius: var(--atlas-radius-sm);
+  color: var(--atlas-ink-2); font-size: var(--atlas-text-small); text-align: start;
+}
+.branch-foot-btn svg { inline-size: 13px; block-size: 13px; flex: none; }
+.branch-foot-btn:hover { background: var(--atlas-hover); color: var(--atlas-ink); }
+
+/* ── Permission mode picker (monochrome Codex / OpenCode style) ───────── */
+.perm-trigger[data-danger] { color: var(--atlas-danger); }
+.perm-trigger[data-danger]:hover { color: var(--atlas-danger); }
+.perm-chev { transition: transform var(--atlas-dur-fast) var(--atlas-ease-standard); }
+.perm-trigger[data-open] .perm-chev { transform: rotate(180deg); }
+
+.pop.perm-pop {
+  inline-size: 280px;
+  padding: 5px;
+  animation: perm-pop-in var(--atlas-dur-pop) var(--atlas-ease-enter) both;
+}
+@keyframes perm-pop-in { from { opacity: 0; transform: translateY(4px) scale(0.98); } }
+.perm-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 8px 6px;
+  font-size: var(--atlas-text-caption); font-weight: var(--atlas-weight-medium);
+  color: var(--atlas-ink-3);
+}
+.perm-list { position: relative; display: flex; flex-direction: column; }
+.perm-highlight {
+  position: absolute; inset-inline: 0; inset-block-start: 0; z-index: 0;
+  border-radius: var(--atlas-radius-sm);
+  background: var(--atlas-hover);
+  opacity: 0; pointer-events: none;
+  transition: transform var(--atlas-dur-base) var(--atlas-ease-emphasized), block-size var(--atlas-dur-base) var(--atlas-ease-emphasized), opacity var(--atlas-dur-fast) var(--atlas-ease-standard);
+}
+.perm-highlight[data-on] { opacity: 1; }
+.perm-sep { block-size: 1px; margin: 4px 8px; background: var(--atlas-line-1); }
+.perm-row {
+  position: relative; z-index: 1;
+  display: flex; align-items: flex-start; gap: 8px;
+  inline-size: 100%; padding: 6px 8px;
+  border-radius: var(--atlas-radius-sm);
+  text-align: start; outline: none;
+  color: var(--atlas-ink-2);
+}
+.perm-ico {
+  inline-size: 14px; block-size: 14px; flex: none;
+  margin-block-start: 2px;
+  color: var(--atlas-ink-3);
+}
+.perm-text { flex: 1; min-inline-size: 0; display: flex; flex-direction: column; gap: 1px; }
+.perm-name {
+  font-size: var(--atlas-text-small); line-height: var(--atlas-lh-small);
+  font-weight: var(--atlas-weight-medium); color: var(--atlas-ink);
+}
+.perm-hint {
+  font-size: var(--atlas-text-caption); line-height: 15px;
+  color: var(--atlas-ink-3);
+}
+.perm-row[data-danger] .perm-ico,
+.perm-row[data-danger] .perm-name { color: var(--atlas-danger); }
+.perm-check {
+  inline-size: 13px; block-size: 13px; flex: none;
+  margin-block-start: 2px;
+  color: var(--atlas-ink);
+}
+
+:root[data-motion="reduce"] .perm-pop { animation: none !important; }
+:root[data-motion="reduce"] .perm-highlight,
+:root[data-motion="reduce"] .perm-chev { transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .perm-pop { animation: none !important; }
+  .perm-highlight, .perm-chev { transition: none !important; }
+}
+
+/* ── In-thread Find bar & CSS Custom Highlights ───────────────────────── */
+.thread-find {
+  position: absolute; inset-block-start: var(--atlas-space-2); inset-inline-end: var(--atlas-space-4);
+  z-index: 12; display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 6px; border-radius: var(--atlas-radius-lg);
+  background: var(--atlas-surface); box-shadow: var(--atlas-shadow-floating);
+  animation: suggest-in-down var(--atlas-dur-pop) var(--atlas-ease-enter) both;
+}
+.thread-find-icon { inline-size: 14px; block-size: 14px; color: var(--atlas-ink-3); margin-inline-start: 4px; flex: none; }
+.thread-find-input {
+  inline-size: 180px; block-size: 24px; border: 0; outline: 0; background: transparent;
+  color: var(--atlas-ink); font-size: var(--atlas-text-small);
+}
+.thread-find-count {
+  padding-inline: 6px; font-size: var(--atlas-text-caption);
+  font-variant-numeric: tabular-nums; color: var(--atlas-ink-3); white-space: nowrap;
+}
+.thread-find-btn {
+  inline-size: 24px; block-size: 24px; border-radius: var(--atlas-radius-sm);
+  display: grid; place-items: center; color: var(--atlas-ink-2);
+  font-size: var(--atlas-text-caption); font-weight: var(--atlas-weight-semibold);
+}
+.thread-find-btn svg { inline-size: 13px; block-size: 13px; }
+.thread-find-btn:hover:not(:disabled) { background: var(--atlas-hover); color: var(--atlas-ink); }
+.thread-find-btn[data-on] { background: var(--atlas-press); color: var(--atlas-ink); }
+.thread-find-btn:disabled { opacity: 0.35; cursor: default; }
+
+.scrubber .tick[data-match] { background: var(--atlas-info); opacity: 0.9; }
+::highlight(atlas-find) { background-color: rgb(126 162 255 / 0.28); color: inherit; }
+::highlight(atlas-find-active) { background-color: rgb(245 184 61 / 0.55); color: #141415; }
+
+/* ── Selection "Quote & Explain" floating toolbar ─────────────────────── */
+.selection-bar {
+  position: absolute; transform: translateX(-50%); z-index: 15;
+  display: inline-flex; align-items: center; gap: 2px;
+  padding: 3px; border-radius: var(--atlas-radius-pill);
+  background: var(--atlas-surface); box-shadow: var(--atlas-shadow-floating);
+  animation: fade-in var(--atlas-dur-fast) var(--atlas-ease-out) both;
+}
+.selection-btn {
+  display: inline-flex; align-items: center; gap: 4px;
+  block-size: 26px; padding-inline: var(--atlas-space-2);
+  border-radius: var(--atlas-radius-pill);
+  color: var(--atlas-ink-2); font-size: var(--atlas-text-small); font-weight: var(--atlas-weight-medium);
+  white-space: nowrap;
+}
+.selection-btn svg { inline-size: 13px; block-size: 13px; }
+.selection-btn:hover { background: var(--atlas-hover); color: var(--atlas-ink); }
+
+/* ── Text attachment snippet preview & clickable chip ─────────────────── */
+.attachment[data-clickable] { cursor: pointer; }
+.attachment[data-clickable]:hover { background: var(--atlas-surface-3); }
+.snippet-preview {
+  margin: 0; max-block-size: 60vh; overflow: auto;
+  padding: var(--atlas-space-3); border-radius: var(--atlas-radius-md);
+  background: var(--atlas-surface-1); box-shadow: inset 0 0 0 1px var(--atlas-line-1);
+  font-family: var(--atlas-font-mono); font-size: var(--atlas-text-code); line-height: var(--atlas-lh-code);
+  white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+}
+
+/* ── Mermaid diagram lightbox ─────────────────────────────────────────── */
+.diagram[data-zoomable] { cursor: zoom-in; }
+.diagram-modal { max-inline-size: min(92vw, 1100px); inline-size: 100%; }
+.diagram-modal-bar {
+  display: flex; align-items: center; gap: var(--atlas-space-1_5);
+  margin-block-end: var(--atlas-space-2);
+}
+.diagram-zoom-label {
+  min-inline-size: 44px; text-align: center;
+  font-size: var(--atlas-text-small); font-variant-numeric: tabular-nums; color: var(--atlas-ink-2);
+}
+.diagram-modal-gap { flex: 1; }
+.diagram-modal-stage {
+  position: relative; block-size: min(68vh, 680px); overflow: hidden;
+  border-radius: var(--atlas-radius-md); background: var(--atlas-surface-1);
+  box-shadow: inset 0 0 0 1px var(--atlas-line-1);
+  display: grid; place-items: center; cursor: grab; touch-action: none;
+}
+.diagram-modal-stage:active { cursor: grabbing; }
+.diagram-modal-canvas { transform-origin: center center; transition: transform 60ms linear; }
+.diagram-modal-canvas svg { max-inline-size: none; block-size: auto; }
+
+/* ── ToolRow expand/copy/open-diff footer & sticky group header ───────── */
+.tool-preview-wrap { display: flex; flex-direction: column; gap: var(--atlas-space-1); }
+.tool-foot {
+  display: flex; align-items: center; gap: var(--atlas-space-1_5);
+  padding-block: 4px; flex-wrap: wrap;
+}
+.tool-foot-btn {
+  display: inline-flex; align-items: center; gap: 4px;
+  block-size: 22px; padding-inline: var(--atlas-space-2);
+  border-radius: var(--atlas-radius-xs);
+  color: var(--atlas-ink-3); font-size: var(--atlas-text-caption);
+  background: var(--atlas-surface-1); box-shadow: inset 0 0 0 1px var(--atlas-line-1);
+}
+.tool-foot-btn svg { inline-size: 11px; block-size: 11px; }
+.tool-foot-btn:hover { background: var(--atlas-hover); color: var(--atlas-ink); }
+.tool[data-group-open] > .tool-row[data-sticky-group] {
+  position: sticky; inset-block-start: 0; z-index: 3;
+  background: var(--atlas-surface);
+  box-shadow: 0 1px 0 var(--atlas-line-1);
+}
+
+/* ── Reduced motion ───────────────────────────────────────────────────── */
+:root[data-motion="reduce"] .composer-dock-bar,
+:root[data-motion="reduce"] .thread-find,
+:root[data-motion="reduce"] .selection-bar,
+:root[data-motion="reduce"] .dock-plan-spin,
+:root[data-motion="reduce"] .session-spin,
+:root[data-motion="reduce"] .stab-spin,
+:root[data-motion="reduce"] .to-bottom-dot,
+:root[data-motion="reduce"] .dot[data-state="waiting"],
+:root[data-motion="reduce"] .stab-dot[data-state="waiting"] {
+  animation: none !important;
+}
+:root[data-motion="reduce"] .dock-plan-fill,
+:root[data-motion="reduce"] .dock-plan-chev,
+:root[data-motion="reduce"] .diagram-modal-canvas {
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .composer-dock-bar,
+  .thread-find,
+  .selection-bar,
+  .dock-plan-spin,
+  .session-spin,
+  .stab-spin,
+  .to-bottom-dot,
+  .dot[data-state="waiting"],
+  .stab-dot[data-state="waiting"] {
+    animation: none !important;
+  }
+  .dock-plan-fill,
+  .dock-plan-chev,
+  .diagram-modal-canvas {
+    transition: none !important;
+  }
+}

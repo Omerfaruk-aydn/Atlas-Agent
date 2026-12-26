@@ -127,6 +127,43 @@ export function reviewFromMessages(messages: Message[], root: string, lastTurnOn
   return { files, diffs };
 }
 
+/** Lightweight totals of lines edited across a session's edit/write tool results. */
+export function sessionDiffStats(messages: Message[] | undefined): { files: number; additions: number; removals: number } {
+  if (!messages || messages.length === 0) return { files: 0, additions: 0, removals: 0 };
+  const calls = new Map<string, { name: string; input: string }>();
+  const touched = new Set<string>();
+  let additions = 0;
+  let removals = 0;
+  for (const m of messages) {
+    for (const p of m.parts) {
+      if (p.type === "tool_call") {
+        calls.set(p.data.id, { name: p.data.name, input: p.data.input });
+      }
+    }
+  }
+  for (const m of messages) {
+    for (const p of m.parts) {
+      if (p.type !== "tool_result" || p.data.is_error) continue;
+      const call = calls.get(p.data.tool_call_id);
+      if (!call) continue;
+      const cat = category(call.name);
+      if (cat !== "edit" && cat !== "write") continue;
+      const meta = toolMeta(p.data);
+      const rawFile = toolFile({ id: p.data.tool_call_id, name: call.name, input: call.input });
+      if (rawFile) touched.add(rawFile.replaceAll("\\", "/").toLowerCase());
+      if (meta.additions || meta.removals) {
+        additions += meta.additions ?? 0;
+        removals += meta.removals ?? 0;
+      } else if (meta.old_content !== undefined || meta.new_content !== undefined) {
+        const stats = diffStats(meta.old_content ?? "", meta.new_content ?? "");
+        additions += stats.additions;
+        removals += stats.removals;
+      }
+    }
+  }
+  return { files: touched.size, additions, removals };
+}
+
 // ---- Change kinds and order -------------------------------------------------
 
 export type ChangeKind = "add" | "del" | "mix";

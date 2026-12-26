@@ -185,7 +185,10 @@ func TestStableToolListKeepsItsOrderWhenThePaletteChanges(t *testing.T) {
 // measured at 74,531 bytes for 120 tools, with the security entries carrying
 // only short schema hints and required argument names. It was raised to 76.0
 // KB after adding the native debug lab tools (debug_case, debug_run,
-// debug_results): measured at 75,349 bytes for 124 tools.
+// debug_results): measured at 75,349 bytes for 124 tools. It was raised to
+// 77.0 KB after adding the adaptive security playbook and engagement plan
+// tools (security_playbook, security_opplan): measured at 76,330 bytes for
+// 129 tools.
 //
 // Measured when they were set: tools 71.4 KB (100 tools), system 47.5 KB
 // (68.6 KB after automatic mode selection folds the matching browser-operator
@@ -196,7 +199,7 @@ func TestStableToolListKeepsItsOrderWhenThePaletteChanges(t *testing.T) {
 // 23.8 KB and index 6.6 KB.
 var prefixBudget = struct {
 	tools, system, index, pipeline, browser int
-}{tools: 76_000, system: 72_000, index: 2_400, pipeline: 14_000, browser: 24_500}
+}{tools: 77_000, system: 72_000, index: 2_400, pipeline: 14_000, browser: 24_500}
 
 func TestStablePrefixStaysWithinBudget(t *testing.T) {
 	h := newPayloadCoordinator(t, wireOpenAI, stableTools, automationToolsBrowserOnly,

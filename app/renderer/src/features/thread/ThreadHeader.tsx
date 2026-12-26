@@ -1,11 +1,13 @@
-// The row above a thread: the chat's title, its actions, the summary toggle,
-// and a panel toggle that opens the side panel when it is closed. The panel's
-// tab strip shares this row when the panel is open.
+// The row above a thread: the chat's title (double-click to rename), search,
+// export, actions, the summary toggle, and a panel toggle that opens the side
+// panel when it is closed.
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { exportSessionMarkdown, safeExportFilename } from "../../lib/export";
 import { t } from "../../lib/i18n";
 import { useKeys } from "../../lib/shortcuts";
-import { IconArchive, IconFolder, IconMore, IconPanelRight, IconPin, IconTrash } from "../../primitives/icons";
+import { emitThread } from "../../lib/thread-bus";
+import { AtlasMark, IconArchive, IconDownload, IconMore, IconPanelRight, IconPencil, IconPin, IconSearch, IconTrash } from "../../primitives/icons";
 import { Menu, Modal, Tip } from "../../primitives/ui";
 import { useApp } from "../../stores/app";
 import { usePanel, usePanelState } from "../../stores/panel";
@@ -13,23 +15,108 @@ import { ContextMeter } from "../composer/ContextMeter";
 import { SummaryButton } from "../panel/Summary";
 
 export function ThreadHeader() {
+  const workspace = useApp((s) => s.workspace);
   const session = useApp((s) => s.sessions.find((x) => x.id === s.currentId));
   const pinned = useApp((s) => !!s.currentId && s.ui.pinned.includes(s.currentId));
   const togglePin = useApp((s) => s.togglePin);
   const toggleArchive = useApp((s) => s.toggleArchive);
   const deleteSession = useApp((s) => s.deleteSession);
+  const renameSession = useApp((s) => s.renameSession);
   const panelOpen = usePanelState().open;
   const setOpen = usePanel((s) => s.setOpen);
   const railKeys = useKeys("rail");
+  const findKeys = useKeys("find");
   const [confirm, setConfirm] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [draftTitle, setDraftTitle] = useState("");
+  const renameInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setRenaming(false);
+  }, [session?.id]);
+
+  useEffect(() => {
+    if (renaming) {
+      renameInput.current?.focus();
+      renameInput.current?.select();
+    }
+  }, [renaming]);
+
   if (!session) return null;
+
+  const startRename = () => {
+    setDraftTitle(session.title);
+    setRenaming(true);
+  };
+
+  const commitRename = () => {
+    const trimmed = draftTitle.trim();
+    setRenaming(false);
+    if (trimmed && trimmed !== session.title) {
+      void renameSession(session.id, trimmed);
+    }
+  };
+
+  const exportMarkdown = async () => {
+    const messages = useApp.getState().messages[session.id] ?? [];
+    const md = exportSessionMarkdown(session, messages);
+    const filename = safeExportFilename(session.title);
+    if (window.atlas?.saveText) {
+      const saved = await window.atlas.saveText(filename, md);
+      if (saved) useApp.getState().toast(`${t("thread.exported")} ${saved}`);
+      return;
+    }
+    const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+    useApp.getState().toast(`${t("thread.exported")} ${filename}`);
+  };
+
   return (
     <div className="thread-head">
-      <IconFolder className="thread-head-icon" />
-      <h1 className="thread-head-title" title={session.title}>
-        {session.title}
-      </h1>
+      <AtlasMark className="thread-head-mark" />
+      {workspace?.name && (
+        <>
+          <span className="thread-head-project" title={workspace.name}>
+            {workspace.name}
+          </span>
+          <span className="thread-head-sep" aria-hidden="true">/</span>
+        </>
+      )}
+      {renaming ? (
+        <input
+          ref={renameInput}
+          className="thread-head-rename"
+          value={draftTitle}
+          aria-label={t("sidebar.rename")}
+          onChange={(e) => setDraftTitle(e.target.value)}
+          onBlur={commitRename}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              commitRename();
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              setRenaming(false);
+            }
+          }}
+        />
+      ) : (
+        <h1 className="thread-head-title" title={session.title} onDoubleClick={startRename}>
+          {session.title}
+        </h1>
+      )}
       <ContextMeter sessionId={session.id} />
+      <Tip label={t("find.label")} keys={findKeys}>
+        <button type="button" className="icon-button" aria-label={t("find.label")} onClick={() => emitThread("find")}>
+          <IconSearch />
+        </button>
+      </Tip>
       <Menu
         side="bottom"
         align="end"
@@ -39,6 +126,8 @@ export function ThreadHeader() {
           </button>
         }
         items={[
+          { label: t("sidebar.rename"), icon: <IconPencil />, onSelect: startRename },
+          { label: t("thread.exportMd"), icon: <IconDownload />, onSelect: () => void exportMarkdown() },
           { label: t(pinned ? "thread.unpin" : "thread.pin"), icon: <IconPin />, onSelect: () => togglePin(session.id) },
           { label: t("thread.archive"), icon: <IconArchive />, onSelect: () => toggleArchive(session.id) },
           { label: t("thread.delete"), icon: <IconTrash />, danger: true, onSelect: () => setConfirm(true) },

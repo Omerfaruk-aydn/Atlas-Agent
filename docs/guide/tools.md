@@ -50,7 +50,7 @@ with `atlas_config` or `options.disabled_tools`.
 | `semantic_code_search` | Find a declaration from a natural-language description. |
 | `anti_pattern_scan` | Swallowed errors, misplaced `context.Context`, panics used instead of errors. |
 | `security_scan` | Hardcoded credentials, broken crypto, disabled TLS verification, SQL/shell injection. |
-| `security_verify` | Runs the proof tests behind security-audit findings and reports confirmed or unconfirmed. |
+| `security_verify` | Runs the proof tests behind security-audit findings (Go, Python, JavaScript/TypeScript, Ruby, PHP, Java/Kotlin, Rust, C#, Swift, Dart, Elixir, Zig, Solidity, Lua, Bash, C/C++, Scala, Groovy, F#, Visual Basic, Perl, R, Julia, PowerShell, Erlang, Clojure, Nim, Crystal, Haskell; HTML/CSS via Playwright, Cypress or DOM tests in JS/TS) and reports confirmed or unconfirmed. |
 | `scan_secrets` | Committed API keys, tokens, private keys, passwords in connection strings. |
 | `env_var_audit` | Every env var the code reads or writes, cross-checked against an example file. |
 | `todo_scan` | TODO, FIXME, HACK, XXX, BUG, OPTIMIZE, DEPRECATED markers. |
@@ -61,6 +61,7 @@ with `atlas_config` or `options.disabled_tools`.
 
 | Tool | What it does |
 | --- | --- |
+| `audit` | Ask the independent reviewer for a review or an adversarial breaker/red-team pass whenever the model judges one useful. Returns findings without blocking the turn. |
 | `test_run` | Run tests, get a structured result: what failed, why, how long. |
 | `coverage_report` | Measure coverage and find the code no test reaches. |
 | `lint_run` | Run the project's linter, findings grouped by file. |

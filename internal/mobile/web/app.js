@@ -834,6 +834,7 @@
       const b = el("div", "bubble");
       b.append(el("span", "sr-only", t("you") + ": "));
       b.append(markdown(m.text || ""));
+      appendFiles(b, m);
       appendImages(b, m);
       li.append(b);
       return li;
@@ -861,6 +862,19 @@
     }
     li.append(body);
     return li;
+  }
+
+  function appendFiles(body, m) {
+    const list = Array.isArray(m.files) ? m.files : [];
+    if (!list.length) return;
+    const row = el("div", "msg-files");
+    for (const f of list) {
+      const chip = el("span", "msg-file");
+      chip.textContent = (f.name || "attachment") + (typeof f.size === "number" && f.size > 0 ? " · " + fmtSize(f.size) : "");
+      chip.title = f.mime_type || "";
+      row.append(chip);
+    }
+    body.append(row);
   }
 
   function appendImages(body, m) {
@@ -1294,7 +1308,8 @@
     const ta = $("prompt");
     ta.placeholder = online ? t("prompt_placeholder") : t("prompt_offline");
     const uploading = state.upload && state.upload.state === "uploading";
-    $("send").disabled = !online || state.sending || !!uploading || !ta.value.trim() || !state.current;
+    const ready = state.upload && state.upload.state === "ready";
+    $("send").disabled = !online || state.sending || !!uploading || (!ta.value.trim() && !ready) || !state.current;
     $("attach").disabled = !online || !state.current;
     $("attach-label").classList.toggle("disabled", !online);
     $("mic-btn").disabled = !online || !state.current;
@@ -1360,7 +1375,8 @@
   }
   async function sendPrompt() {
     const text = $("prompt").value.trim();
-    if (!text || !state.current || state.sending || state.conn !== "connected") return;
+    const ids = state.upload && state.upload.state === "ready" && state.upload.id ? [state.upload.id] : [];
+    if ((!text && !ids.length) || !state.current || state.sending || state.conn !== "connected") return;
     if (text.toLowerCase() === "/compact") {
       $("prompt").value = "";
       autoGrow();
@@ -1375,7 +1391,6 @@
     $("composer-note").textContent = t("sending");
     updateComposer();
     try {
-      const ids = state.upload && state.upload.id ? [state.upload.id] : [];
       const data = await act("/api/sessions/" + encodeURIComponent(id) + "/prompt", { text, attachment_ids: ids });
       if (state.current === id) {
         $("prompt").value = "";

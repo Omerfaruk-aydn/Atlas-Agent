@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { Session } from "../../api/types";
 import { relative, toMs } from "../../lib/format";
+import { sessionDiffStats } from "../../lib/changes";
 import { t, type Key } from "../../lib/i18n";
 import { useKeys } from "../../lib/shortcuts";
 import { IconArchive, IconChevron, IconFolder, IconGear, IconMoon, IconPencil, IconPin, IconPlus, IconSearch, IconSun, IconTrash } from "../../primitives/icons";
@@ -57,12 +58,14 @@ const Row = memo(function Row({ session, current, onDelete }: { session: Session
   const busy = useApp((s) => !!s.busy[session.id]);
   const unread = useApp((s) => !!s.unread[session.id]);
   const waiting = useApp((s) => s.permissions.some((p) => p.session_id === session.id) || s.questions.some((q) => q.session_id === session.id));
+  const sessionMessages = useApp((s) => s.messages[session.id]);
   const pinned = useApp((s) => s.ui.pinned.includes(session.id));
   const archived = useApp((s) => s.ui.archived.includes(session.id));
   const select = useApp((s) => s.selectSession);
   const togglePin = useApp((s) => s.togglePin);
   const toggleArchive = useApp((s) => s.toggleArchive);
   const [renaming, setRenaming] = useState(false);
+  const diffStats = useMemo(() => sessionDiffStats(sessionMessages), [sessionMessages]);
   const state = waiting ? "waiting" : busy ? "busy" : unread ? "unread" : undefined;
 
   const items = [
@@ -85,8 +88,14 @@ const Row = memo(function Row({ session, current, onDelete }: { session: Session
       <div className="session-row" data-current={current || undefined}>
         <Hover card={<SessionCard session={session} />}>
           <button type="button" className="session-main" aria-current={current || undefined} onClick={() => void select(session.id)} onDoubleClick={() => setRenaming(true)}>
-            {state && <span className="dot" data-state={state} />}
+            {state === "busy" ? <span className="session-spin" aria-hidden="true" /> : state ? <span className="dot" data-state={state} /> : null}
             <span className="session-title">{session.title}</span>
+            {diffStats.additions + diffStats.removals > 0 && (
+              <span className="session-diff" aria-hidden="true">
+                {diffStats.additions > 0 && <span className="add">+{diffStats.additions}</span>}
+                {diffStats.removals > 0 && <span className="del">−{diffStats.removals}</span>}
+              </span>
+            )}
             <span className="session-time">{relative(session.updated_at)}</span>
           </button>
         </Hover>

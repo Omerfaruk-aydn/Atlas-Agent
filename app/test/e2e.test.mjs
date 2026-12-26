@@ -848,6 +848,27 @@ describe("a sent message", () => {
     await expect.poll(async () => (await gateway.state()).prompts.at(-1)?.attachments?.[0]?.content).toBe(png);
   });
 
+  test("audio, video and PDF files attach and are sent with their types", async () => {
+    await openChat();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "atlas-e2e-media-"));
+    const wav = path.join(dir, "voice.wav");
+    const mp4 = path.join(dir, "clip.mp4");
+    const pdf = path.join(dir, "paper.pdf");
+    fs.writeFileSync(wav, Buffer.concat([Buffer.from("RIFF"), Buffer.from([0x24, 0, 0, 0]), Buffer.from("WAVEfmt "), Buffer.alloc(16)]));
+    fs.writeFileSync(mp4, Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypmp42"), Buffer.alloc(20)]));
+    fs.writeFileSync(pdf, "%PDF-1.4\n1 0 obj\n<<>>\nendobj\n");
+    await page.setInputFiles(".composer input[type=file]", [wav, mp4, pdf]);
+    await page.waitForSelector('.attachment[title="voice.wav"]');
+    await page.waitForSelector('.attachment[title="clip.mp4"]');
+    await page.waitForSelector('.attachment[title="paper.pdf"]');
+    await page.fill(".composer textarea", "check these attachments");
+    await page.keyboard.press("Enter");
+    await expect.poll(async () => (await gateway.state()).prompts.at(-1)?.attachments?.map((a) => a.mime_type)).toEqual(["audio/wav", "video/mp4", "application/pdf"]);
+    const attachments = (await gateway.state()).prompts.at(-1).attachments;
+    expect(attachments.map((a) => a.file_name)).toEqual(["voice.wav", "clip.mp4", "paper.pdf"]);
+    expect(attachments.every((a) => a.content.length > 0)).toBe(true);
+  });
+
   test("the side panel's styles do not change the chat rows or the home chips", async () => {
     await launch();
     await ready();
@@ -1439,6 +1460,26 @@ describe("the side panel", () => {
     await expect.poll(viewCount).toBe(1);
     expect(await inView("window.__alive")).toBe(7);
     expect((await pages())[0].url).toBe(`${gateway.origin}/__test/page`);
+  });
+
+  test("only two browser guests stay alive and a suspended tab wakes at its address", async () => {
+    await openChat();
+    await openBrowserTab();
+    await goTo(`${gateway.origin}/__test/page`);
+    await page.waitForSelector('.ptab-main:has-text("Atlas test page")');
+    await addPanelTool("Browser");
+    await goTo(`${gateway.origin}/__test/page?two`);
+    await page.waitForSelector(".web-view");
+    await addPanelTool("Browser");
+    await goTo(`${gateway.origin}/__test/page?three`);
+    await expect.poll(guestCount).toBeLessThanOrEqual(2);
+    expect(await viewCount()).toBe(1);
+    // The oldest hidden tab was suspended; showing it builds a fresh guest
+    // at the address the tab remembered.
+    await page.locator(".ptab-main").first().click();
+    await expect.poll(viewCount).toBe(1);
+    await expect.poll(async () => (await pages()).some((p) => p.url === `${gateway.origin}/__test/page`)).toBe(true);
+    await expect.poll(guestCount).toBeLessThanOrEqual(2);
   });
 
   test("tabs, their order and the page they show come back after a restart", async () => {

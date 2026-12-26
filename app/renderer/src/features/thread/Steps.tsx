@@ -82,9 +82,11 @@ function AgentRow({ stepId, call, result, active, waiting, depth }: AgentRowProp
 
   // Its work is read as soon as its row is on screen: while it works the row says
   // what it is doing, and once it is done the row says how many steps it took.
+  // `loaded` also brings it back if the session cache trimmed while it was
+  // mounted in the background.
   useEffect(() => {
-    void ensureMessages(sid).catch(() => {});
-  }, [sid]);
+    if (!loaded) void ensureMessages(sid).catch(() => {});
+  }, [sid, loaded]);
 
   // Updates that arrived before the first load are not replayed, so a
   // sub-agent that just ended is read once more to be complete.
@@ -132,9 +134,13 @@ function AgentFeed({ sid, running, result, waiting, depth }: FeedProps) {
 
   // Opened, so its work is needed whether or not it is still running.
   useEffect(() => {
+    if (loaded) {
+      setMissing(false);
+      return;
+    }
     setMissing(false);
     void ensureMessages(sid).catch(() => setMissing(true));
-  }, [sid]);
+  }, [sid, loaded]);
 
   useEffect(() => {
     const el = box.current;

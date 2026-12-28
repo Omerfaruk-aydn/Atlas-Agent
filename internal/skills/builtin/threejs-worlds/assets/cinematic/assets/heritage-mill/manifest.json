@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "asset_id": "heritage-mill",
+  "units": "meters",
+  "coordinate_system": "glTF Y-up",
+  "source": {
+    "provenance": "generated-original"
+  },
+  "file": "heritage-mill.glb",
+  "scale": 1,
+  "seed": 42,
+  "objects": 10
+}

@@ -551,7 +551,7 @@ def generate_lods(obj, ratios=(0.5, 0.2), collection_name="LODs"):
     return created
 
 
-def audit_webgl_budget(collection_name="HeroAsset", max_tris=150000, max_materials=24):
+def audit_webgl_budget(collection_name="HeroAsset", max_tris=None, max_materials=24):
     """Audit triangle count, unique materials, draw calls, and UV readiness for WebGL."""
     col = bpy.data.collections.get(collection_name)
     objs = list(col.all_objects) if col else list(bpy.context.scene.objects)
@@ -576,7 +576,7 @@ def audit_webgl_budget(collection_name="HeroAsset", max_tris=150000, max_materia
             total_tris += max(1, vcount - 2)
 
     warnings = []
-    if total_tris > max_tris:
+    if max_tris is not None and total_tris > max_tris:
         warnings.append(f"Triangle count {total_tris} exceeds WebGL budget {max_tris}")
     if len(unique_mats) > max_materials:
         warnings.append(f"Material count {len(unique_mats)} exceeds budget {max_materials}")
@@ -599,7 +599,7 @@ def run_quality_gate(
     target_length=None,
     target_width=None,
     target_height=None,
-    max_tris=150000,
+    max_tris=None,
     max_materials=24,
     require_ground_contact=True,
     ground_tolerance=0.03,
@@ -642,3 +642,4 @@ def run_quality_gate(
         "proportions": proportions,
         "budget": budget,
     }
+

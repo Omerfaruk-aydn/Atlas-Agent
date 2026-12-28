@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/agent/tools"
 	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/deps/atlas-llm"
@@ -64,6 +65,63 @@ var domainGuideSpecs = []domainGuideSpec{
 	{name: gameAssetGuide, kind: sceneKindBlender, matches: engineering.IsGameAssetRequest},
 	{name: threeDGuide, kind: sceneKindWeb, matches: engineering.Is3DRequest},
 	{name: blenderGuide, kind: sceneKindBlender, matches: engineering.IsBlenderRequest},
+}
+
+// specialistsForPrompt adds only the focused guidance relevant to this turn.
+// A primary 3D guide must already be active; generic UI terms alone never
+// activate these skills. Availability uses the active-skill resolver.
+func (a *sessionAgent) specialistsForPrompt(prompt string, guides []domainGuide) []domainGuide {
+	if len(guides) == 0 || guideSceneKind(guides) == "" || a.domainGuide == nil {
+		return guides
+	}
+	text := strings.ToLower(prompt)
+	text = strings.NewReplacer("ç", "c", "ğ", "g", "ı", "i", "ö", "o", "ş", "s", "ü", "u", "â", "a", "î", "i", "û", "u", "i̇", "i").Replace(text)
+	words := " " + strings.Join(strings.FieldsFunc(text, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }), " ") + " "
+	matches := func(terms ...string) bool {
+		for _, term := range terms {
+			if strings.Contains(words, " "+term+" ") {
+				return true
+			}
+		}
+		return false
+	}
+	prefix := func(terms ...string) bool {
+		for _, word := range strings.Fields(words) {
+			for _, term := range terms {
+				if strings.HasPrefix(word, term) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	if matches("css", "ui", "arayuz") && !matches("scene", "sahne", "world", "dunya", "mesh", "geometry", "geometri", "model", "3d") {
+		return guides
+	}
+	specs := []struct {
+		name  string
+		match bool
+	}{
+		{blenderGuide, guideSceneKind(guides) == sceneKindWeb && (matches("blender", "sculpt", "sculpting", "organic", "retopology", "photogrammetry", "baking", "subdivision", "bevel", "lod", "decimation", "glb", "gltf") || strings.Contains(words, " high poly ") || strings.Contains(words, " hard surface ") || strings.Contains(words, " geometry nodes ") || strings.Contains(words, " uv unwrap ") || prefix("fotogrametri", "retopoloji", "organik", "heykel", "modelle"))},
+		{"scene-modeling", matches("model", "mesh", "geometry", "geometri", "architecture", "mimari", "bina", "building", "bevel", "topology", "topoloji", "gltf", "glb", "sculpt", "heykel", "kemer", "arch", "degirmen", "mill", "yapi", "structure") || prefix("modelle", "modeli", "kemer")},
+		{"environment-art", matches("environment", "cevre", "doga", "landscape", "terrain", "arazi", "manzara", "forest", "tree", "vegetation", "water", "su", "rain", "river", "sea", "wind", "atmosphere", "waterfall", "selale") || prefix("orman", "agac", "bitki", "yagmur", "nehir", "deniz", "ruzgar", "atmosfer")},
+		{"cinematic-lighting", matches("lighting", "light", "lights", "shadow", "exposure", "hdr", "hdri", "bloom", "lens", "cinematic", "photorealistic", "neon", "gunes", "sun", "sunlight") || prefix("isik", "golge", "pozlama", "sinematik", "fotogercekci")},
+	}
+	for _, spec := range specs {
+		if !spec.match {
+			continue
+		}
+		if body, ok := a.domainGuide(spec.name); ok && strings.TrimSpace(body) != "" {
+			guides = append(guides, domainGuide{name: spec.name, body: body})
+			if isBlenderGuide(spec.name) {
+				a.installGuideTools(spec.name)
+			}
+			if a.skillLoaded != nil {
+				a.skillLoaded(spec.name)
+			}
+		}
+	}
+	return guides
 }
 
 // domainGuidesForTurn decides which domain guides the turn carries. A
@@ -249,6 +307,8 @@ func withDomainGuides(messages []fantasy.Message, guides []domainGuide) []fantas
 			work, example = "Blender modelling", base+"references/; the Blender scripts are installed in "+blenderToolsDir+"/"
 		case g.name == cadGuide:
 			work, example = "CAD modelling", base+"assets/atlas_cad_check.py, installed in "+tools.CADToolsDir+"/"
+		case g.name == "scene-modeling" || g.name == "environment-art" || g.name == "cinematic-lighting":
+			work, example = "focused 3D work", base+"SKILL.md"
 		}
 		sb.WriteString("<expertise name=\"" + g.name + "\" source=\"" + base + "SKILL.md\" loaded=\"automatically, because this is " + work + "\">\n")
 		sb.WriteString(g.body)

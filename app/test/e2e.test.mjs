@@ -2425,20 +2425,33 @@ describe("the panel browser's features", () => {
     await expect.poll(() => tabTitles()).toEqual(["Jobs"]);
   });
 
-  test("the panel is laid out like the reference: header on one row, flush panel, tabs, popover, thread minimum", async () => {
+  test("the panel is laid out like the reference: header on one row, rounded card, tabs, popover, thread minimum", async () => {
     await openWorkChat();
     await page.click(toggle);
     await page.waitForSelector(".side-panel");
+    // The panel column glides open; let the layout settle before measuring it.
+    await expect.poll(async () => Math.round((await page.locator(".panel-slot").boundingBox()).width)).toBe(520);
     const head = await page.locator(".thread-head").boundingBox();
     const panelHead = await page.locator(".panel-head").boundingBox();
     expect(Math.round(head.y)).toBe(Math.round(panelHead.y));
     expect(Math.round(head.height)).toBe(Math.round(panelHead.height));
-    // No card around the panel: it runs to the window's edge, with a 1px divider.
+    // The panel is a borderless rounded card: no outline, rounded corners, a
+    // gutter below it, and a gap from the thread card to its left.
     const panel = await page.locator(".side-panel").boundingBox();
+    const card = await page.locator(".card").boundingBox();
     const win = await page.evaluate(() => ({ w: innerWidth, h: innerHeight }));
     expect(Math.round(panel.x + panel.width)).toBe(win.w);
-    expect(Math.round(panel.y + panel.height)).toBe(win.h);
-    expect(await page.locator(".side-panel").evaluate((el) => getComputedStyle(el).borderInlineStartWidth)).toBe("1px");
+    expect(Math.round(panel.y + panel.height)).toBe(win.h - 8);
+    expect(Math.round(panel.x - (card.x + card.width))).toBe(8);
+    const panelStyle = await page.locator(".side-panel").evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { shadow: s.boxShadow, border: s.borderTopWidth, radius: s.borderTopLeftRadius, radiusEnd: s.borderBottomRightRadius };
+    });
+    expect(panelStyle.shadow).toBe("none");
+    expect(panelStyle.border).toBe("0px");
+    expect(panelStyle.radius).toBe("10px");
+    expect(panelStyle.radiusEnd).toBe("10px");
+    expect(await page.locator(".card").evaluate((el) => getComputedStyle(el).boxShadow)).toBe("none");
     // A home with no tabs has only the + in its strip.
     expect(await page.locator(".ptab").count()).toBe(0);
     await page.click('.launch-row[data-tool="browser"]');

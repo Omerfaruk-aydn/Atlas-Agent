@@ -439,9 +439,8 @@ func (s *sceneEvidence) gaps() []string {
 		}
 		gaps = append(gaps, prefix+": the QA report fails "+strings.Join(parts, ", ")+"; fix them and report again")
 	}
-	if r := s.report; r != nil && !blender && r.seq >= s.lastEdit &&
-		(r.calls > threejsQABudgetCallsCap || r.triangles > threejsQABudgetTrisCap) {
-		gaps = append(gaps, fmt.Sprintf("3D evidence: the QA report renders %d draw calls / %d triangles, above the harness cap (%d calls / %d triangles); merge static meshes and instance repeats instead of raising the QA budget", r.calls, r.triangles, threejsQABudgetCallsCap, threejsQABudgetTrisCap))
+	if r := s.report; r != nil && !blender && r.seq >= s.lastEdit && r.calls > threejsQABudgetCallsCap {
+		gaps = append(gaps, fmt.Sprintf("3D evidence: the QA report renders %d draw calls, above the harness cap (%d calls); merge static meshes and instance repeats instead of raising the QA budget", r.calls, threejsQABudgetCallsCap))
 	}
 	shots := 0
 	for _, seq := range s.shots {
@@ -504,6 +503,9 @@ func (s *sceneEvidence) summary() string {
 		stale = " (taken before the last change)"
 	}
 	base := fmt.Sprintf("latest QA report %s%s; %d image(s), %d post-capture polish pass(es)", state, stale, len(s.shots), s.polishEdits)
+	if s.kind != sceneKindBlender && (s.report.calls != 0 || s.report.triangles != 0) {
+		base += fmt.Sprintf("; renderer: %d calls, %d triangles", s.report.calls, s.report.triangles)
+	}
 	if s.polishEdits > 0 && s.prePolishMetrics != nil && len(s.shotMetrics) > 0 {
 		latest := s.shotMetrics[len(s.shotMetrics)-1].metrics
 		_, delta := comparePolishDelta(*s.prePolishMetrics, latest)
@@ -529,7 +531,7 @@ func (a *sessionAgent) sceneGapLines(sessionID string) []string {
 // sceneReviewRubric is added to the reviewer's instructions for 3D work.
 const sceneReviewRubric = `This is 3D work (a three.js/WebGL scene, world or model). Act as a strict AAA Art Director and inspect the screenshots together across 5 axes (score mentally 1-10; fail if any axis is < 7/10):
 - 1. Silhouette & Form Realism: do hero structures read as crafted multi-layered silhouettes with chamfers, arches, and secondary structural detail, OR do they look like stacked primitive boxes/cylinders/cones ("toy / programmer art")? Are named architectural and landscape elements (gable roofs, dormers, bay windows, arcade, balustrade, tram stop, stepped cascade, pond, layered planting) actually built rather than implied?
-- 2. PBR Surface Depth & Named Effects: do materials show genuine micro-detail (matched normal/roughness/AO depth, weathered stone/metal/wood variation), OR flat uniform plastic/2D fillRect cartoons? Are the named effects placed on the correct surfaces (procedural wood grain, tile colour variation, brick offset/mortar, peeling paint, displacement cracks, splatted moss, alpha-cutout foliage, fractal branches, decals wrapped on curved surfaces, clearcoat specular streak, interior-mapped windows)? A close-up capture must prove them.
+- 2. PBR Surface Depth & Named Effects: inspect each visible material at close range under the scene's actual light. Check physical scale, UV seams and tiling, and metallic and roughness response; use maps appropriate to the surface rather than requiring an identical map set everywhere. Are requested effects placed on the correct surfaces? A close-up capture must prove them.
 - 3. Lighting, Reflections & Grounding: is there directional key light + cool fill + real outdoor sky reflections (not grey indoor RoomEnvironment) + contact shadows/AO grounding objects to terrain? Are atmosphere and water alive (atmospheric scattering horizon, volumetric haze, cloud shadows, planar reflection with ripple distortion, flow-map foam, caustics, mist, foam wake/ripples, emissive accents with thresholded bloom) without glow or fog hiding flat geometry?
 - 4. Composition & Completeness: foreground/midground/background depth, believable scale, clear focal hierarchy, and every element/state requested by the user visibly rendered in wide and close-up captures.
 - 5. Zero Defects: no blank/crushed-black/blown-out areas, no z-fighting, no floating or sunk objects, no stretched textures, no alpha-card sorting halos, no recursion/console errors from planar reflections, no reliance on heavy bloom/fog to hide missing geometry. Specifically reject: white/glowing window quads floating in a dark sky, bright concentric ripple circles painted on wet ground, flat crossed-plane plants, a huge uninterrupted textured wall filling the frame, a camera preset aimed at a blank wall, and a loading/splash or title HUD left over the canvas in the capture.

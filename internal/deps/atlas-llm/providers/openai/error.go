@@ -37,6 +37,9 @@ func toProviderErr(err error) error {
 		}
 
 		parseContextTooLargeError(message, providerErr)
+		if isOutputDataInspection(message) {
+			providerErr.TransientError = true
+		}
 
 		return providerErr
 	}
@@ -56,7 +59,10 @@ func toProviderErr(err error) error {
 // (`{"error": {"code", "message", "type"}}`) that arrives as an in-band
 // SSE event on stream failure.
 type streamErrorEnvelope struct {
-	Error struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	Type    string `json:"type"`
+	Error   struct {
 		Code    string `json:"code"`
 		Message string `json:"message"`
 		Type    string `json:"type"`
@@ -67,15 +73,26 @@ func toProviderErrFromStreamError(streamErr *ssestream.StreamError) *fantasy.Pro
 	var envelope streamErrorEnvelope
 	_ = json.Unmarshal(streamErr.Event.Data, &envelope) // best-effort; falls back to the raw message on parse failure.
 
-	errType := cmp.Or(envelope.Error.Type, envelope.Error.Code)
+	errType := cmp.Or(envelope.Error.Type, envelope.Error.Code, envelope.Type, envelope.Code)
+	message := cmp.Or(envelope.Error.Message, envelope.Message, streamErr.Message)
+	// Alibaba's data inspection can flag a sampled output after the stream
+	// has started ("Output data may contain inappropriate content."). The
+	// next sample usually succeeds, so retry it like a transient stream
+	// failure. Input-side inspection is deterministic and stays permanent.
+	transient := fantasy.TransientStreamErrorTypes[errType] || isOutputDataInspection(message)
 
 	return &fantasy.ProviderError{
 		Title:          "stream error",
-		Message:        cmp.Or(envelope.Error.Message, streamErr.Message),
+		Message:        message,
 		Cause:          streamErr,
 		ResponseBody:   streamErr.Event.Data,
-		TransientError: fantasy.TransientStreamErrorTypes[errType],
+		TransientError: transient,
 	}
+}
+
+func isOutputDataInspection(message string) bool {
+	m := strings.ToLower(strings.TrimSpace(message))
+	return strings.Contains(m, "output data may contain inappropriate content")
 }
 
 func parseContextTooLargeError(message string, providerErr *fantasy.ProviderError) {

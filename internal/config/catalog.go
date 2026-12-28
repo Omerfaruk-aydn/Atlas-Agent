@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	defaultCatalogTTLHours          = 24
+	defaultCatalogTTLHours          = 6
 	defaultCatalogTimeoutSeconds    = 8
 	defaultCatalogDiscoveryTTLHours = 12
 	catalogDiscoveryTimeout         = 5 * time.Second
@@ -28,7 +28,7 @@ const (
 type CatalogOptions struct {
 	URL               string `json:"url,omitempty" jsonschema:"description=Remote catalog document URL. Defaults to the Atlas-Agent repository catalog; the ATLAS_CATALOG_URL environment variable overrides it (set it to off to disable).,format=uri"`
 	DisableRemote     bool   `json:"disable_remote,omitempty" jsonschema:"description=Do not fetch the remote curated model catalog. Embedded metadata, the local overrides file and live provider discovery keep working.,default=false"`
-	TTLHours          int    `json:"ttl_hours,omitempty" jsonschema:"description=Hours a fetched remote catalog stays fresh before it is revalidated with the server. 0 uses the default of 24.,default=24,minimum=0"`
+	TTLHours          int    `json:"ttl_hours,omitempty" jsonschema:"description=Hours a fetched remote catalog stays fresh before it is revalidated with the server. 0 uses the default of 6.,default=6,minimum=0"`
 	TimeoutSeconds    int    `json:"timeout_seconds,omitempty" jsonschema:"description=Seconds to wait for one remote catalog fetch. 0 uses the default of 8.,default=8,minimum=0"`
 	DisableDiscovery  bool   `json:"disable_discovery,omitempty" jsonschema:"description=Do not query configured providers' model-listing endpoints to discover models that are missing from the catalog.,default=false"`
 	DiscoveryTTLHours int    `json:"discovery_ttl_hours,omitempty" jsonschema:"description=Hours a live provider model listing stays cached. 0 uses the default of 12.,default=12,minimum=0"`

@@ -6,7 +6,7 @@
 import type { ComponentType, ReactNode, SVGProps } from "react";
 import { t, type Key } from "../../lib/i18n";
 import { useKeys } from "../../lib/shortcuts";
-import { IconChat, IconJobs, IconSummary } from "../../primitives/icons";
+import { IconChatBubbles, IconJobs, IconLayers, IconReviewFile } from "../../primitives/icons";
 import { Kbd, Menu } from "../../primitives/ui";
 import { usePanel, type PanelTool } from "../../stores/panel";
 
@@ -14,43 +14,40 @@ type GlyphProps = SVGProps<SVGSVGElement>;
 
 function Glyph({ children, ...p }: GlyphProps & { children: ReactNode }) {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...p}>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...p}>
       {children}
     </svg>
   );
 }
 
-/** The review mark on OpenCode's grid: a plus over a rule. */
-const IconPanelReview = (p: GlyphProps) => (
-  <Glyph {...p}>
-    <path d="M8 3.5v6.5M4.25 6.75h7.5M4 12h8" />
-  </Glyph>
-);
-
+/** The launcher glyphs share Lucide's 24px grid and stroke, the same icon
+ *  family OpenCode draws: globe, square-terminal, folder; the review, side
+ *  chat, context and jobs marks come from the shared icon set. */
 const IconPanelGlobe = (p: GlyphProps) => (
   <Glyph {...p}>
-    <circle cx="8" cy="8" r="5.6" />
-    <ellipse cx="8" cy="8" rx="2.6" ry="5.6" />
-    <path d="M2.4 8h11.2" />
+    <circle cx="12" cy="12" r="10" />
+    <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+    <path d="M2 12h20" />
   </Glyph>
 );
 
 const IconPanelTerminal = (p: GlyphProps) => (
   <Glyph {...p}>
-    <rect x="2.75" y="2.75" width="10.5" height="10.5" rx="1" />
-    <path d="m5.25 6 1.75 1.75L5.25 9.5M8.75 9.75h2" />
+    <path d="m7 11 2-2-2-2" />
+    <path d="M11 13h4" />
+    <rect width="18" height="18" x="3" y="3" rx="2" />
   </Glyph>
 );
 
 const IconPanelFolder = (p: GlyphProps) => (
   <Glyph {...p}>
-    <path d="M2.5 4h3.2l1.5 1.75h6.3v6.75h-11z" />
+    <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
   </Glyph>
 );
 
 const IconPanelPlus = (p: GlyphProps) => (
   <Glyph {...p}>
-    <path d="M8 2.25v11.5M2.25 8h11.5" />
+    <path d="M5 12h14M12 5v14" />
   </Glyph>
 );
 
@@ -64,12 +61,12 @@ interface Launcher {
 }
 
 const LAUNCHERS: Launcher[] = [
-  { tool: "changes", label: "rv.title", shortcut: "rail1", icon: IconPanelReview },
+  { tool: "changes", label: "rv.title", shortcut: "rail1", icon: IconReviewFile },
   { tool: "browser", label: "panel.browser", shortcut: "railBrowser", icon: IconPanelGlobe },
   { tool: "terminal", label: "panel.terminal", shortcut: "railTerminal", icon: IconPanelTerminal },
   { tool: "files", label: "panel.file", shortcut: "rail2", icon: IconPanelFolder },
-  { tool: "side", label: "panel.side", shortcut: "railSide", icon: IconChat },
-  { tool: "context", label: "context.title", shortcut: "", icon: IconSummary },
+  { tool: "side", label: "panel.side", shortcut: "railSide", icon: IconChatBubbles },
+  { tool: "context", label: "context.title", shortcut: "", icon: IconLayers },
   { tool: "jobs", label: "rail.jobs", shortcut: "rail3", icon: IconJobs },
 ];
 

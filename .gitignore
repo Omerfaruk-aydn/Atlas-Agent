@@ -100,3 +100,7 @@ logs.zip
 logs2.zip
 logs2-out/
 *.log
+
+# Python bytecode caches generated when running the Blender asset scripts.
+__pycache__/
+*.pyc

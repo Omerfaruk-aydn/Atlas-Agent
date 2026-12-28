@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "asset_id": "barrel",
+  "source": {
+    "path": "atlas-dressing.blend",
+    "author": "Atlas",
+    "provenance": "generated-original"
+  },
+  "units": "meters",
+  "coordinate_system": "glTF Y-up",
+  "bounds": {
+    "min": [
+      -0.3540000021457672,
+      0.009999990463256836,
+      -0.3540000021457672
+    ],
+    "max": [
+      0.3540000021457672,
+      0.824999988079071,
+      0.3540000021457672
+    ]
+  },
+  "materials": [
+    "Oxidized iron",
+    "Weathered timber"
+  ],
+  "budgets": {
+    "max_triangles": 200000,
+    "max_bytes": 50000000,
+    "max_dimension_meters": 100.0
+  },
+  "lods": [
+    {
+      "level": 0,
+      "file": "barrel-lod0.glb",
+      "ratio": 1.0,
+      "triangles": 744,
+      "vertices": 384,
+      "bytes": 42720
+    },
+    {
+      "level": 1,
+      "file": "barrel-lod1.glb",
+      "ratio": 0.5,
+      "triangles": 372,
+      "vertices": 198,
+      "bytes": 28696
+    },
+    {
+      "level": 2,
+      "file": "barrel-lod2.glb",
+      "ratio": 0.25,
+      "triangles": 180,
+      "vertices": 102,
+      "bytes": 18172
+    }
+  ]
+}

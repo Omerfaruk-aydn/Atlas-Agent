@@ -1339,7 +1339,10 @@ func (c *coordinator) assembleTools(ctx context.Context, agent config.Agent, isS
 		tools.NewSessionSearchTool(c.messages),
 		tools.NewSessionReadTool(c.sessions, c.messages, tools.GetSessionFromContext),
 		tools.NewRecallTool(c.messages, tools.GetSessionFromContext),
-		tools.NewSkillManageTool(skillDirs(c.cfg), c.allSkills, c.permissions),
+		tools.NewSkillManageTool(skillDirs(c.cfg), c.allSkills, c.permissions, func() bool {
+			_, ok := c.domainGuide(blenderGuide)
+			return ok
+		}),
 		tools.NewUsageTool(c.sessions, c.cfg.Config().Options.MaxSessionCost, c.engineering),
 		tools.NewSourcegraphTool(nil),
 		tools.NewTodosTool(c.sessions),

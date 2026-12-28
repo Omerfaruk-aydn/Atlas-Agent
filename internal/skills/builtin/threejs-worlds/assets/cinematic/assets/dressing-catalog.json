@@ -1,0 +1,1 @@
+{"schema_version":1,"assets":[{"id":"crate","manifest":"crate/manifest.json","radius":0.51,"anchor":[0,0,0],"role":"grain storage crate"},{"id":"barrel","manifest":"barrel/manifest.json","radius":0.36,"anchor":[0,0.01,0],"role":"water or grain barrel"}]}

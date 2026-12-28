@@ -29,7 +29,7 @@ func TestCatalogOptionResolution(t *testing.T) {
 	cfg := &Config{Options: &Options{}}
 	require.Empty(t, cfg.CatalogRemoteURL(), "tests never contact the network by default")
 	require.False(t, cfg.CatalogDiscoveryEnabled(), "test binaries do not probe providers by default")
-	require.Equal(t, 24*time.Hour, cfg.catalogTTL())
+	require.Equal(t, 6*time.Hour, cfg.catalogTTL())
 	require.Equal(t, 8*time.Second, cfg.catalogTimeout())
 	require.Equal(t, 12*time.Hour, cfg.catalogDiscoveryTTL())
 	require.Equal(t, filepath.Join(globalDir, "catalog"), CatalogCacheDir())

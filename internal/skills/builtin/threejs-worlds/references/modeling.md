@@ -142,10 +142,9 @@ gets base/body/crown with setbacks and ledges.
    pierce visible surfaces.
 4. Fix, recapture the same views, keep the better version.
 
-Detail targets for a hero model at close-up: 30-200 parts, 20k-200k
-triangles, at least 3 material roles plus a surface-mapped one, every
-secondary part explained by function. A background model: 5-30 parts,
-under 5k triangles, instanced.
+Detail should suit the requested camera and object: each secondary part
+should explain a function, and repeated background models can be instanced.
+Report triangle counts; apply a numerical limit only if the brief specifies one.
 
 ## 7. Common geometry bugs
 

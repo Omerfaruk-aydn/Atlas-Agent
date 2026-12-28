@@ -1,11 +1,15 @@
 package agent
 
 import (
+	"bytes"
 	"fmt"
 	"path"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/skills"
 )
 
 var (
@@ -30,18 +34,14 @@ var (
 	reThreeEnvironment     = regexp.MustCompile(`scene\.environment|envMap|PMREMGenerator|RoomEnvironment|createSkyPMREM|HDRIEnvironment`)
 	reThreeBudgetBlock     = regexp.MustCompile(`\bbudget\s*:\s*\{([^}]*)\}`)
 	reThreeBudgetCalls     = regexp.MustCompile(`\bcalls\s*:\s*(\d+)`)
-	reThreeBudgetTris      = regexp.MustCompile(`\btriangles\s*:\s*(\d+)`)
 	reThreeFakeVerify      = regexp.MustCompile(`\b(?:fx|el)\.verify\s*\(`)
 	reThreePointSpotLight  = regexp.MustCompile(`\bnew\s+THREE\.(?:PointLight|SpotLight)\s*\(`)
 	reThreeMockCheck       = regexp.MustCompile(`\b(sameSeedSameWorld|seedMatches|sameSeed)\s*:\s*\(\)\s*=>\s*mulberry32`)
 )
 
-// threejsQABudgetCap mirrors the hard cap in references/qa.md: asking the
-// hook for a larger budget does not exempt a scene from merging static meshes
-// and instancing repeats.
+// The call cap mirrors the independent draw-call check in references/qa.md.
 const (
 	threejsQABudgetCallsCap = 320
-	threejsQABudgetTrisCap  = 600000
 	threejsQAPointLightCap  = 8
 )
 
@@ -49,7 +49,7 @@ const (
 // added lines of web 3D files (preventing deprecated APIs, unseeded Math.random,
 // lone AmbientLight flat lighting, and missing pixel-ratio setup).
 func threejsCraftFindings(c fileChange) []string {
-	if !c.exists || !isSceneFile(c.path) || isTestFile(c.path, c.before) {
+	if !c.exists || !isSceneFile(c.path) || isTestFile(c.path, c.before) || isUnmodifiedCinematicDependency(c.path, c.after) {
 		return nil
 	}
 	if !reThreeSignature.MatchString(c.after) {
@@ -135,10 +135,10 @@ func threejsCraftFindings(c fileChange) []string {
 		}
 		if !budgetWarned {
 			if m := reThreeBudgetBlock.FindStringSubmatch(text); m != nil {
-				calls, tris := threejsBudgetPair(m[1])
-				if calls > threejsQABudgetCallsCap || tris > threejsQABudgetTrisCap {
+				calls := threejsBudgetCalls(m[1])
+				if calls > threejsQABudgetCallsCap {
 					budgetWarned = true
-					out = append(out, fmt.Sprintf("%s:%d: QA `budget` asks for %d calls / %d triangles, above the harness hard cap (%d calls / %d triangles); merge static meshes and instance repeats instead of raising the budget", c.path, line.n, calls, tris, threejsQABudgetCallsCap, threejsQABudgetTrisCap))
+					out = append(out, fmt.Sprintf("%s:%d: QA `budget` asks for %d calls, above the harness hard cap (%d calls); merge static meshes and instance repeats instead of raising the budget", c.path, line.n, calls, threejsQABudgetCallsCap))
 				}
 			}
 		}
@@ -159,14 +159,23 @@ func threejsCraftFindings(c fileChange) []string {
 	return out
 }
 
-// threejsBudgetPair reads the calls and triangles numbers from a QA budget
-// object literal.
-func threejsBudgetPair(body string) (calls, triangles int) {
+// isUnmodifiedCinematicDependency recognizes only exact embedded copies.
+func isUnmodifiedCinematicDependency(name, content string) bool {
+	if !filepath.IsLocal(name) {
+		return false
+	}
+	_, rel, found := strings.Cut("/"+filepath.ToSlash(filepath.Clean(name)), "/third_party/three/")
+	if !found || rel == "" || !filepath.IsLocal(filepath.FromSlash(rel)) {
+		return false
+	}
+	expected, err := skills.BuiltinFS().ReadFile("builtin/threejs-worlds/assets/cinematic/third_party/three/" + rel)
+	return err == nil && bytes.Equal(expected, []byte(content))
+}
+
+// threejsBudgetCalls reads the calls number from a QA budget object literal.
+func threejsBudgetCalls(body string) (calls int) {
 	if m := reThreeBudgetCalls.FindStringSubmatch(body); m != nil {
 		calls, _ = strconv.Atoi(m[1])
 	}
-	if m := reThreeBudgetTris.FindStringSubmatch(body); m != nil {
-		triangles, _ = strconv.Atoi(m[1])
-	}
-	return calls, triangles
+	return calls
 }

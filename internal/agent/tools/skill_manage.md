@@ -9,6 +9,8 @@ Use this when you have just worked out something the next session would otherwis
 
 `action`:
 
+- `export-cinematic` — copy the embedded Three.js cinematic package to a new project directory. Use `scope: "project"`, `name: "threejs-worlds"`, and `dest` as a relative path whose parent already exists. When the Blender modeling skill is active, this also exports the Blender asset pipeline, normal baker and PBR material tool into `blender/`. Existing targets are never overwritten. The operation requests permission.
+
 - `create` — write a new skill. Fails if one of that name already exists.
 - `update` — rewrite an existing one. Pass the full new instructions.
 - `patch` — swap one piece of text in an existing skill's instructions for another, leaving the rest untouched. `old` must appear exactly once; include enough surrounding text to make it unique. Prefer this over `update` when only part of a skill needs to change.

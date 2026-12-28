@@ -1290,14 +1290,6 @@
 
 /* The tab strip follows the oc-2 theme: 28 tall tabs with no dividers, the
    active one on bg-layer-02. */
-.side-panel[data-work] {
-  background: #161616;
-  border-inline-start-color: rgb(255 255 255 / 0.1);
-}
-:root[data-color-scheme="light"] .side-panel[data-work] {
-  background: #ffffff;
-  border-inline-start-color: rgb(0 0 0 / 0.1);
-}
 .side-panel .panel-head {
   border-block-end-color: var(--atlas-line-1);
 }

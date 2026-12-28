@@ -35,6 +35,7 @@ func memoryStore(cfg *config.ConfigStore) *memory.Store {
 // configuration.
 func skillDirs(cfg *config.ConfigStore) tools.SkillDirs {
 	return tools.SkillDirs{
+		Root:    cfg.WorkingDir(),
 		Project: filepath.Join(cfg.WorkingDir(), ".atlas", "skills"),
 		User:    filepath.Join(home.Config(), "atlas", "skills"),
 	}

@@ -56,6 +56,32 @@ func TestCLIEvents(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "hello", result.text)
 	require.EqualValues(t, 12, result.usage.TotalTokens)
+
+	// A rejected native tool call ends its step with reason tool-calls and
+	// the CLI continues to a final step. The earlier prose is discarded and
+	// the final answer plus both steps' usage are kept.
+	result, err = parseEvents(strings.NewReader(
+		"{\"type\":\"step_start\"}\n" +
+			"{\"type\":\"text\",\"part\":{\"text\":\"Let me try a shell.\"}}\n" +
+			"{\"type\":\"tool_use\"}\n" +
+			"{\"type\":\"step_finish\",\"part\":{\"reason\":\"tool-calls\",\"tokens\":{\"input\":5,\"output\":1,\"total\":6}}}\n" +
+			"{\"type\":\"step_start\"}\n" +
+			"{\"type\":\"text\",\"part\":{\"text\":\"final answer\"}}\n" +
+			"{\"type\":\"step_finish\",\"part\":{\"reason\":\"stop\",\"tokens\":{\"input\":10,\"output\":2,\"total\":12}}}\n",
+	))
+	require.NoError(t, err)
+	require.Equal(t, "final answer", result.text)
+	require.EqualValues(t, 18, result.usage.TotalTokens)
+	require.EqualValues(t, 15, result.usage.InputTokens)
+	require.EqualValues(t, 3, result.usage.OutputTokens)
+
+	// A stream that only attempts native tools reports the dedicated
+	// message instead of a generic incomplete response.
+	_, err = parseEvents(strings.NewReader(
+		"{\"type\":\"tool_use\"}\n{\"type\":\"step_finish\",\"part\":{\"reason\":\"tool-calls\"}}\n",
+	))
+	require.ErrorContains(t, err, "requested OpenCode's native tool")
+
 	for _, events := range []string{`{"type":"tool_use"}`, `{"type":"error","error":{"message":"denied"}}`, `{"type":"text","part":{"text":"partial"}}`, `not-json`, `{"type":"step_finish","part":{"reason":"length"}}`} {
 		_, err := parseEvents(strings.NewReader(events))
 		require.Error(t, err)

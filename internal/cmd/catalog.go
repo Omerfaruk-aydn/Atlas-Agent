@@ -74,13 +74,16 @@ var catalogStatusCmd = &cobra.Command{
 			Error      string         `json:"error,omitempty"`
 		}
 		type report struct {
-			EmbeddedProviders int                     `json:"embedded_providers"`
-			EmbeddedModels    int                     `json:"embedded_models"`
-			RemoteURL         string                  `json:"remote_url,omitempty"`
-			Meta              modelcatalog.RemoteMeta `json:"remote_meta,omitempty"`
-			RemoteCache       sourceStatus            `json:"remote_cache"`
-			Overrides         sourceStatus            `json:"overrides"`
-			Discovered        discoveredStatus        `json:"discovered"`
+			EmbeddedProviders int                       `json:"embedded_providers"`
+			EmbeddedModels    int                       `json:"embedded_models"`
+			RemoteURL         string                    `json:"remote_url,omitempty"`
+			UpstreamURL       string                    `json:"upstream_url,omitempty"`
+			Meta              modelcatalog.RemoteMeta   `json:"remote_meta,omitempty"`
+			UpstreamMeta      modelcatalog.UpstreamMeta `json:"upstream_meta,omitempty"`
+			RemoteCache       sourceStatus              `json:"remote_cache"`
+			UpstreamCache     sourceStatus              `json:"upstream_cache"`
+			Overrides         sourceStatus              `json:"overrides"`
+			Discovered        discoveredStatus          `json:"discovered"`
 		}
 
 		embeddedProviders := embedded.GetAll()
@@ -96,7 +99,9 @@ var catalogStatusCmd = &cobra.Command{
 		} else {
 			rep.RemoteURL = catalogRemoteURLFromEnv()
 		}
+		rep.UpstreamURL = catalogUpstreamURLFromEnv()
 		rep.Meta = modelcatalog.LoadRemoteMeta(dir)
+		rep.UpstreamMeta = modelcatalog.LoadUpstreamMeta(dir)
 
 		rep.RemoteCache = sourceStatus{Path: filepath.Join(dir, modelcatalog.RemoteFileName)}
 		if doc, _, ok := modelcatalog.LoadCachedRemoteDocument(dir); ok {
@@ -104,6 +109,14 @@ var catalogStatusCmd = &cobra.Command{
 			rep.RemoteCache.Providers = len(doc.Providers)
 			rep.RemoteCache.Models = documentModelCount(doc)
 			rep.RemoteCache.Revision = doc.Revision
+		}
+		rep.UpstreamCache = sourceStatus{Path: filepath.Join(dir, modelcatalog.UpstreamFileName)}
+		if providers, _, ok := modelcatalog.LoadCachedUpstream(dir); ok {
+			rep.UpstreamCache.Present = true
+			rep.UpstreamCache.Providers = len(providers)
+			for _, p := range providers {
+				rep.UpstreamCache.Models += len(p.Models)
+			}
 		}
 
 		rep.Overrides = sourceStatus{Path: filepath.Join(dir, modelcatalog.OverridesFileName)}
@@ -150,6 +163,21 @@ var catalogStatusCmd = &cobra.Command{
 		}
 		if rep.Meta.LastError != "" {
 			fmt.Fprintf(out, "  last error: %s\n", rep.Meta.LastError)
+		}
+		if rep.UpstreamURL != "" {
+			fmt.Fprintf(out, "Upstream metadata: %s\n", rep.UpstreamURL)
+			if rep.UpstreamCache.Present {
+				fmt.Fprintf(out, "  cached: %d providers, %d models", rep.UpstreamCache.Providers, rep.UpstreamCache.Models)
+				if !rep.UpstreamMeta.FetchedAt.IsZero() {
+					fmt.Fprintf(out, ", fetched %s", rep.UpstreamMeta.FetchedAt.Local().Format(time.RFC3339))
+				}
+				fmt.Fprintln(out)
+			} else {
+				fmt.Fprintln(out, "  cached: none")
+			}
+			if rep.UpstreamMeta.LastError != "" {
+				fmt.Fprintf(out, "  last error: %s\n", rep.UpstreamMeta.LastError)
+			}
 		}
 		fmt.Fprintf(out, "Local overrides:  %s", rep.Overrides.Path)
 		if rep.Overrides.Present {
@@ -200,11 +228,30 @@ var catalogRefreshCmd = &cobra.Command{
 			timeoutSeconds = 15
 		}
 		dir := config.CatalogCacheDir()
+		timeout := time.Duration(timeoutSeconds) * time.Second
+		if upstreamURL := catalogUpstreamURLFromEnv(); upstreamURL != "" {
+			providers, meta, status, err := modelcatalog.SyncUpstream(cmd.Context(), modelcatalog.UpstreamSyncOptions{
+				URL:     upstreamURL,
+				Dir:     dir,
+				Force:   true,
+				Timeout: max(timeout, modelcatalog.DefaultUpstreamTimeout),
+			})
+			if err != nil {
+				fmt.Fprintf(cmd.ErrOrStderr(), "warning: upstream metadata refresh failed (status: %s): %v\n", status, err)
+			} else {
+				models := 0
+				for _, p := range providers {
+					models += len(p.Models)
+				}
+				fmt.Fprintf(cmd.OutOrStdout(), "Upstream metadata %s: %s\nproviders: %d, models: %d, fetched: %s\ncache: %s\n",
+					status, upstreamURL, len(providers), models, meta.FetchedAt.Local().Format(time.RFC3339), filepath.Join(dir, modelcatalog.UpstreamFileName))
+			}
+		}
 		doc, meta, status, err := modelcatalog.SyncRemote(cmd.Context(), modelcatalog.RemoteOptions{
 			URL:     url,
 			Dir:     dir,
 			Force:   true,
-			Timeout: time.Duration(timeoutSeconds) * time.Second,
+			Timeout: timeout,
 		})
 		if err != nil {
 			return err
@@ -522,6 +569,28 @@ func catalogRemoteURLFromEnv() string {
 		}
 	}
 	return modelcatalog.DefaultRemoteURL
+}
+
+func catalogUpstreamURLFromEnv() string {
+	raw, ok := os.LookupEnv("ATLAS_CATALOG_UPSTREAM_URL")
+	if ok {
+		raw = strings.TrimSpace(raw)
+		switch strings.ToLower(raw) {
+		case "off", "none", "false", "0":
+			return ""
+		case "":
+			// Unset behaves like the default.
+		default:
+			return raw
+		}
+	}
+	if raw, ok := os.LookupEnv("ATLAS_CATALOG_URL"); ok {
+		switch strings.ToLower(strings.TrimSpace(raw)) {
+		case "off", "none", "false", "0":
+			return ""
+		}
+	}
+	return modelcatalog.DefaultUpstreamURL
 }
 
 func documentModelCount(doc modelcatalog.Document) int {

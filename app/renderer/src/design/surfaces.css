@@ -737,10 +737,12 @@
 /* Layout with the side panel */
 .card { display: flex; flex-direction: column; }
 .card-content { flex: 1; min-inline-size: 0; min-block-size: 0; }
-/* The slot opens and closes like a door; the panel inside keeps its size and stays put. */
-.panel-slot { min-inline-size: 0; overflow: hidden; display: flex; justify-content: flex-end; }
+/* The slot opens and closes like a door; the panel inside keeps its size and
+   stays put. The bottom gutter matches the thread card's so the rounded panel
+   card floats above the window edge. */
+.panel-slot { min-inline-size: 0; overflow: hidden; display: flex; justify-content: flex-end; padding-block-end: var(--atlas-window-gutter); }
 /* Expanded, the panel covers the whole window under the title bar, sidebar included. */
-.body[data-expanded] .panel-slot { position: absolute; inset: 0; z-index: 20; background: var(--atlas-surface); }
+.body[data-expanded] .panel-slot { position: absolute; inset: 0; z-index: 20; background: var(--atlas-surface); padding-block-end: 0; }
 .body[data-expanded] .side-panel { inline-size: 100%; }
 .card-full > * { flex: 1; }
 .card > .collapse { flex: none; }
@@ -862,7 +864,8 @@
   .body[data-panel="open"] { --pc: 0px; }
   .body[data-panel="open"] .card { margin-inline-end: var(--atlas-window-gutter); }
   /* On a narrow window the panel is a sheet over the thread: it slides, it does not resize. */
-  .panel-slot { position: absolute; inset-block: 0; inset-inline-end: 0; inline-size: var(--pc-open); z-index: 5; background: var(--atlas-surface); box-shadow: var(--atlas-shadow-floating); transform: translateX(100%); visibility: hidden; transition: transform var(--atlas-dur-move-out) var(--atlas-ease-exit), visibility 0s linear var(--atlas-dur-move-out); }
+  .panel-slot { position: absolute; inset-block: 0 var(--atlas-window-gutter); inset-inline-end: 0; inline-size: var(--pc-open); z-index: 5; padding-block-end: 0; background: transparent; transform: translateX(100%); visibility: hidden; transition: transform var(--atlas-dur-move-out) var(--atlas-ease-exit), visibility 0s linear var(--atlas-dur-move-out); }
+  .panel-slot .side-panel { box-shadow: var(--atlas-shadow-floating); }
   .body[data-panel="open"] .panel-slot { transform: none; visibility: visible; transition: transform var(--atlas-dur-move) var(--atlas-ease-move), visibility 0s; }
   .body[data-expanded] .panel-slot { inline-size: 100%; }
 }

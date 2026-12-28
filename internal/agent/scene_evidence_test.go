@@ -117,6 +117,21 @@ func TestSceneEvidenceRejectsOverBudgetQAReport(t *testing.T) {
 	require.Equal(t, 12, r.calls)
 }
 
+func TestSceneEvidenceAllowsHighTriangleCountsButRejectsOtherFailures(t *testing.T) {
+	t.Parallel()
+	l := &evaluatorLedger{noImages: true}
+	l.scene.active = true
+	l.record([]fantasy.StepResult{sceneStep(writeCall("index.html"))})
+	report := `{"atlas3d":1,"ok":true,"failed":[],"renderer":{"calls":12,"triangles":1200000}}`
+	l.record([]fantasy.StepResult{sceneStep(evalCall(report), shotCall()), sceneStep(shotCall())})
+	require.Empty(t, l.scene.gaps())
+	require.Equal(t, 1200000, l.scene.report.triangles)
+	require.Contains(t, l.scene.summary(), "1200000 triangles")
+	failed := `{"atlas3d":1,"ok":false,"failed":["budget"],"details":{"budget":"explicit triangle budget exceeded"},"renderer":{"calls":12,"triangles":1200000}}`
+	l.record([]fantasy.StepResult{sceneStep(evalCall(failed))})
+	require.Contains(t, strings.Join(l.scene.gaps(), "\n"), "explicit triangle budget exceeded")
+}
+
 func TestSceneEvidenceIsInactiveOutsideThreeDWork(t *testing.T) {
 	t.Parallel()
 	l := &evaluatorLedger{noImages: true}

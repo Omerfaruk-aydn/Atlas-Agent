@@ -8,8 +8,7 @@ import type { BrowserSettings } from "../../api/types";
 import { blurGuest } from "./webviews";
 import { clampWidth, PANEL_DEFAULT, PANEL_MIN, setSearchEngine, type PanelTab } from "../../lib/panel";
 import { allChords, useKeys } from "../../lib/shortcuts";
-import { IconChat, IconClose, IconFolder, IconHistory, IconJobs, IconKey2, IconMapPin, IconMultitask, IconPanelRight, IconPuzzle, IconGear, IconPen, IconSummary, IconTerminal } from "../../primitives/icons";
-import { IconReview } from "./work/icons";
+import { IconChatBubbles, IconClose, IconFolder, IconHistory, IconJobs, IconKey2, IconLayers, IconMapPin, IconMultitask, IconPanelRight, IconPuzzle, IconGear, IconPen, IconReviewFile, IconTerminal } from "../../primitives/icons";
 import { useChanges } from "../../stores/changes";
 import { Tip } from "../../primitives/ui";
 import { useApp } from "../../stores/app";
@@ -73,7 +72,7 @@ function TabIcon({ tab }: { tab: PanelTab }) {
     case "web":
       return <SiteFavicon src={live?.favicon} />;
     case "changes":
-      return <IconReview />;
+      return <IconReviewFile />;
     case "files":
       return <IconFolder />;
     case "jobs":
@@ -83,9 +82,9 @@ function TabIcon({ tab }: { tab: PanelTab }) {
     case "swarm":
       return <IconMultitask />;
     case "context":
-      return <IconSummary />;
+      return <IconLayers />;
     case "side":
-      return <IconChat />;
+      return <IconChatBubbles />;
     case "history":
       return <IconHistory />;
     case "passwords":

@@ -7,9 +7,8 @@ import (
 )
 
 // The 3D guide is sent with every request of a 3D session, so its body must
-// stay small; the detail lives in files it names, read on demand. It ships as
-// markdown only: the model writes its helpers inline from the recipes.
-func TestThreeJSWorldsSkillIsMarkdownOnly(t *testing.T) {
+// stay small; the detail lives in files it names, read on demand.
+func TestThreeJSWorldsSkill(t *testing.T) {
 	t.Parallel()
 	var skill *Skill
 	for _, s := range DiscoverBuiltin() {
@@ -34,11 +33,7 @@ func TestThreeJSWorldsSkillIsMarkdownOnly(t *testing.T) {
 		require.NotEmpty(t, data, name)
 	}
 
-	entries, err := BuiltinFS().ReadDir("builtin/threejs-worlds")
-	require.NoError(t, err)
-	for _, e := range entries {
-		require.NotEqual(t, "assets", e.Name(), "the 3D guide ships markdown only")
-	}
+	require.Contains(t, skill.Instructions, "export-cinematic")
 
 	// The QA report protocol the completion gate parses must stay documented.
 	qa, err := BuiltinFS().ReadFile("builtin/threejs-worlds/references/qa.md")

@@ -313,12 +313,26 @@ func parseEvents(reader io.Reader) (cliResult, error) {
 		case "error":
 			return cliResult{}, fmt.Errorf("opencode-cli: OpenCode returned an error: %s", event.Error)
 		case "step_finish":
-			if event.Part.Reason != "stop" {
+			t := event.Part.Tokens
+			result.usage.InputTokens += t.Input
+			result.usage.OutputTokens += t.Output
+			result.usage.TotalTokens += t.Total
+			result.usage.ReasoningTokens += t.Reasoning
+			result.usage.CacheReadTokens += t.Cache.Read
+			result.usage.CacheCreationTokens += t.Cache.Write
+			switch event.Part.Reason {
+			case "stop":
+				finished = true
+			case "tool-calls":
+				// The model asked for one of OpenCode's own tools, which the
+				// ask-permission bridge rejects. The CLI takes another step
+				// after the denial, so this is not the end of the turn; drop
+				// the pre-tool prose and keep reading until the final answer.
+				nativeTool = true
+				text.Reset()
+			default:
 				return cliResult{}, fmt.Errorf("opencode-cli: incomplete model response (%s)", event.Part.Reason)
 			}
-			finished = true
-			t := event.Part.Tokens
-			result.usage = fantasy.Usage{InputTokens: t.Input, OutputTokens: t.Output, TotalTokens: t.Total, ReasoningTokens: t.Reasoning, CacheReadTokens: t.Cache.Read, CacheCreationTokens: t.Cache.Write}
 		case "step_start":
 			// 2.x emits step_start/text and no step_finish on a plain
 			// reply (usage stays zero there). Remember the step began

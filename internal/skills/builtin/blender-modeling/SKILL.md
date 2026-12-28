@@ -212,3 +212,145 @@ channel meanings, ORM packing, normal convention, UV/texel density, baking
 diagnosis, finish layers, lookdev rigs and three-view review),
 `references/export-qa.md` (scene organization, LOD/budgets, collision,
 export presets and round-trip verification).
+
+## Reusable GLB asset pipeline
+
+`assets/atlas_asset_pipeline.py` converts an existing `.blend` collection or
+mesh object, or an imported `.glb` object, to independent GLB LOD files and a
+JSON manifest. Blender 4.2+ is required. Use an empty output path: the pipeline
+never overwrites an existing target, and it does not save the source scene.
+
+```sh
+blender --background --python-exit-code 1 --python assets/atlas_asset_pipeline.py -- \
+  --source model.blend --collection HeroAsset --output dist/hero \
+  --asset-id hero --author "Source author" --license "SPDX license identifier"
+```
+
+Use `--object NAME` instead of `--collection NAME` to select one mesh. For an
+original generated asset, use `--license generated-original`; supply accurate
+source and licensing information for third-party assets. `--ratios 1,0.5,0.25`
+sets strictly decreasing LOD ratios. `--bevel 0.005` and `--weighted-normals`
+are optional; existing modifiers are evaluated. Missing UV maps are generated
+with Smart UV Project. Materials must be assigned and scale must be nonzero.
+An explicitly supplied `--max-triangles`, and `--max-bytes` and `--max-dimension`, fail the build on budget
+violations. Bounds are in meters in glTF Y-up coordinates. GLB filenames are
+relative to `manifest.json`; source path records the original basename and is
+not automatically copied. For reproducible packaging, include the source file
+and its license separately. Review appearance, topology, textures, and LOD
+silhouettes in Blender; automated budgets cannot establish visual quality.
+
+The original water wheel source generator is `assets/atlas_water_wheel_source.py`.
+It creates a `.blend` at the path passed after `--`; preserve that file when
+running the conversion pipeline.
+
+### High-to-low normal baking
+
+Create overlapping, aligned high- and low-poly mesh objects in a `.blend`;
+the low mesh needs an active UV map and Principled materials. Bake on CPU:
+
+```sh
+blender --background --python-exit-code 1 --python assets/atlas_normal_bake.py -- \
+  --source source.blend --high High --low Low --output dist/baked \
+  --size 1024 --cage-distance 0.05 --ray-distance 0
+```
+
+Distances are in Blender scene units. The cage extrusion and maximum ray
+distance need tuning to the geometry; zero ray distance lets Blender use its
+unlimited default. Output includes `normal.png`, a `baked.blend` with the map
+packed and connected as Non-Color through a Normal Map node, and `baked.glb`
+with the low mesh and embedded normal texture. The source is not saved and an
+existing output directory is rejected. Bake success alone does not establish
+that every ray hit the intended surface: inspect the image and seams. For a
+reproducible example, create a source with `assets/atlas_bake_fixture.py` and
+pass the resulting file to the command above.
+
+### Procedural UV wood and metal
+
+`atlas_pbr_materials.py` makes reusable UV image materials for existing mesh
+objects. It writes six PNG maps, packs them into a new `.blend`, and leaves the
+source untouched. Every mesh using a selected material needs an active UV map;
+orient UV islands along the timber direction before use. Repeat the material
+flags to apply one shared map set to multiple named materials:
+
+```sh
+blender --background --python-exit-code 1 --python assets/atlas_pbr_materials.py -- \
+  source.blend textured.blend textures --wood-material "Oak" \
+  --wood-material "Oak beams" --metal-material "Iron"
+```
+
+The destination blend and texture directory must not exist. Albedo is sRGB;
+roughness and tangent-space normal maps are Non-Color. Feed the resulting blend
+into `atlas_asset_pipeline.py` to create GLBs with packed textures. These are
+procedural materials: inspect UV direction, tiling, and visual fidelity in the
+actual scene, especially where end grain and weathering need authored detail.
+
+### Native Blender modeling pipeline
+
+`atlas_modeling.py` copies a named mesh from a `.blend` or `.glb` and writes a
+new `.blend` and sibling JSON report. It never saves the input and refuses an
+existing output or report. Image resources are packed in the output. Existing
+objects are preserved in the new scene; the selected source object is hidden.
+For example:
+
+```sh
+blender --background --python-exit-code 1 --python assets/atlas_modeling.py -- \
+  --source input.blend --object Body --output modeled.blend \
+  --voxel-size 0.03 --smooth-iterations 3 --detail 0.005 \
+  --quadriflow 3000 --uv --bevel 0.002 --weighted-normals --subdivision 1
+```
+
+The operations are optional and run in this order: voxel remesh, mesh smoothing,
+noise-based normal displacement, QuadriFlow, nearest-surface shrinkwrap to a
+hidden copy of the sculpted mesh, smart UV, bevel, weighted normals, and
+subdivision. Remesh, smoothing, detail and QuadriFlow change the copied mesh;
+projection, bevel, weighted normals and subdivision remain modifiers. QuadriFlow
+requires a suitable manifold input and is not guaranteed to hit the target
+face count; inspect topology and projection artifacts. Voxel size, detail and
+bevel use Blender scene units. Higher subdivision levels and small voxel sizes
+can consume substantial memory.
+
+Add `--scatter-object MeshName --scatter-density 2 --scatter-seed 7` to append a
+saved Geometry Nodes network. It distributes points on the modeled surface,
+instances the named mesh with surface-aligned rotation, realizes instances and
+joins them to the surface. Density is points per square Blender unit; a fixed
+seed makes placement repeatable. The source instance object remains in the
+scene, so place or hide it as appropriate. Geometry Nodes and other modifiers
+remain editable after reopening. The report records operation parameters and
+before/after evaluated geometry statistics. Use the resulting object name from
+the report as `--object` for `atlas_asset_pipeline.py` when exporting LODs.
+Run `test_modeling.py` with `ATLAS_BLENDER` set to the executable to verify
+QuadriFlow, UV, projection, persistent nodes, GLB input and overwrite protection.
+
+### Additional baked maps
+
+The normal-bake command remains normal-only by default. To bake high-poly
+material color and ambient occlusion as well, add
+`--maps normal,albedo,ao --samples 32`. Color uses an unlit diffuse color pass
+and sRGB storage; AO and tangent normals use Non-Color data. All requested PNGs
+are packed in the new blend and embedded in the exported GLB. AO is connected
+to the glTF material output's Occlusion input. Source geometry and materials
+are left untouched. Cycles selected-to-active rays and AO may require different
+cage and ray distances for each asset; check the output for misses and seams.
+`atlas_bake_maps_fixture.py` and `test_bake_maps.py` provide a reproducible
+high/low fixture and numerical Cycles verification.
+
+### Photogrammetry
+
+For calibrated multi-view capture and reconstruction requirements, installation,
+commands and limitations, read [photogrammetry.md](assets/photogrammetry.md).
+
+### River rock variants
+
+Run `blender --background --python-exit-code 1 --python assets/atlas_river_rocks.py -- --output dist/river-rocks --seed 1729 --variants 3`. The output directory must not exist. The command generates deterministic stratified and eroded meshes, UVs, packed procedural stone albedo, roughness and tangent normal maps, GLBs and a JSON budget manifest. Inspect silhouettes, UV seams and material appearance in the destination scene; these maps are procedural rather than scan-derived.
+
+
+
+### Heritage mill house
+
+`atlas_heritage_mill.py --output dist/heritage-mill --seed 42 --scale 1`, run
+through Blender's `--background --python-exit-code 1 --python ... --`, creates
+an original timber-framed house as a separate GLB and Blender source. The
+output directory must not exist. Its ground origin is zero, front faces glTF
++Z, and the water wheel is intentionally separate. The geometry, UV textures,
+roof tiles and emissions are generated procedurally; inspect its appearance and
+fit in the destination scene. `test_heritage_mill.py` checks the packaged GLB.

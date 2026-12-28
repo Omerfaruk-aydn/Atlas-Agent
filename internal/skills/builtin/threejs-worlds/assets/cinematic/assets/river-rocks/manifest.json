@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "asset_id": "river-rocks",
+  "provenance": "generated-original",
+  "units": "meters",
+  "coordinate_system": "glTF Y-up",
+  "max_triangles": 12000,
+  "variants": [
+    {
+      "file": "rock-0.glb",
+      "triangles": 5120,
+      "bytes": 296880,
+      "seed": 1729
+    },
+    {
+      "file": "rock-1.glb",
+      "triangles": 5120,
+      "bytes": 295092,
+      "seed": 1730
+    },
+    {
+      "file": "rock-2.glb",
+      "triangles": 5120,
+      "bytes": 293300,
+      "seed": 1731
+    }
+  ]
+}

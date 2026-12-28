@@ -211,7 +211,7 @@ composer.addPass(new OutputPass());          // tone map + sRGB, last unless FXA
 | Item | Target (desktop) | Hard stop in this guide's QA |
 |---|---|---|
 | Draw calls | 80-200 | 300 (320 absolute cap) |
-| Triangles | 150k-500k | 600k |
+| Triangles | Measure per scene | Only an explicitly requested budget |
 | Shadow-casting lights | 1-2 | 3 |
 | Shadow map size | 1024-2048 | 4096 |
 | Post passes beyond RenderPass + OutputPass | 1-3 | 4 |

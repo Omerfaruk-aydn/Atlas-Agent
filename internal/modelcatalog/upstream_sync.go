@@ -200,6 +200,12 @@ func filterMappedUpstream(all map[string]UpstreamProvider) map[string]UpstreamPr
 	return out
 }
 
+// LoadCachedUpstream returns the cached models.dev metadata subset and its
+// meta header.
+func LoadCachedUpstream(dir string) (map[string]UpstreamProvider, UpstreamMeta, bool) {
+	return loadCachedUpstream(dir)
+}
+
 func loadCachedUpstream(dir string) (map[string]UpstreamProvider, UpstreamMeta, bool) {
 	data, err := os.ReadFile(filepath.Join(dir, UpstreamFileName))
 	if err != nil {

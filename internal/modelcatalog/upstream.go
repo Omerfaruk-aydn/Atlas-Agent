@@ -37,6 +37,9 @@ type UpstreamSource struct {
 	// Azure, Vertex) where a catalog entry does not mean the account can
 	// call it.
 	AddModels bool
+	// Exclude, when set, filters upstream model IDs that do not apply to this
+	// provider (for example billed-API-only variants on a subscription plan).
+	Exclude func(id string) bool
 }
 
 // UpstreamSources maps our provider IDs to models.dev providers. Only
@@ -79,6 +82,16 @@ var UpstreamSources = map[string]UpstreamSource{
 	"xiaomi":           {ProviderID: "xiaomi", Metered: true, AddModels: true},
 	"qiniucloud":       {ProviderID: "qiniu-ai", Metered: true, AddModels: true},
 	"commandcode":      {ProviderID: "commandcode", Metered: true, AddModels: true},
+
+	// Subscription OAuth providers expose a provider's own API under a
+	// separate plan pool. They mirror the matching models.dev provider for
+	// metadata and new models, but keep zero costs because the plan is
+	// flat-rate. Account model listings narrow the result to entitled models.
+	"claude":        {ProviderID: "anthropic", AddModels: true},
+	"chatgpt":       {ProviderID: "openai", AddModels: true, Exclude: excludeChatGPTAPIOnly},
+	"copilot":       {ProviderID: "github-copilot", AddModels: true},
+	"zai":           {ProviderID: "zai-coding-plan", AddModels: true},
+	"zhipu-coding":  {ProviderID: "zhipuai-coding-plan", AddModels: true},
 
 	// Metered but region- or deployment-gated: refresh metadata of models we
 	// already list, never add a model the user's account may not have.
@@ -297,7 +310,7 @@ func ApplyUpstream(base []catwalk.Provider, upstream map[string]UpstreamProvider
 			if _, exists := index[um.ID]; exists {
 				continue
 			}
-			if !LooksLikeChatModel(um.ID) {
+			if !LooksLikeChatModel(um.ID) || (source.Exclude != nil && source.Exclude(um.ID)) {
 				continue
 			}
 			if um.ToolCall != nil && !*um.ToolCall {
@@ -383,6 +396,16 @@ func upstreamToModel(um UpstreamModel, metered bool) catwalk.Model {
 		model.CostPer1MOutCached = um.Cost.CacheRead
 	}
 	return model
+}
+
+// excludeChatGPTAPIOnly drops models that exist on OpenAI's billed API but
+// not in the ChatGPT subscription's model list: enterprise healthcare and
+// daybreak variants and the legacy GPT-3.5/GPT-4 families.
+func excludeChatGPTAPIOnly(id string) bool {
+	return strings.HasSuffix(id, "-healthcare") ||
+		strings.HasPrefix(id, "gpt-daybreak-") ||
+		strings.HasPrefix(id, "gpt-4") ||
+		strings.HasPrefix(id, "gpt-3.5")
 }
 
 func containsString(values []string, target string) bool {

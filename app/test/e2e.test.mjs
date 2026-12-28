@@ -2494,9 +2494,10 @@ describe("the panel browser's features", () => {
     await page.mouse.down();
     await page.mouse.move(0, edge.y + 300, { steps: 6 });
     await page.mouse.up();
-    const thread = await page.locator(".card").boundingBox();
-    expect(Math.round(thread.width)).toBeGreaterThanOrEqual(319);
-    expect(Math.round(thread.width)).toBeLessThanOrEqual(345);
+    // The saved width is applied on pointer up, a frame after the drag ends.
+    const threadWidth = async () => Math.round((await page.locator(".card").boundingBox()).width);
+    await expect.poll(threadWidth).toBeLessThanOrEqual(345);
+    expect(await threadWidth()).toBeGreaterThanOrEqual(319);
     expect(await page.locator(".composer-meta-project > span").first().isVisible()).toBe(false);
   });
 

@@ -407,6 +407,13 @@ func TestDiscoverBuiltin(t *testing.T) {
 
 	discovered := DiscoverBuiltin()
 	require.NotEmpty(t, discovered)
+	for _, name := range []string{"scene-modeling", "environment-art", "cinematic-lighting"} {
+		skill, ok := Find(discovered, name)
+		require.True(t, ok, "%s must be embedded", name)
+		require.True(t, skill.Builtin)
+		require.Equal(t, BuiltinPrefix+name+"/SKILL.md", skill.SkillFilePath)
+		require.NotEmpty(t, skill.Instructions)
+	}
 
 	var found bool
 	for _, s := range discovered {

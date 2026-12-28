@@ -6,7 +6,7 @@ name: Sync model catalog
 # actually changed.
 on:
   schedule:
-    - cron: "17 4 * * *"
+    - cron: "17 */4 * * *"
   workflow_dispatch:
   push:
     branches: [main]

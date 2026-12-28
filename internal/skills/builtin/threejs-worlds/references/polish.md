@@ -172,7 +172,7 @@ check (`references/qa.md` section 1b).
 |---|---|---|
 | Pixel ratio | 1 | min(dpr, 2) |
 | Draw calls | 50-100 | 300-500 |
-| Triangles | 150k-300k | 1-2M |
+| Triangles | Measure and report | Measure and report |
 | Shadow maps | one, 1024 | one or two, 2048 |
 | Real point/spot lights | 0-2 | up to about 8 |
 | Distinct materials | 6-8 | more |

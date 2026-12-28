@@ -334,6 +334,28 @@ export const IconChat = (p: Props) => (
     <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
   </Icon24>
 );
+/** Two overlapping speech bubbles for a side chat. */
+export const IconChatBubbles = (p: Props) => (
+  <Icon24 {...p}>
+    <path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z" />
+    <path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1" />
+  </Icon24>
+);
+/** A document with a plus and a minus: review the changes. */
+export const IconReviewFile = (p: Props) => (
+  <Icon24 {...p}>
+    <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+    <path d="M9 10h6M12 13V7M9 17h6" />
+  </Icon24>
+);
+/** Layered sheets for the context window. */
+export const IconLayers = (p: Props) => (
+  <Icon24 {...p}>
+    <path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" />
+    <path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" />
+    <path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" />
+  </Icon24>
+);
 export const IconSummary = (p: Props) => (
   <Icon {...p}>
     <rect x="2.25" y="2.75" width="3" height="3" rx="0.9" />

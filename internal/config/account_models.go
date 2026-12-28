@@ -90,6 +90,9 @@ func fetchAccountModels(ctx context.Context, providerID, baseURL string, token o
 		if !ok {
 			return accountModels{}, nil
 		}
+		if len(entitled.Models) == 0 && !entitled.AutoOnly {
+			return accountModels{}, errors.New("copilot: account listed no models")
+		}
 		return accountModels{Models: entitled.Models, AutoOnly: entitled.AutoOnly}, nil
 	case string(catwalk.InferenceProviderAntigravity):
 		account, err := antigravity.ListAccountModels(ctx, access, project)
@@ -104,11 +107,17 @@ func fetchAccountModels(ctx context.Context, providerID, baseURL string, token o
 		if account.Tier == "" {
 			account.Tier = token.PlanType
 		}
+		if len(account.IDs) == 0 && account.Tier == "" {
+			return accountModels{}, errors.New("antigravity: account listed no models")
+		}
 		return accountModels{Models: account.IDs, Tier: account.Tier}, nil
 	case string(catwalk.InferenceProviderClaude):
 		ids, err := claude.ListModels(ctx, baseURL, access)
 		if err != nil {
 			return accountModels{}, err
+		}
+		if len(ids) == 0 {
+			return accountModels{}, errors.New("claude: account listed no models")
 		}
 		return accountModels{Models: ids}, nil
 	case string(catwalk.InferenceProviderChatGPT):
@@ -116,17 +125,26 @@ func fetchAccountModels(ctx context.Context, providerID, baseURL string, token o
 		if err != nil {
 			return accountModels{}, err
 		}
+		if len(ids) == 0 {
+			return accountModels{}, errors.New("chatgpt: account listed no models")
+		}
 		return accountModels{Models: ids}, nil
 	case string(catwalk.InferenceProviderGrokWeb):
 		ids, err := grok.ListModels(ctx, baseURL, access)
 		if err != nil {
 			return accountModels{}, err
 		}
+		if len(ids) == 0 {
+			return accountModels{}, errors.New("grok-web: account listed no models")
+		}
 		return accountModels{Models: ids}, nil
 	case string(catwalk.InferenceProviderMuse):
 		ids, err := muse.ListModels(ctx, baseURL, access)
 		if err != nil {
 			return accountModels{}, err
+		}
+		if len(ids) == 0 {
+			return accountModels{}, errors.New("muse: account listed no models")
 		}
 		return accountModels{Models: ids}, nil
 	default:

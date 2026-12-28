@@ -6,8 +6,19 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Omerfaruk-aydn/Atlas-Agent/internal/skills"
 	"github.com/stretchr/testify/require"
 )
+
+func TestCinematicDependencyExemptionRequiresExactBytes(t *testing.T) {
+	t.Parallel()
+	name := "film/third_party/three/build/three.module.js"
+	data, err := skills.BuiltinFS().ReadFile("builtin/threejs-worlds/assets/cinematic/third_party/three/build/three.module.js")
+	require.NoError(t, err)
+	require.True(t, isUnmodifiedCinematicDependency(name, string(data)))
+	require.False(t, isUnmodifiedCinematicDependency(name, "changed"))
+	require.False(t, isUnmodifiedCinematicDependency("../"+name, string(data)))
+}
 
 func TestWeakeningFindingsCatchesLoosenedTests(t *testing.T) {
 	t.Parallel()

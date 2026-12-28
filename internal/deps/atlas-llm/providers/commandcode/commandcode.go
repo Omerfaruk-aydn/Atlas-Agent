@@ -44,6 +44,11 @@ const (
 	defaultUserAgent = "cli"
 	environment      = "production"
 	defaultMaxTokens = 64000
+	// maxTokensLimit is the API's validation ceiling for params.max_tokens.
+	// Catalog entries may advertise a larger default_max_tokens (for example
+	// DeepSeek's 384000), so requests clamp to this limit instead of failing
+	// with a 400.
+	maxTokensLimit = 200000
 )
 
 // HTTPClient is the subset of http.Client the provider uses; it lets the
@@ -254,6 +259,9 @@ func (m *languageModel) buildBody(call fantasy.Call) wireBody {
 	}
 	if call.MaxOutputTokens != nil && *call.MaxOutputTokens > 0 {
 		params.MaxTokens = int(*call.MaxOutputTokens)
+	}
+	if params.MaxTokens > maxTokensLimit {
+		params.MaxTokens = maxTokensLimit
 	}
 	if call.Temperature != nil {
 		params.Temperature = call.Temperature

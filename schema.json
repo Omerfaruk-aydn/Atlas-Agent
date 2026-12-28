@@ -184,8 +184,8 @@
         "ttl_hours": {
           "type": "integer",
           "minimum": 0,
-          "description": "Hours a fetched remote catalog stays fresh before it is revalidated with the server. 0 uses the default of 24.",
-          "default": 24
+          "description": "Hours a fetched remote catalog stays fresh before it is revalidated with the server. 0 uses the default of 6.",
+          "default": 6
         },
         "timeout_seconds": {
           "type": "integer",

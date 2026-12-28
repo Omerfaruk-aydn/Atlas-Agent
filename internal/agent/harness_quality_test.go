@@ -195,6 +195,13 @@ const l9 = new THREE.SpotLight(0xffffff, 1);
 	require.Contains(t, joined, "point/spot lights")
 }
 
+func TestThreeJSCraftFindingsAllowsHighTriangleBudget(t *testing.T) {
+	t.Parallel()
+	c := fileChange{path: "scene.js", exists: true, after: `import * as THREE from 'three';
+installAtlas3D({ budget: { calls: 100, triangles: 1200000 } });`}
+	require.NotContains(t, strings.Join(threejsCraftFindings(c), "\n"), "hard cap")
+}
+
 func TestThreeJSCraftFindingsFlagsHighMetalnessWithoutEnvironment(t *testing.T) {
 	c := fileChange{
 		path:   "src/coin.js",

@@ -639,6 +639,56 @@ func TestFetchAndApplyUpstream(t *testing.T) {
 	require.Equal(t, int64(200), kept[0].Models[0].ContextWindow)
 }
 
+func TestApplyUpstreamSubscriptionMirrors(t *testing.T) {
+	t.Parallel()
+	upstream := map[string]UpstreamProvider{
+		"anthropic": {ID: "anthropic", Models: map[string]UpstreamModel{
+			"claude-opus-5-5": {ID: "claude-opus-5-5", Name: "Claude Opus 5.5", Limit: struct {
+				Context int64 `json:"context"`
+				Output  int64 `json:"output"`
+			}{Context: 1000000, Output: 128000}, Reasoning: true},
+			"claude-opus-5-6": {ID: "claude-opus-5-6", Name: "Claude Opus 5.6", Limit: struct {
+				Context int64 `json:"context"`
+				Output  int64 `json:"output"`
+			}{Context: 1000000, Output: 128000}, Reasoning: true, ToolCall: boolPtr(true)},
+		}},
+		"openai": {ID: "openai", Models: map[string]UpstreamModel{
+			"gpt-6.3-astra":            {ID: "gpt-6.3-astra", Name: "GPT-6.3 Astra", ToolCall: boolPtr(true)},
+			"gpt-6.3-astra-healthcare": {ID: "gpt-6.3-astra-healthcare", Name: "GPT-6.3 Astra Healthcare", ToolCall: boolPtr(true)},
+			"gpt-daybreak-blue-latest": {ID: "gpt-daybreak-blue-latest", Name: "Daybreak Blue", ToolCall: boolPtr(true)},
+		}},
+		"github-copilot": {ID: "github-copilot", Models: map[string]UpstreamModel{
+			"claude-sonnet-5-6": {ID: "claude-sonnet-5-6", Name: "Claude Sonnet 5.6", ToolCall: boolPtr(true)},
+		}},
+	}
+	providers := []catwalk.Provider{
+		{ID: "claude", Models: []catwalk.Model{{ID: "claude-opus-5-5", CostPer1MIn: 0}}},
+		{ID: "chatgpt", Models: []catwalk.Model{{ID: "gpt-6.2-astra"}}},
+		{ID: "copilot", Models: []catwalk.Model{{ID: "gpt-6.2-astra"}}},
+	}
+	got, stats := ApplyUpstream(providers, upstream)
+	require.Equal(t, 3, stats.MappedProviders)
+	require.Len(t, got[0].Models, 2)
+	require.Equal(t, "claude-opus-5-6", got[0].Models[1].ID)
+	require.Zero(t, got[0].Models[1].CostPer1MIn, "subscription models keep zero cost")
+	require.Len(t, got[1].Models, 2)
+	require.Equal(t, "gpt-6.3-astra", got[1].Models[1].ID)
+	for _, m := range got[1].Models {
+		require.NotContains(t, m.ID, "healthcare")
+		require.NotContains(t, m.ID, "daybreak")
+	}
+	require.Equal(t, []string{"gpt-6.2-astra", "claude-sonnet-5-6"}, modelIDsOf(got[2].Models))
+	require.Zero(t, got[2].Models[1].CostPer1MIn)
+}
+
+func modelIDsOf(models []catwalk.Model) []string {
+	ids := make([]string, len(models))
+	for i, m := range models {
+		ids[i] = m.ID
+	}
+	return ids
+}
+
 func TestApplyUpstreamReasoningOptions(t *testing.T) {
 	t.Parallel()
 	payload := map[string]any{

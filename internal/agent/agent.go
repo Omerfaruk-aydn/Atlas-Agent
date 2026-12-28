@@ -1311,6 +1311,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 	// request, and the completion gate asks for that domain's evidence.
 	timing.mark("request_context")
 	guides := a.domainGuidesForTurn(ctx, call.SessionID, acceptedOutcomePrompt)
+	guides = a.specialistsForPrompt(acceptedOutcomePrompt, guides)
 	a.markSceneWork(call.SessionID, guideSceneKind(guides))
 	if a.engineering != nil && a.workingDir != "" && !a.isSubAgent {
 		contextText, err := a.deliveryContext(ctx, call.SessionID, call.Prompt, currentSession.Todos)

@@ -146,3 +146,44 @@ installAtlas3D({ THREE, renderer, scene, camera, checks: {
 - Update every animated effect from the same deterministic `?t=` /
   `setState({ t })` simulation time so captures are reproducible:
   `water.update(t); caustics.update(t); mist.mat.uniforms.uTime.value = t;`
+
+### Two-pass naming: elements first, then named effects
+
+A toy-set result comes from vague nouns and vague polish. Two explicit passes
+fix it, because the renderer only builds what you can name and place:
+
+- **Pass 1, composition:** name every structure and its layer (foreground
+  frame / hero middle / far background). Use the concrete vocabulary and real
+  sizes in `references/elements.md`: market square, public steps, pocket park,
+  gable roof, dormer, bay window, arcade, balustrade, loggia, tram stop,
+  transit shelter, catenary street lighting, stepped cascade, wildlife pond,
+  bubbling boulder, drift planting, layered planting, specimen tree.
+- **Pass 2, "Now look closer":** name the surface and optical effect **and the
+  exact surface or region it belongs to**. Never write "make it realistic";
+  write "displacement mapping carving deep cracks into the cliff faces behind
+  the waterfall", "peeling teal paint over timber on the tavern wall", "planar
+  reflection in the harbour basin with flow-map foam trailing the hull",
+  "emissive lanterns with bloom under the porch eaves". Choose 5-8 hero
+  effects that serve the thesis, not every recipe at once. An effect that reads
+  as a decal or a floating light card is worse than no effect: keep ripple
+  rings soft and faint, bake distant windows into dark building silhouettes
+  (not glowing quads in the sky), and keep bloom threshold high (0.85-0.92)
+  with strength <= 0.4 so only small emissive accents bloom.
+- `references/effects.md` catalogs each effect with its placement, build
+  recipe and acceptance check: procedural texture, tile colour variation,
+  brick offset/mortar, peeling paint, PBR/clearcoat, texture splatting,
+  interior mapping, displacement, alpha-mask foliage, fractal trees, decals,
+  atmospheric scattering, soft shadows, GTAO/contact shadows, emissive+bloom,
+  volumetric light, cloud shadows, aerial perspective, planar reflection, flow
+  map, caustics, bioluminescence, mist particles, impact ripples, foam wake.
+- Implement each chosen effect as a small function in the page from its
+  recipe, and tag its root object (or owning material's mesh)
+  `userData.atlasFx = '<effect_name>'` (for example `'displacement'`,
+  `'peeling_paint'`, `'planar_reflection'`). `userData.atlasElement =
+  '<element_name>'` does the same for named architecture/landscape parts
+  (`gable_roof`, `stone_arcade`, `stepped_cascade`). Your QA check then proves
+  each tagged object is present, visible and inside the camera frustum (see
+  sections 4-5). Drive every effect's animation from the same seeded
+  simulation clock (`?t=` / `setState({ t })`) so captures are reproducible.
+
+

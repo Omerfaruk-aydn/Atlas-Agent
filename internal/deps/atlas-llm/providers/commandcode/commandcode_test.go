@@ -130,6 +130,28 @@ func TestStreamParts(t *testing.T) {
 	require.EqualValues(t, 3, usage.TotalTokens)
 }
 
+func TestBuildBodyClampsMaxTokens(t *testing.T) {
+	t.Parallel()
+
+	p, err := New(WithAccessToken("k"))
+	require.NoError(t, err)
+	lmAny, err := p.LanguageModel(context.Background(), "deepseek/deepseek-v4.1-flash")
+	require.NoError(t, err)
+	lm := lmAny.(*languageModel)
+	prompt := fantasy.Prompt{fantasy.NewUserMessage("hi")}
+
+	huge := int64(384000)
+	body := lm.buildBody(fantasy.Call{Prompt: prompt, MaxOutputTokens: &huge})
+	require.Equal(t, maxTokensLimit, body.Params.MaxTokens)
+
+	small := int64(64000)
+	body = lm.buildBody(fantasy.Call{Prompt: prompt, MaxOutputTokens: &small})
+	require.Equal(t, 64000, body.Params.MaxTokens)
+
+	body = lm.buildBody(fantasy.Call{Prompt: prompt})
+	require.Equal(t, defaultMaxTokens, body.Params.MaxTokens)
+}
+
 func TestNewRequiresKey(t *testing.T) {
 	t.Parallel()
 	_, err := New()

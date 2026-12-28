@@ -1,7 +1,7 @@
 ---
 name: threejs-worlds
-description: Build polished three.js / WebGL 3D scenes, worlds and procedural models with a self-written QA hook and multi-state screenshots.
-compatibility: Atlas native tools; browser tool for rendering and screenshots. CDN modules need network access.
+description: Build polished three.js / WebGL scenes, worlds, procedural models and cinematic film or video shots with visual QA.
+compatibility: Atlas native tools; browser tool for rendering and screenshots. Cinematic export includes local Three.js.
 metadata:
   provenance: atlas-authored-adaptation
   reviewed-sources: mrdoob/three.js r187 examples and migration guide (MIT), MengTo/Skills 3d and threejs skills (MIT), majidmanzarpour/threejs-game-skills (MIT), scottstts/Threejs-Awesome-Graphics-Agent-Skills (MIT), CloudAI-X/threejs-skills (MIT), viettranx/3dviz-pro-max (MIT), Moh4696/open-3d-skills (MIT), gokayfem/shader-skills (MIT), hyeonsangjeon/threejs-sculpt-dna (MIT), cth9191/blender-to-web (MIT), N8python/n8ao (CC0), pmndrs/postprocessing (Zlib)
@@ -10,14 +10,30 @@ metadata:
 
 # threejs-worlds
 
-A method for 3D work that looks authored, not like programmer art: a world,
-a scene, a procedural model, a game level or a product viewer in three.js.
-The user's request sets the bar; this guide sets the craft. When they
-disagree, the request wins. If this is not 3D work, unload this guide.
+A craft guide for three.js scenes, worlds and models. The user's request wins;
+if this is not 3D work, unload this guide.
 
-This guide is documentation only: every helper (textures, effects, elements,
-model kit, QA hook) is written inline in your page from the recipes here. Do
-not look for a helper `.js` file; implement the small function directly.
+For cinematic film or video requests, use `skill_manage` with
+`{"action":"export-cinematic","scope":"project","name":"threejs-worlds","dest":"cinematic"}`
+to copy the embedded starter into a new project directory. Follow
+`references/cinematic.md` for shot design, capture and visual revision.
+Deliver the user's finished original scene: the bundled showcase is only a
+technical example, never the requested work. Do not substitute a demo, missing
+assets, placeholder geometry or fabricated verification for the brief.
+For an original scene, establish measured proportions, silhouette and real
+openings/joints first; then build materials; then light and atmosphere. Use
+identical locked camera and time for clay, material and final comparisons;
+review motion separately. Do not present the included lens or station as the
+user's finished scene. See `references/cinematic.md` for actual module APIs,
+capture commands and known limitations.
+
+For ordinary 3D work, implement the documented helpers inline in the page.
+When useful for a still scene, the same `export-cinematic` action provides
+reusable local modules; choose only components suitable for the brief.
+
+For authored assets, choose tools and verify source, license, dimensions and
+rendered output as described in `references/cinematic.md`. Never claim
+missing assets or verification succeeded. Preserve explicit user budgets.
 
 ## 0. Scope discipline
 
@@ -53,44 +69,13 @@ one giant edit.
   check function (same seed gives the same world, counts grow over time,
   windows lit at night, nothing below the ground). Section 4.
 
-### Two-pass naming: elements first, then named effects
+### Composition and effects
 
-A toy-set result comes from vague nouns and vague polish. Two explicit passes
-fix it, because the renderer only builds what you can name and place:
-
-- **Pass 1, composition:** name every structure and its layer (foreground
-  frame / hero middle / far background). Use the concrete vocabulary and real
-  sizes in `references/elements.md`: market square, public steps, pocket park,
-  gable roof, dormer, bay window, arcade, balustrade, loggia, tram stop,
-  transit shelter, catenary street lighting, stepped cascade, wildlife pond,
-  bubbling boulder, drift planting, layered planting, specimen tree.
-- **Pass 2, "Now look closer":** name the surface and optical effect **and the
-  exact surface or region it belongs to**. Never write "make it realistic";
-  write "displacement mapping carving deep cracks into the cliff faces behind
-  the waterfall", "peeling teal paint over timber on the tavern wall", "planar
-  reflection in the harbour basin with flow-map foam trailing the hull",
-  "emissive lanterns with bloom under the porch eaves". Choose 5-8 hero
-  effects that serve the thesis, not every recipe at once. An effect that reads
-  as a decal or a floating light card is worse than no effect: keep ripple
-  rings soft and faint, bake distant windows into dark building silhouettes
-  (not glowing quads in the sky), and keep bloom threshold high (0.85-0.92)
-  with strength <= 0.4 so only small emissive accents bloom.
-- `references/effects.md` catalogs each effect with its placement, build
-  recipe and acceptance check: procedural texture, tile colour variation,
-  brick offset/mortar, peeling paint, PBR/clearcoat, texture splatting,
-  interior mapping, displacement, alpha-mask foliage, fractal trees, decals,
-  atmospheric scattering, soft shadows, GTAO/contact shadows, emissive+bloom,
-  volumetric light, cloud shadows, aerial perspective, planar reflection, flow
-  map, caustics, bioluminescence, mist particles, impact ripples, foam wake.
-- Implement each chosen effect as a small function in the page from its
-  recipe, and tag its root object (or owning material's mesh)
-  `userData.atlasFx = '<effect_name>'` (for example `'displacement'`,
-  `'peeling_paint'`, `'planar_reflection'`). `userData.atlasElement =
-  '<element_name>'` does the same for named architecture/landscape parts
-  (`gable_roof`, `stone_arcade`, `stepped_cascade`). Your QA check then proves
-  each tagged object is present, visible and inside the camera frustum (see
-  sections 4-5). Drive every effect's animation from the same seeded
-  simulation clock (`?t=` / `setState({ t })`) so captures are reproducible.
+Name structures, their layers, and each effect's exact supporting surface.
+Select only effects that serve the brief. Follow `references/elements.md` and
+`references/effects.md` for placement, implementation and acceptance checks.
+Tag relevant roots with `userData.atlasElement` or `userData.atlasFx` and
+verify visible placement from the requested camera.
 
 ## 2. Build in this order, and finish each layer before the next
 
@@ -105,10 +90,10 @@ fix it, because the renderer only builds what you can name and place:
 3. **Materials.** `MeshStandardMaterial` / `MeshPhysicalMaterial` with real PBR
    depth — never flat 2D `ctx.fillRect()` brick cartoons and never
    `MeshLambertMaterial` / `MeshPhongMaterial` on hero surfaces. Write one
-   `proceduralSurface(kind, seed)` helper (details in `references/effects.md`
-   section 2): a seeded canvas height field -> `map` (`SRGBColorSpace`), a
-   Sobel-derived `normalMap`, and a `roughnessMap`. Every hero surface gets
-   the matched set. Named material roles shared across objects (body, trim,
+   `proceduralSurface(kind, seed)` helper where suitable (details in
+   `references/effects.md` section 2). Select albedo, normal, roughness,
+   metalness and other maps according to the actual surface, rather than
+   forcing a matched set on every material. Named material roles shared across objects (body, trim,
    glass, emissive, ground), UVs scaled to world size (box-project by meters,
    never 0..1 on a stretched box).
 4. **Light & Reflections.** Never use `RoomEnvironment` on outdoor scenes (it
@@ -186,12 +171,13 @@ day/night): `references/worlds.md`.
   `WebGLRenderTarget` with `samples: 4` and end the chain with `OutputPass`
   (SMAA before it; FXAA only after it). `GTAOPass`/`N8AOPass` are valid in
   r187; keep the page pinned to r187 (r188 removed several WebGL passes).
-- Instancing for repeated objects (`InstancedMesh`, `setColorAt` for every
-  instance before the first render). Merge static meshes per material, use a
-  few shadowed key lights (not 10+ point lights) and budget by default under
-  about 150 draw calls / 300k triangles including post-processing and planar
-  reflection passes; the QA hook hard-caps overrides at 320 calls / 600k
-  triangles, so never raise `budget` to hide unmerged meshes.
+- Instance repeated objects and measure calls and triangles across all render
+  passes. The QA hook retains its 320-call cap; triangle count is telemetry
+  unless the user supplies a budget. Optimize against measured performance.
+- Give every visible material a deliberate, physically scaled surface. Use
+  appropriate PBR channels for that material and inspect close-ups under real
+  scene lighting for UV seams, tiling, roughness and metallic response. Choose
+  maps for the surface rather than forcing the same set onto every material.
 - URL parameters for reproducible captures: `?seed=`, `?t=` or `?tod=`
   (time), `?static=1` (skip animation), `?view=` (camera preset).
 
@@ -213,7 +199,8 @@ reference implementation you can adapt. Expose
   geometry, something visible in the camera frustum, no console/window errors,
   colour pipeline set, at least one real light or environment, canvas fits the
   viewport, no full-screen loading/splash overlay still covering the canvas,
-  draw-call/triangle budget) plus your project checks from `checks`.
+  draw-call cap and any explicitly supplied triangle budget) plus your project
+  checks from `checks`.
   A project check returns `true`, or `{ ok, detail }`.
 - Measure draw calls and triangles with `renderer.info.autoReset = false`,
   `renderer.info.reset()` before the frame's render, read
@@ -290,3 +277,4 @@ checks: connected parts, nothing sunk, clean geometry, size against the plan,
 detail target). Each is 10-30 lines on top of three r187 geometry classes.
 External models only when the user allows them (section 9 of the modelling
 reference).
+

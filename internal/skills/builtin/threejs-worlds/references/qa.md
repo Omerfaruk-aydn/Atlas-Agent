@@ -13,10 +13,10 @@ In a 3D session Atlas tracks two things after the last change to the page:
 Missing or failing evidence keeps the work open, and the independent reviewer
 sees the latest screenshots with a 3D rubric. The report also fails when a
 full-screen loading/splash overlay still covers the canvas, when exposure or
-clipping is out of range, and when draw calls/triangles exceed the budget hard
-cap (320 calls / 600k triangles, including composer and reflection passes; the
-hook ignores larger `budget` overrides). Atlas's evidence gate rejects a
-passing report that still shows more calls/triangles than that cap. Advisory
+clipping is out of range, and when draw calls exceed the 320-call cap or an
+explicit triangle budget is exceeded. Measurements include composer and
+reflection passes. Triangle counts are reported without a default limit;
+preserve any budget the user actually specifies. Advisory
 warnings (`detail`, `tone_mapping`, `canvas_texture_color`, `budget_override`)
 do not fail the report; read them anyway, they usually point at the next
 improvement.
@@ -92,8 +92,9 @@ function installAtlas3D({ THREE, renderer, scene, camera, render, setState, chec
     if (!cw || !ch || Math.abs(cw - cv.width / renderer.getPixelRatio()) > 2 || Math.abs(ch - cv.height / renderer.getPixelRatio()) > 2) fail('viewport_fit');
     const ov = overlay(); if (ov) fail('overlay_cleared', ov);
     const r = renderer.info.render;
-    const cap = Math.min(320, budget.calls || 320), tris = Math.min(600000, budget.triangles || 600000);
-    if (r.calls > cap || r.triangles > tris) fail('budget', `${r.calls} calls / ${r.triangles} tris over ${cap}/${tris}`);
+    const cap = Math.min(320, budget.calls ?? 320);
+    if (r.calls > cap) fail('budget', `${r.calls} calls over ${cap}`);
+    if (budget.triangles != null && (!Number.isFinite(budget.triangles) || budget.triangles < 0 || r.triangles > budget.triangles)) fail('triangle_budget', `${r.triangles} tris over ${budget.triangles}`);
     for (const [name, fn] of Object.entries(checks)) {
       try { const out = fn(); if (out !== true && !(out && out.ok)) fail(name, out && out.detail); }
       catch (e) { fail(name, e.message || e); }
@@ -185,8 +186,8 @@ Turn every testable clause of the request into a check passed to
 - Overlap: no two buildings' footprints intersect (axis-aligned check on the
   plan is enough).
 - Controls: pause stops the simulation clock; 4x advances it four times faster.
-- Budget: specific per-project limits through `budget` (you can lower it;
-  the hook clamps anything above 320 calls / 600k triangles).
+- Budget: specify a triangle limit only when the project requires one; the
+  hook still clamps draw calls at 320.
 - On-screen heroes: a frustum-aware tag walk like `verifyTags` above for
   `userData.atlasFx` and `userData.atlasElement` (an effect behind the camera
   or hidden must fail).

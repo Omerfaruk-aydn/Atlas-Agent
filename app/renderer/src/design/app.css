@@ -28,7 +28,9 @@ kbd { font: inherit; }
   color: var(--atlas-ink-2);
   min-inline-size: 0;
 }
-.titlebar .icon-button, .titlebar .palette-button, .titlebar .stabs-inline, .titlebar .stab, .titlebar .stabs-add { app-region: no-drag; }
+/* Only the controls opt out of dragging: the tab strip's empty space stays
+   part of the titlebar's drag region so a window can be moved with tabs open. */
+.titlebar .icon-button, .titlebar .palette-button, .titlebar .stab, .titlebar .stabs-add { app-region: no-drag; }
 .crumbs { display: flex; flex: 0 1 auto; align-items: center; gap: var(--atlas-space-1_5); min-inline-size: 0; overflow: hidden; padding-inline-start: var(--atlas-space-1); }
 .crumb-project { flex: 0 1 auto; min-inline-size: 0; max-inline-size: 180px; overflow: hidden; text-overflow: ellipsis; font-weight: var(--atlas-weight-medium); color: var(--atlas-ink); white-space: nowrap; }
 .crumb-sep { color: var(--atlas-ink-4); }
@@ -56,7 +58,6 @@ kbd { font: inherit; }
 .card {
   background: var(--atlas-surface);
   border-radius: var(--atlas-radius-window);
-  box-shadow: var(--atlas-shadow-hairline);
   margin: 0 var(--atlas-window-gutter) var(--atlas-window-gutter);
   min-block-size: 0; min-inline-size: 0;
   overflow: hidden;

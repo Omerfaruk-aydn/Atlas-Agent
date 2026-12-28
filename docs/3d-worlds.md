@@ -71,8 +71,8 @@ becomes `3d`.
      the canvas (blank, detail), geometry (NaN), objects in view, console
      errors, colour output, tone mapping, lighting, a full-screen loading
      overlay still covering the canvas (`overlay_cleared`), canvas fit, the
-     render budget (hard-capped at 320 calls / 600k triangles so a page cannot
-     raise its way past unmerged geometry) and the project's own checks.
+     render budget (320-call cap and an optional explicit triangle budget),
+     triangle telemetry, and the project's own checks.
    - Every helper is written inline from the recipes: procedural surfaces
      (albedo, roughness and normal maps), peeling paint, shingle/brick
      materials, displaced cliffs, moss splatting, alpha foliage cards, fractal
@@ -90,8 +90,8 @@ becomes `3d`.
 3. **Completion gate.** After a change to a scene file (`.html`, `.js`, `.ts`,
    shaders, ...) the request is not complete until a tool output shows a
    passing `__atlas3d` report and at least two screenshots were taken since the
-   change. A passing report that still renders more than 320 draw calls / 600k
-   triangles (including composer and reflection passes) is also rejected, as is
+   change. A passing report that still renders more than 320 draw calls
+   (including composer and reflection passes) is also rejected, as is
    a report with a visible loading overlay. Missing evidence is a required
    check in the unified completion decision, so the agent is sent back with the
    exact gap. The `contract` gate ablation turns it off with the rest of the

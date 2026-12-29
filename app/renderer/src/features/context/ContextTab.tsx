@@ -39,6 +39,9 @@ function buildCacheHelp(snapshot: { compacted: boolean; cacheStepCount: number; 
 export function ContextTab() {
   const { sessionId, session, messages, loaded, snapshot, limit } = useContextData();
   const dark = useApp((s) => s.scheme === "dark");
+  const isBusy = useApp((s) => (sessionId ? !!s.busy[sessionId] : false));
+  const isCompacting = useApp((s) => (sessionId ? !!s.compacting[sessionId] : false));
+  const summarize = useApp((s) => s.summarize);
   const palette = useMemo(() => resolveContextPalette(dark), [dark]);
   const derived = useMemo(() => deriveContext(snapshot), [snapshot]);
   const selectedCat = useContextView((s) => s.selectedCat);
@@ -276,6 +279,16 @@ export function ContextTab() {
                   {inlineCache && snapshot.overflow && <span className="ctx-warn-tag">{t("tab.overLimit")}</span>}
                 </div>
                 <div className="ctx-head-actions">
+                  <button
+                    type="button"
+                    className="ctx-raw-toggle ctx-compact-btn"
+                    disabled={!sessionId || isBusy || isCompacting}
+                    onClick={() => {
+                      if (sessionId) void summarize();
+                    }}
+                  >
+                    {isCompacting ? t("context.compacting") : t("context.compact")}
+                  </button>
                   <Tip label={t("tab.raw")}>
                     <button type="button" className="ctx-raw-toggle" data-open={rawOpen || undefined} disabled={!sessionId} onClick={() => openRaw()}>
                       {t("tab.raw")}

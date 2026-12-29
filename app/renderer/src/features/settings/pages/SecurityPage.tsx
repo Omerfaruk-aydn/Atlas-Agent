@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { http } from "../../../api/http";
 import { t } from "../../../lib/i18n";
+import { Picker } from "../../../primitives/Picker";
 import { Switch } from "../../../primitives/ui";
 import { useApp } from "../../../stores/app";
-import { Card, Empty, Note, Section, State, errorText, wsApi } from "../common";
+import { Card, Empty, Note, Section, State, errorText, useWorkspaceId, wsApi } from "../common";
 
 interface Playbook {
   id: string;
@@ -152,6 +153,7 @@ function formatWhen(value: string): string {
 }
 
 export function SecurityPage() {
+  const wsId = useWorkspaceId();
   const toast = useApp((s) => s.toast);
   const [playbooks, setPlaybooks] = useState<PlaybookLibrary | null>(null);
   const [plan, setPlan] = useState<Opplan | null>(null);
@@ -163,50 +165,58 @@ export function SecurityPage() {
   const [phase, setPhase] = useState("testing");
   const [assetType, setAssetType] = useState("web");
   const [target, setTarget] = useState("");
+  const [showAllPlaybooks, setShowAllPlaybooks] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (isCancelled?: () => boolean) => {
+    if (!wsId) return;
     setBusy(true);
-    try {
-      const [library, opplan, chainGraph, kill, evolve, events] = await Promise.all([
-        http.get<PlaybookLibrary>(wsApi("/security/playbooks")),
-        http.get<Opplan>(wsApi("/security/opplan")),
-        http.get<ChainGraph>(wsApi("/security/chains")),
-        http.get<KillSwitchState>(wsApi("/security/kill-switch")),
-        http.get<EvolutionSuggestion[]>(wsApi("/security/playbooks/evolve?limit=6")),
-        http.get<AuditEvent[]>(wsApi("/security/audit?limit=8")),
-      ]);
-      setPlaybooks(library);
-      setPlan(opplan);
-      setChains(chainGraph);
-      setKillSwitch(kill);
-      setSuggestions(evolve ?? []);
-      setAudit(events ?? []);
-      setLoaded(true);
-      setError("");
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setBusy(false);
-    }
-  }, []);
+    const [libraryRes, opplanRes, chainRes, killRes, evolveRes, eventsRes] = await Promise.allSettled([
+      http.get<PlaybookLibrary>(wsApi("/security/playbooks", wsId)),
+      http.get<Opplan>(wsApi("/security/opplan", wsId)),
+      http.get<ChainGraph>(wsApi("/security/chains", wsId)),
+      http.get<KillSwitchState>(wsApi("/security/kill-switch", wsId)),
+      http.get<EvolutionSuggestion[]>(wsApi("/security/playbooks/evolve?limit=6", wsId)),
+      http.get<AuditEvent[]>(wsApi("/security/audit?limit=8", wsId)),
+    ]);
+    if (isCancelled?.()) return;
+    const errors: string[] = [];
+    if (libraryRes.status === "fulfilled") setPlaybooks(libraryRes.value);
+    else errors.push(errorText(libraryRes.reason));
+    if (opplanRes.status === "fulfilled") setPlan(opplanRes.value);
+    else errors.push(errorText(opplanRes.reason));
+    if (chainRes.status === "fulfilled") setChains(chainRes.value);
+    else errors.push(errorText(chainRes.reason));
+    if (killRes.status === "fulfilled") setKillSwitch(killRes.value);
+    else errors.push(errorText(killRes.reason));
+    if (evolveRes.status === "fulfilled") setSuggestions(evolveRes.value ?? []);
+    if (eventsRes.status === "fulfilled") setAudit(eventsRes.value ?? []);
+    setLoaded(true);
+    setError(errors[0] ?? "");
+    setBusy(false);
+  }, [wsId]);
 
   useEffect(() => {
-    void load();
+    let cancelled = false;
+    void load(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
   }, [load]);
 
   const run = useCallback(
     async (action: () => Promise<string | void>) => {
       setBusy(true);
+      setError("");
       try {
         const message = await action();
         if (message) toast(message);
-        setError("");
       } catch (err) {
-        setError(errorText(err));
-        toast(errorText(err), "danger");
+        const msg = errorText(err);
+        setError(msg);
+        toast(msg, "danger");
       } finally {
         setBusy(false);
       }
@@ -216,7 +226,7 @@ export function SecurityPage() {
 
   const toggleKillSwitch = (active: boolean) =>
     run(async () => {
-      const next = await http.post<KillSwitchState>(wsApi("/security/kill-switch"), { active });
+      const next = await http.post<KillSwitchState>(wsApi("/security/kill-switch", wsId), { active });
       setKillSwitch(next);
       await load();
       return active ? t("security.killSwitchEngaged") : t("security.killSwitchReleased");
@@ -224,7 +234,7 @@ export function SecurityPage() {
 
   const selectPlaybooks = () =>
     run(async () => {
-      const result = await http.post<{ selections: PlaybookSelection[] }>(wsApi("/security/playbooks/select"), {
+      const result = await http.post<{ selections: PlaybookSelection[] }>(wsApi("/security/playbooks/select", wsId), {
         phase,
         asset_type: assetType,
         target: target.trim(),
@@ -236,7 +246,7 @@ export function SecurityPage() {
 
   const recordOutcome = (id: string, result: string) =>
     run(async () => {
-      await http.post(wsApi("/security/playbooks/feedback"), {
+      await http.post(wsApi("/security/playbooks/feedback", wsId), {
         playbook_id: id,
         result,
         target: target.trim(),
@@ -249,7 +259,7 @@ export function SecurityPage() {
 
   const updateObjective = (objectiveId: string, status: string) =>
     run(async () => {
-      await http.post(wsApi("/security/opplan/update"), {
+      await http.post(wsApi("/security/opplan/update", wsId), {
         objective_id: objectiveId,
         status,
         evidence: status === "done" ? "marked done from Security settings" : "",
@@ -260,14 +270,14 @@ export function SecurityPage() {
 
   const promoteCandidate = (id: string) =>
     run(async () => {
-      await http.post(wsApi(`/security/playbooks/candidates/${encodeURIComponent(id)}/promote`), {});
+      await http.post(wsApi(`/security/playbooks/candidates/${encodeURIComponent(id)}/promote`, wsId), {});
       await load();
       return t("security.promoted");
     });
 
   const rejectCandidate = (id: string) =>
     run(async () => {
-      await http.post(wsApi(`/security/playbooks/candidates/${encodeURIComponent(id)}/reject`), { reason: "rejected from Security settings" });
+      await http.post(wsApi(`/security/playbooks/candidates/${encodeURIComponent(id)}/reject`, wsId), { reason: "rejected from Security settings" });
       await load();
       return t("security.saved");
     });
@@ -276,9 +286,8 @@ export function SecurityPage() {
   const nextActions = plan?.progress?.next ?? [];
   const chainList = chains?.chains ?? [];
   const candidates = (playbooks?.candidates ?? []).filter((candidate) => candidate.status === "candidate");
-  const tried = (playbooks?.library ?? [])
-    .filter((pb) => (playbooks?.stats?.[pb.id]?.trials ?? 0) > 0 || pb.source !== "builtin")
-    .slice(0, 8);
+  const allTried = (playbooks?.library ?? []).filter((pb) => (playbooks?.stats?.[pb.id]?.trials ?? 0) > 0 || pb.source !== "builtin");
+  const tried = showAllPlaybooks ? allTried : allTried.slice(0, 8);
 
   return (
     <>
@@ -313,8 +322,8 @@ export function SecurityPage() {
                 <State value={plan.status} />
               </div>
             </div>
-            {(plan.progress?.warnings ?? []).map((warning) => (
-              <div key={warning} className="setting">
+            {(plan.progress?.warnings ?? []).map((warning, wi) => (
+              <div key={`${wi}-${warning}`} className="setting">
                 <div className="setting-text">
                   <Note tone="warning">{warning}</Note>
                 </div>
@@ -330,8 +339,8 @@ export function SecurityPage() {
                     {objective.target ? ` · ${objective.target}` : ""}
                     {objective.manual ? ` · ${t("security.manual")}` : ""}
                   </div>
-                  {(objective.evidence ?? []).slice(-2).map((item) => (
-                    <div key={item} className="setting-hint">
+                  {(objective.evidence ?? []).slice(-2).map((item, ei) => (
+                    <div key={`${ei}-${item}`} className="setting-hint">
                       • {item}
                     </div>
                   ))}
@@ -376,44 +385,29 @@ export function SecurityPage() {
           <Empty>{t("security.loading")}</Empty>
         ) : (
           <Card>
-            <div className="setting">
-              <div className="setting-text">
-                <div>{t("security.target")}</div>
-                <div className="setting-hint">{t("security.targetHint")}</div>
-              </div>
-              <div className="setting-control">
-                <div className="settings-inline-actions">
-                  <input
-                    className="input"
-                    value={target}
-                    placeholder="https://app.example"
-                    aria-label={t("security.target")}
-                    onChange={(event) => setTarget(event.target.value)}
-                  />
-                  <select className="settings-select" value={phase} onChange={(event) => setPhase(event.target.value)} aria-label={t("security.phase")}>
-                    {PHASES.map((item) => (
-                      <option key={item} value={item}>
-                        {item}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    className="settings-select"
-                    value={assetType}
-                    onChange={(event) => setAssetType(event.target.value)}
-                    aria-label={t("security.assetType")}
-                  >
-                    {ASSET_TYPES.map((item) => (
-                      <option key={item} value={item}>
-                        {item}
-                      </option>
-                    ))}
-                  </select>
-                  <button type="button" className="button" data-variant="primary" disabled={busy} onClick={() => void selectPlaybooks()}>
-                    {t("security.select")}
-                  </button>
-                </div>
-              </div>
+            <div className="security-filter-bar">
+              <input
+                className="input security-target-input"
+                value={target}
+                placeholder="https://app.example"
+                aria-label={t("security.target")}
+                onChange={(event) => setTarget(event.target.value)}
+              />
+              <Picker
+                label={t("security.phase")}
+                value={phase}
+                options={PHASES.map((item) => ({ value: item, label: item }))}
+                onChange={setPhase}
+              />
+              <Picker
+                label={t("security.assetType")}
+                value={assetType}
+                options={ASSET_TYPES.map((item) => ({ value: item, label: item }))}
+                onChange={setAssetType}
+              />
+              <button type="button" className="button" data-variant="primary" disabled={busy} onClick={() => void selectPlaybooks()}>
+                {t("security.select")}
+              </button>
             </div>
 
             {selection.map((item) => (
@@ -429,13 +423,13 @@ export function SecurityPage() {
                   {(item.playbook.adapters ?? []).length > 0 && (
                     <div className="setting-hint">{t("security.adapters")}: {(item.playbook.adapters ?? []).join(", ")}</div>
                   )}
-                  {(item.playbook.checks ?? []).slice(0, 3).map((check) => (
-                    <div key={check} className="setting-hint">
+                  {(item.playbook.checks ?? []).slice(0, 3).map((check, ci) => (
+                    <div key={`${ci}-${check}`} className="setting-hint">
                       • {check}
                     </div>
                   ))}
-                  {(item.playbook.validation ?? []).slice(0, 2).map((step) => (
-                    <div key={step} className="setting-hint">
+                  {(item.playbook.validation ?? []).slice(0, 2).map((step, si) => (
+                    <div key={`${si}-${step}`} className="setting-hint">
                       ✓ {step}
                     </div>
                   ))}
@@ -541,7 +535,7 @@ export function SecurityPage() {
                 <div className="setting-hint">{t("security.libraryHint")}</div>
               </div>
               <div className="setting-control">
-                <State value={t("security.libraryCount").replace("{count}", String(playbooks.library.length))} />
+                <State value={t("security.libraryCount").replace("{count}", String((playbooks.library ?? []).length))} />
               </div>
             </div>
             {tried.length === 0 ? (
@@ -551,28 +545,37 @@ export function SecurityPage() {
                 </div>
               </div>
             ) : (
-              tried.map((pb) => {
-                const stat = playbooks.stats?.[pb.id];
-                const failures = (stat?.no_findings ?? 0) + (stat?.refuted ?? 0) + (stat?.false_positives ?? 0);
-                return (
-                  <div key={pb.id} className="setting">
-                    <div className="setting-text">
-                      <div>
-                        {pb.title} <span className="setting-hint">({pb.id})</span>
+              <>
+                {tried.map((pb) => {
+                  const stat = playbooks.stats?.[pb.id];
+                  const failures = (stat?.no_findings ?? 0) + (stat?.refuted ?? 0) + (stat?.false_positives ?? 0);
+                  return (
+                    <div key={pb.id} className="setting">
+                      <div className="setting-text">
+                        <div>
+                          {pb.title} <span className="setting-hint">({pb.id})</span>
+                        </div>
+                        <div className="setting-hint">
+                          {pb.category} · {pb.phase} · v{pb.version ?? 1} · {t("security.trials")} {stat?.trials ?? 0} · {t("security.wins")}{" "}
+                          {stat?.wins ?? 0}
+                          {failures > 0 ? ` · ${t("security.failures")} ${failures}` : ""}
+                          {pb.rationale ? ` · ${pb.rationale}` : ""}
+                        </div>
                       </div>
-                      <div className="setting-hint">
-                        {pb.category} · {pb.phase} · v{pb.version ?? 1} · {t("security.trials")} {stat?.trials ?? 0} · {t("security.wins")}{" "}
-                        {stat?.wins ?? 0}
-                        {failures > 0 ? ` · ${t("security.failures")} ${failures}` : ""}
-                        {pb.rationale ? ` · ${pb.rationale}` : ""}
+                      <div className="setting-control">
+                        <State value={pb.source ?? "builtin"} />
                       </div>
                     </div>
-                    <div className="setting-control">
-                      <State value={pb.source ?? "builtin"} />
-                    </div>
+                  );
+                })}
+                {allTried.length > 8 && (
+                  <div className="setting">
+                    <button type="button" className="link-button" onClick={() => setShowAllPlaybooks((v) => !v)}>
+                      {showAllPlaybooks ? t("security.showLess") : `${t("security.showAll")} (${allTried.length})`}
+                    </button>
                   </div>
-                );
-              })
+                )}
+              </>
             )}
           </Card>
         )}
@@ -607,8 +610,8 @@ export function SecurityPage() {
                       {chain.id} · {chain.confidence ?? "confirmed"}
                       {chain.impact ? ` · ${chain.impact}` : ""}
                     </div>
-                    {(chain.steps ?? []).map((step) => (
-                      <div key={step} className="setting-hint">
+                    {(chain.steps ?? []).map((step, si) => (
+                      <div key={`${si}-${step}`} className="setting-hint">
                         • {step}
                       </div>
                     ))}
@@ -619,7 +622,7 @@ export function SecurityPage() {
                     )}
                   </div>
                   <div className="setting-control">
-                    <State value={chain.severity} />
+                    <State value={chain.severity} tone={/critical|high/i.test(chain.severity) ? "danger" : /medium/i.test(chain.severity) ? "warning" : undefined} />
                   </div>
                 </div>
               ))
@@ -650,7 +653,9 @@ export function SecurityPage() {
       </Section>
 
       <Section title={t("security.auditTitle")} hint={t("security.auditHint")}>
-        {audit.length === 0 ? (
+        {!loaded ? (
+          <Empty>{t("security.loading")}</Empty>
+        ) : audit.length === 0 ? (
           <Empty>{t("security.noAudit")}</Empty>
         ) : (
           <Card>
@@ -681,7 +686,7 @@ export function SecurityPage() {
               <div className="setting-hint">{killSwitch?.path ?? ".atlas/security/KILL"}</div>
             </div>
             <div className="setting-control">
-              <Switch label={t("security.killSwitch")} checked={killSwitch?.active ?? false} onChange={(next) => void toggleKillSwitch(next)} />
+              <Switch label={t("security.killSwitch")} checked={killSwitch?.active ?? false} disabled={busy || killSwitch === null} onChange={(next) => void toggleKillSwitch(next)} />
             </div>
           </div>
           {killSwitch?.active && (

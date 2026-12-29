@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"sort"
@@ -39,7 +40,7 @@ const BlenderToolName = "blender"
 const BlenderToolsDir = ".atlas/blender"
 
 // blenderAssets are the guide's scripts copied into BlenderToolsDir.
-var blenderAssets = []string{"atlas_blender_qa.py", "atlas_bpy_kit.py", "atlas_pro_kit.py", "atlas_pro_materials.py", "atlas_pro_builders.py", "atlas_pro_surface.py", "atlas_pro_pipeline.py", "atlas_pro_cameras.py", "atlas_pro_character.py", "atlas_pro_environment.py", "atlas_blender_live.py", "atlas_game_qa.py", "atlas_print_qa.py"}
+var blenderAssets = []string{"atlas_blender_qa.py", "atlas_bpy_kit.py", "atlas_pro_kit.py", "atlas_pro_vehicles.py", "atlas_pro_materials.py", "atlas_pro_builders.py", "atlas_pro_surface.py", "atlas_pro_pipeline.py", "atlas_pro_cameras.py", "atlas_pro_character.py", "atlas_pro_environment.py", "atlas_blender_live.py", "atlas_game_qa.py", "atlas_print_qa.py"}
 
 const (
 	blenderStartTimeout   = 120 * time.Second
@@ -179,12 +180,45 @@ func installGuideAssets(root, toolsDir, skill string, files []string) error {
 
 // FindBlender locates the Blender executable: ATLAS_BLENDER, PATH, then the
 // usual install folders.
+func resolveEnvBlender(p string) (string, error) {
+	info, err := os.Stat(p)
+	if err != nil {
+		return "", fmt.Errorf("ATLAS_BLENDER %s does not exist: %w", p, err)
+	}
+	if !info.IsDir() {
+		return p, nil
+	}
+	for _, name := range []string{"blender.exe", filepath.Join("Contents", "MacOS", "Blender"), "blender"} {
+		candidate := filepath.Join(p, name)
+		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+			return candidate, nil
+		}
+	}
+	return "", fmt.Errorf("Blender executable does not exist in ATLAS_BLENDER directory %s", p)
+}
+
+var blenderVersionPattern = regexp.MustCompile(`(?i)blender[^0-9]*([0-9]+)\.([0-9]+)(?:\.([0-9]+))?`)
+
+func pickBestBlenderCandidate(paths []string) string {
+	best := ""
+	bestVersion := [3]int{}
+	for _, path := range paths {
+		version := [3]int{}
+		if match := blenderVersionPattern.FindStringSubmatch(path); match != nil {
+			for i := range version {
+				version[i], _ = strconv.Atoi(match[i+1])
+			}
+		}
+		if best == "" || version[0] > bestVersion[0] || version[0] == bestVersion[0] && (version[1] > bestVersion[1] || version[1] == bestVersion[1] && (version[2] > bestVersion[2] || version[2] == bestVersion[2] && path < best)) {
+			best, bestVersion = path, version
+		}
+	}
+	return best
+}
+
 func FindBlender() (string, error) {
 	if p := strings.TrimSpace(os.Getenv("ATLAS_BLENDER")); p != "" {
-		if _, err := os.Stat(p); err == nil {
-			return p, nil
-		}
-		return "", fmt.Errorf("ATLAS_BLENDER is %s, which does not exist", p)
+		return resolveEnvBlender(p)
 	}
 	for _, name := range []string{"blender", "Blender"} {
 		if p, err := exec.LookPath(name); err == nil {
@@ -200,6 +234,18 @@ func FindBlender() (string, error) {
 					filepath.Join(base, "Steam", "steamapps", "common", "Blender", "blender.exe"))
 			}
 		}
+		if local := os.Getenv("LOCALAPPDATA"); local != "" {
+			patterns = append(patterns,
+				filepath.Join(local, "Programs", "Blender Foundation", "Blender*", "blender.exe"),
+				filepath.Join(local, "Microsoft", "WinGet", "Links", "blender.exe"),
+				filepath.Join(local, "Microsoft", "WinGet", "Packages", "BlenderFoundation.Blender*", "blender.exe"),
+				filepath.Join(local, "Microsoft", "WinGet", "Packages", "BlenderFoundation.Blender*", "*", "blender.exe"),
+				filepath.Join(local, "Microsoft", "WinGet", "Packages", "BlenderFoundation.Blender*", "*", "*", "blender.exe"))
+		}
+		if home := os.Getenv("USERPROFILE"); home != "" {
+			patterns = append(patterns, filepath.Join(home, "scoop", "apps", "blender", "current", "blender.exe"))
+		}
+		patterns = append(patterns, `C:\ProgramData\chocolatey\bin\blender.exe`, `C:\tools\blender*\blender.exe`)
 		for d := 'C'; d <= 'Z'; d++ {
 			drive := string(d) + `:\`
 			patterns = append(patterns,
@@ -212,15 +258,17 @@ func FindBlender() (string, error) {
 	default:
 		patterns = []string{"/usr/bin/blender", "/usr/local/bin/blender", "/snap/bin/blender", "/opt/blender*/blender", filepath.Join(os.Getenv("HOME"), ".steam", "steam", "steamapps", "common", "Blender", "blender")}
 	}
+	var candidates []string
 	for _, pattern := range patterns {
 		matches, _ := filepath.Glob(pattern)
-		// The newest version sorts last.
-		sort.Strings(matches)
-		for i := len(matches) - 1; i >= 0; i-- {
-			if info, err := os.Stat(matches[i]); err == nil && !info.IsDir() {
-				return matches[i], nil
+		for _, match := range matches {
+			if info, err := os.Stat(match); err == nil && !info.IsDir() {
+				candidates = append(candidates, match)
 			}
 		}
+	}
+	if best := pickBestBlenderCandidate(candidates); best != "" {
+		return best, nil
 	}
 	return "", errors.New("cannot find Blender; install Blender 4.2 or newer, or set ATLAS_BLENDER to its executable")
 }

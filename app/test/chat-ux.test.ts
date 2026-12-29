@@ -235,3 +235,103 @@ describe("exportSessionMarkdown", () => {
     expect(safeExportFilename("Fix Login Bug!")).toBe("fix-login-bug.md");
   });
 });
+
+describe("palette-filter & branch lineage", () => {
+  test("parsePaletteQuery extracts prefix scopes", async () => {
+    const { parsePaletteQuery } = await import("../renderer/src/lib/palette-filter");
+    expect(parsePaletteQuery(">compact")).toEqual({ scope: "actions", query: "compact" });
+    expect(parsePaletteQuery("@app.tsx")).toEqual({ scope: "files", query: "app.tsx" });
+    expect(parsePaletteQuery(":login")).toEqual({ scope: "models", query: "login" });
+    expect(parsePaletteQuery("hello")).toEqual({ scope: "all", query: "hello" });
+  });
+
+  test("resolveBranchLineage returns parent and ordered siblings", async () => {
+    const { resolveBranchLineage } = await import("../renderer/src/lib/palette-filter");
+    const sessions = [
+      { id: "root", title: "Root", parent_session_id: "", created_at: 1, updated_at: 1 },
+      { id: "b1", title: "Branch 1", parent_session_id: "root", created_at: 2, updated_at: 2 },
+      { id: "b2", title: "Branch 2", parent_session_id: "root", created_at: 3, updated_at: 3 },
+    ];
+    const lineage = resolveBranchLineage(sessions as never, sessions[2] as never);
+    expect(lineage.parent?.id).toBe("root");
+    expect(lineage.siblings.map((s) => s.id)).toEqual(["b1", "b2"]);
+    expect(lineage.index).toBe(1);
+  });
+});
+
+describe("sound cues & preview tab", () => {
+  test("shouldPlayCue respects enabled and reduced motion", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    const { shouldPlayCue } = await import("../renderer/src/lib/sound");
+    document.documentElement.dataset.motion = "full";
+    expect(shouldPlayCue({ enabled: true })).toBe(true);
+    expect(shouldPlayCue({ enabled: false })).toBe(false);
+    document.documentElement.dataset.motion = "reduce";
+    expect(shouldPlayCue({ enabled: true })).toBe(false);
+    expect(shouldPlayCue({ enabled: true, respectReducedMotion: false })).toBe(true);
+    delete document.documentElement.dataset.motion;
+  });
+
+  test("clearAllUnread clears unread flags on app store", async () => {
+    const { useApp } = await import("../renderer/src/stores/app");
+    useApp.setState({ unread: { s1: true, s2: true } });
+    useApp.getState().clearAllUnread();
+    expect(useApp.getState().unread).toEqual({});
+  });
+});
+
+describe("tab reorder & bulk close helpers", () => {
+  test("sessionTabs reorder, closeOthers, closeRight work cleanly", async () => {
+    const { useSessionTabs } = await import("../renderer/src/stores/sessionTabs");
+    const project = "proj-tab-craft";
+    const s = useSessionTabs.getState();
+    s.open(project, "a");
+    s.open(project, "b");
+    s.open(project, "c");
+    s.reorder(project, "c", "a");
+    expect(useSessionTabs.getState().getTabs(project)).toEqual(["c", "a", "b"]);
+    expect(s.closeRight(project, "a")).toBe("a");
+    expect(useSessionTabs.getState().getTabs(project)).toEqual(["c", "a"]);
+    s.closeOthers(project, "a");
+    expect(useSessionTabs.getState().getTabs(project)).toEqual(["a"]);
+  });
+
+  test("panel reorderTab, closeOtherTabs, closeTabsToRight work cleanly", async () => {
+    const { usePanel } = await import("../renderer/src/stores/panel");
+    const p = usePanel.getState();
+    const t1 = p.addTab({ kind: "terminal", title: "1" });
+    const t2 = p.addTab({ kind: "files", title: "2" });
+    const t3 = p.addTab({ kind: "jobs", title: "3" });
+    p.reorderTab(t3, t1);
+    const ids = () => {
+      const panels = usePanel.getState().panels;
+      const k = Object.keys(panels)[0]!;
+      return panels[k]!.tabs.map((x) => x.id);
+    };
+    expect(ids()).toEqual([t3, t1, t2]);
+    p.closeTabsToRight(t1);
+    expect(ids()).toEqual([t3, t1]);
+    p.closeOtherTabs(t1);
+    expect(ids()).toEqual([t1]);
+  });
+});
+
+describe("miniDiffLines", () => {
+  test("computes compact contextual diff and respects maxLines cap", async () => {
+    const { miniDiffLines } = await import("../renderer/src/features/thread/EditCard");
+    const res = miniDiffLines("a\nb\nc\nd\ne", "a\nb\nX\nY\nd\ne");
+    expect(res.truncated).toBe(0);
+    expect(res.lines).toEqual([
+      { kind: "gap", text: "…" },
+      { kind: "ctx", text: "b" },
+      { kind: "del", text: "c" },
+      { kind: "add", text: "X" },
+      { kind: "add", text: "Y" },
+      { kind: "ctx", text: "d" },
+      { kind: "gap", text: "…" },
+    ]);
+    const big = miniDiffLines("", Array.from({ length: 40 }, (_, i) => `line ${i}`).join("\n"), 10);
+    expect(big.lines).toHaveLength(10);
+    expect(big.truncated).toBe(30);
+  });
+});

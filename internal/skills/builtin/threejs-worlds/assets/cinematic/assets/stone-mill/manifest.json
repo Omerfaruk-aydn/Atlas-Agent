@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "asset_id": "stone-mill",
+  "file": "stone-mill.glb",
+  "units": "meters",
+  "coordinate_system": "glTF Y-up",
+  "source": {
+    "provenance": "generated-original"
+  },
+  "seed": 137,
+  "scale": 1
+}

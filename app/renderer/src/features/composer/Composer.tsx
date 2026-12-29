@@ -53,6 +53,7 @@ let snippetSeq = 0;
 // place, and the window, which the app may have to reload.
 const draftKey = () => `drafts:${useApp.getState().project}`;
 const drafts = new Map<string, string>(Object.entries((window.__atlasBoot?.ui?.[`drafts:${new URLSearchParams(location.search).get("project") ?? ""}`] as Record<string, string> | undefined) ?? {}));
+const workModes = new Map<string, WorkMode>();
 let draftTimer = 0;
 
 function saveDraft(key: string, value: string) {
@@ -153,7 +154,15 @@ export function Composer({ sessionId, autoFocus }: { sessionId: string | null; a
   const [needsArgs, setNeedsArgs] = useState<SlashCommand | null>(null);
   const [previewFile, setPreviewFile] = useState<{ name: string; content: string } | null>(null);
   const [voiceActive, setVoiceActive] = useState(false);
-  const [workMode, setWorkMode] = useState<WorkMode>("agent");
+  const [workMode, setWorkModeState] = useState<WorkMode>(() => workModes.get(key) ?? workModes.get("") ?? "agent");
+  const setWorkMode = (next: WorkMode) => {
+    workModes.set(key, next);
+    setWorkModeState(next);
+  };
+  useEffect(() => {
+    const saved = workModes.get(key) ?? (key ? workModes.get("") : undefined) ?? "agent";
+    setWorkModeState(saved);
+  }, [key]);
   const git = useApp((s) => s.git);
   const project = useApp((s) => s.project);
   const historyRef = useRef<PromptHistory | null>(null);

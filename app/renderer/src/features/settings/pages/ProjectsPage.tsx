@@ -6,7 +6,7 @@ import { IconBranch, IconFolder, IconRetry } from "../../../primitives/icons";
 import { Picker } from "../../../primitives/Picker";
 import { useApp } from "../../../stores/app";
 import { ProviderLogo } from "../../models/ProviderLogo";
-import { Card, Empty, Note, Row, Section, State, errorText, formatDateTime, wsApi } from "../common";
+import { Card, Empty, Note, Row, Section, State, errorText, formatDateTime, useWorkspaceId, wsApi } from "../common";
 
 const MODEL_ROLES: { type: "large" | "small"; label: Key; hint: Key }[] = [
   { type: "large", label: "settings.largeModel", hint: "settings.largeModelHint" },
@@ -14,6 +14,7 @@ const MODEL_ROLES: { type: "large" | "small"; label: Key; hint: Key }[] = [
 ];
 
 export function ProjectsPage() {
+  const wsId = useWorkspaceId();
   const toast = useApp((s) => s.toast);
   const workspace = useApp((s) => s.workspace);
   const projects = useApp((s) => s.projects);
@@ -28,43 +29,61 @@ export function ProjectsPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (isCancelled?: () => boolean) => {
+    if (!wsId) return;
     setError("");
     try {
-      const next = await http.get<ProjectInfo>(wsApi("/project"));
-      setInfo(next);
+      const next = await http.get<ProjectInfo>(wsApi("/project", wsId));
+      if (!isCancelled?.()) setInfo(next);
     } catch (err) {
-      setError(errorText(err));
+      if (!isCancelled?.()) setError(errorText(err));
     }
-  }, []);
+  }, [wsId]);
 
   useEffect(() => {
-    void load();
+    let cancelled = false;
+    void load(() => cancelled);
     void loadSettings().catch(() => {});
     void refreshGit();
+    return () => {
+      cancelled = true;
+    };
   }, [load, loadSettings, refreshGit]);
 
   const currentPath = workspace?.path ?? "";
   const recent = useMemo(() => (projects ?? []).filter((p) => p.path !== currentPath), [projects, currentPath]);
 
   const openFolder = async () => {
-    const folder = await window.atlas?.pickFolder();
-    if (folder && folder !== currentPath) await window.atlas?.openProject(folder);
+    try {
+      const folder = await window.atlas?.pickFolder();
+      if (folder && folder !== currentPath) await window.atlas?.openProject(folder);
+    } catch (err) {
+      toast(errorText(err), "danger");
+    }
   };
 
   const openProject = async (path: string) => {
     if (path === currentPath) return;
-    await window.atlas?.openProject(path);
+    try {
+      await window.atlas?.openProject(path);
+    } catch (err) {
+      toast(errorText(err), "danger");
+    }
   };
 
   const initialize = async () => {
+    if (!wsId) return;
     setBusy("init");
     try {
-      const prompt = await http.get<{ prompt: string }>(wsApi("/project/init-prompt"));
+      const prompt = await http.get<{ prompt: string }>(wsApi("/project/init-prompt", wsId));
+      if (!prompt.prompt) {
+        toast(t("projects.configMissing"), "danger");
+        return;
+      }
       const app = useApp.getState();
       await app.selectSession(null);
       app.openDialog(null);
-      app.insertInComposer(prompt.prompt || "");
+      app.insertInComposer(prompt.prompt);
       toast(t("projects.initInserted"));
     } catch (err) {
       toast(errorText(err), "danger");
@@ -76,14 +95,16 @@ export function ProjectsPage() {
   const changeModel = async (type: "large" | "small", value: string) => {
     setBusy(`model:${type}`);
     try {
-      if (!value) {
-        await selectModel("", "", { type, scope: "workspace" });
-      } else {
-        const [provider, model] = value.split("\0");
-        await selectModel(provider ?? "", model ?? "", { type, scope: "workspace" });
+      const ok = !value
+        ? await selectModel("", "", { type, scope: "workspace" })
+        : (() => {
+            const [provider, model] = value.split("\0");
+            return selectModel(provider ?? "", model ?? "", { type, scope: "workspace" });
+          })();
+      if (ok) {
+        toast(t("projects.saved"));
+        await load();
       }
-      toast(t("projects.saved"));
-      await load();
     } catch (err) {
       toast(errorText(err), "danger");
     } finally {
@@ -125,13 +146,16 @@ export function ProjectsPage() {
         hint={t("projects.currentHint")}
         action={
           <div className="settings-inline-actions">
-            <button type="button" className="button" onClick={() => window.atlas?.reveal(currentPath)}>
+            <button
+              type="button"
+              className="button"
+              disabled={!currentPath}
+              onClick={() => {
+                if (currentPath) void window.atlas?.reveal(currentPath);
+              }}
+            >
               <IconFolder />
               {t("projects.reveal")}
-            </button>
-            <button type="button" className="button" onClick={() => void openFolder()}>
-              <IconFolder />
-              {t("projects.openFolder")}
             </button>
           </div>
         }
@@ -158,7 +182,7 @@ export function ProjectsPage() {
                         {t("projects.gitDirty").replace("{count}", String(git.dirty))}
                       </span>
                     ) : (
-                      <State value="clean" />
+                      <State value="clean" tone="success" />
                     )}
                     {git.ahead > 0 && <span className="chip">↑{git.ahead}</span>}
                     {git.behind > 0 && <span className="chip">↓{git.behind}</span>}
@@ -166,7 +190,7 @@ export function ProjectsPage() {
                 ) : (
                   <span className="setting-hint">{t("projects.noGit")}</span>
                 )}
-                <button type="button" className="button" aria-label={t("projects.gitRefresh")} title={t("projects.gitRefresh")} onClick={() => void refreshGit()}>
+                <button type="button" className="icon-button" aria-label={t("projects.gitRefresh")} title={t("projects.gitRefresh")} onClick={() => void refreshGit()}>
                   <IconRetry />
                 </button>
               </div>
@@ -174,12 +198,20 @@ export function ProjectsPage() {
             {info && (
               <>
                 <Row title={t("projects.dataDir")}>
-                  <button type="button" className="link-button project-path" title={info.data_directory} onClick={() => window.atlas?.reveal(info.data_directory)}>
-                    {info.data_directory}
+                  <button
+                    type="button"
+                    className="link-button project-path"
+                    title={info.data_directory || undefined}
+                    disabled={!info.data_directory}
+                    onClick={() => {
+                      if (info.data_directory) void window.atlas?.reveal(info.data_directory);
+                    }}
+                  >
+                    {info.data_directory || "—"}
                   </button>
                 </Row>
                 <Row title={t("projects.configFile")}>
-                  <State value={info.config_exists ? t("projects.configFound") : t("projects.configMissing")} />
+                  <State value={info.config_exists ? t("projects.configFound") : t("projects.configMissing")} tone={info.config_exists ? "success" : "warning"} />
                 </Row>
               </>
             )}
@@ -208,7 +240,7 @@ export function ProjectsPage() {
                   <span>{project.name}</span>
                   <span className="setting-hint project-path">{project.path}</span>
                 </span>
-                {project.last_used ? <span className="setting-hint">{formatDateTime(project.last_used)}</span> : null}
+                {project.last_used ? <span className="setting-hint project-last-used">{formatDateTime(project.last_used)}</span> : null}
                 <button type="button" className="button" onClick={() => void openProject(project.path)}>
                   {t("projects.open")}
                 </button>
@@ -225,7 +257,7 @@ export function ProjectsPage() {
               const selected = catalog?.selected?.[role.type];
               const override = info.workspace_models?.[role.type];
               const value = override ? `${override.provider}\0${override.model}` : selected ? `${selected.provider}\0${selected.model}` : "";
-              const options = role.type === "small" ? [{ value: "", label: t("projects.modelDefault") }, ...modelOptions] : modelOptions;
+              const options = [{ value: "", label: t("projects.modelDefault") }, ...modelOptions];
               return (
                 <div key={role.type} className="setting">
                   <div className="setting-text">
@@ -239,7 +271,8 @@ export function ProjectsPage() {
                       label={t(role.label)}
                       value={value}
                       options={options}
-                      placeholder={role.type === "small" ? t("projects.modelDefault") : t("composer.noModel")}
+                      disabled={busy === `model:${role.type}`}
+                      placeholder={t("projects.modelDefault")}
                       searchLabel={t("models.search")}
                       emptyLabel={t("sidebar.noResults")}
                       onChange={(next) => void changeModel(role.type, next)}
@@ -249,15 +282,17 @@ export function ProjectsPage() {
               );
             })}
             <Row title={t("projects.mode")} hint={t("projects.modeHint")}>
-              <select className="settings-select" value={sessionMode} disabled={busy === "mode"} onChange={(e) => void changeMode(e.target.value)}>
-                <option value="auto">{t("projects.modeInherit")}</option>
-                {modes.map((m) => (
-                  <option key={m.name} value={m.name}>
-                    {m.name}
-                  </option>
-                ))}
-                {sessionMode !== "auto" && !modes.some((m) => m.name === sessionMode) && <option value={sessionMode}>{sessionMode}</option>}
-              </select>
+              <Picker
+                label={t("projects.mode")}
+                value={sessionMode}
+                disabled={busy === "mode"}
+                options={[
+                  { value: "auto", label: t("projects.modeInherit") },
+                  ...modes.map((m) => ({ value: m.name, label: m.name })),
+                  ...(sessionMode !== "auto" && !modes.some((m) => m.name === sessionMode) ? [{ value: sessionMode, label: sessionMode }] : []),
+                ]}
+                onChange={(next) => void changeMode(next)}
+              />
             </Row>
           </Card>
           <Note>{t("projects.modeNote")}</Note>
@@ -268,7 +303,7 @@ export function ProjectsPage() {
         <Section title={t("projects.instructions")} hint={t("projects.instructionsHint")}>
           <Card>
             <Row title={info.instructions_file} hint={info.instructions_path}>
-              <State value={info.instructions_exists ? t("projects.instructionsExists") : t("projects.instructionsMissing")} />
+              <State value={info.instructions_exists ? t("projects.instructionsExists") : t("projects.instructionsMissing")} tone={info.instructions_exists ? "success" : "warning"} />
             </Row>
             <Row title={t("projects.contextFiles")} hint={t("projects.contextFilesHint")}>
               <div className="settings-chips">

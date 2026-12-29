@@ -10,9 +10,10 @@ import remarkGfm from "remark-gfm";
 import remend from "remend";
 import { t } from "../../lib/i18n";
 import { useSmoothedText } from "../../lib/stream-pace";
-import { IconCheck, IconCopy, IconDownload, IconExpand, IconList, IconMinus, IconPlus, IconReset, IconWrap } from "../../primitives/icons";
+import { IconCheck, IconCopy, IconDownload, IconExpand, IconExternal, IconList, IconMinus, IconPlus, IconReset, IconWrap } from "../../primitives/icons";
 import { Modal } from "../../primitives/ui";
 import { useApp } from "../../stores/app";
+import { usePanel } from "../../stores/panel";
 import { Code } from "./CodeView";
 import { SiteIcon } from "./SiteIcon";
 
@@ -251,12 +252,24 @@ function CodeBlock({ children }: ComponentProps<"pre">) {
   const [source, setSource] = useState(false);
   const [zoomed, setZoomed] = useState(false);
   const diagram = useDiagram(code, language === "mermaid");
+  const lowerLang = language.toLowerCase();
+  const canOpenPreview = lowerLang === "html" || lowerLang === "htm" || lowerLang === "svg" || lowerLang === "mermaid" || code.split("\n").length >= 15;
+  const openInPanel = () => {
+    usePanel.getState().openPreview({
+      title: lowerLang === "mermaid" ? t("code.diagram") : language || t("preview.title"),
+      language,
+      code,
+    });
+  };
   if (diagram && !source) {
     return (
       <div className="code-block">
         <div className="code-head">
           <span>{language}</span>
           <span className="code-tools">
+            <button type="button" className="icon-button" data-size="sm" aria-label={t("preview.openInPanel")} title={t("preview.openInPanel")} onClick={openInPanel}>
+              <IconExternal />
+            </button>
             <button type="button" className="icon-button" data-size="sm" aria-label={t("diagram.zoom")} title={t("diagram.zoom")} onClick={() => setZoomed(true)}>
               <IconExpand />
             </button>
@@ -280,6 +293,11 @@ function CodeBlock({ children }: ComponentProps<"pre">) {
           {diagram && (
             <button type="button" className="icon-button" data-size="sm" data-on aria-label={t("code.showDiagram")} title={t("code.showDiagram")} onClick={() => setSource(false)}>
               <IconList />
+            </button>
+          )}
+          {canOpenPreview && (
+            <button type="button" className="icon-button" data-size="sm" aria-label={t("preview.openInPanel")} title={t("preview.openInPanel")} onClick={openInPanel}>
+              <IconExternal />
             </button>
           )}
           <button type="button" className="icon-button" data-size="sm" data-on={wrap || undefined} aria-pressed={wrap} aria-label={t(wrap ? "code.unwrap" : "code.wrap")} title={t(wrap ? "code.unwrap" : "code.wrap")} onClick={() => setWrap(!wrap)}>
@@ -348,6 +366,22 @@ function splitBlocks(text: string): string[] {
 export function Markdown({ text, streaming }: { text: string; streaming: boolean }) {
   const shown = useSmoothedText(text, streaming);
   const blocks = useMemo(() => splitBlocks(shown), [shown]);
+  // Keep word-in spans alive briefly after streaming finishes so the final
+  // words complete their opacity fade instead of snapping.
+  const [settling, setSettling] = useState(false);
+  const wasStreaming = useRef(streaming);
+  useEffect(() => {
+    if (wasStreaming.current && !streaming) {
+      setSettling(true);
+      const timer = window.setTimeout(() => setSettling(false), 210);
+      wasStreaming.current = false;
+      return () => window.clearTimeout(timer);
+    }
+    wasStreaming.current = streaming;
+    if (streaming) setSettling(false);
+    return undefined;
+  }, [streaming]);
+  const live = streaming || settling;
   // While tokens flow the text itself is motion enough; only when the
   // stream stalls for a beat does a quiet caret mark "still writing".
   const [paused, setPaused] = useState(false);
@@ -363,7 +397,7 @@ export function Markdown({ text, streaming }: { text: string; streaming: boolean
   return (
     <div className="markdown" data-streaming={streaming || undefined} data-paused={streaming && paused || undefined}>
       {blocks.map((raw, i) => (
-        <Block key={i} raw={streaming && i === blocks.length - 1 ? remend(raw) : raw} live={streaming} />
+        <Block key={i} raw={streaming && i === blocks.length - 1 ? remend(raw) : raw} live={live} />
       ))}
     </div>
   );

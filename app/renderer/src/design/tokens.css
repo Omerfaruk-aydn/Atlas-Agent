@@ -41,7 +41,7 @@
   /* State (fg = AA text on surface). */
   --atlas-success: #157347;  --atlas-success-bg: #e8f6ee;  --atlas-success-line: #b9e3cb;
   --atlas-warning: #9a6400;  --atlas-warning-bg: #fdf4e1;  --atlas-warning-line: #f1d89c;
-  --atlas-danger: #c9362f;   --atlas-danger-bg: #fcebea;   --atlas-danger-line: #f3c0bc;
+  --atlas-danger: #c9362f;   --atlas-danger-bg: #fcebea;   --atlas-danger-line: #f3c0bc; --atlas-danger-fill: #c9362f;
   --atlas-info: #2f5bd3;     --atlas-info-bg: #edf2fe;     --atlas-info-line: #c3d4fd;
   --atlas-mode-multi: #7154b5;
   --atlas-diff-add: #157347; --atlas-diff-add-bg: rgb(23 128 79 / 0.10);
@@ -95,7 +95,7 @@
   --atlas-ember-soft: color-mix(in oklab, var(--atlas-ember-500) 18%, transparent);
   --atlas-success: #3dd68c;  --atlas-success-bg: #0f2a1d;  --atlas-success-line: #1d5a3c;
   --atlas-warning: #f5b83d;  --atlas-warning-bg: #2b2210;  --atlas-warning-line: #5e4719;
-  --atlas-danger: #ff6b63;   --atlas-danger-bg: #2e1312;   --atlas-danger-line: #6a2621;
+  --atlas-danger: #ff6b63;   --atlas-danger-bg: #2e1312;   --atlas-danger-line: #6a2621; --atlas-danger-fill: #c83730;
   --atlas-info: #7ea2ff;     --atlas-info-bg: #121b33;     --atlas-info-line: #2a3d73;
   --atlas-mode-multi: #b4a0ed;
   --atlas-diff-add: #3dd68c; --atlas-diff-add-bg: rgb(61 214 140 / 0.12);
@@ -150,7 +150,7 @@
   --atlas-radius-window: 10px; /* inset content card */
   --atlas-radius-pill: 9999px;
 
-  --atlas-space-0_5: 2px; --atlas-space-1: 4px; --atlas-space-1_5: 6px; --atlas-space-2: 8px;
+  --atlas-space-0_5: 2px; --atlas-space-1: 4px; --atlas-space-1_5: 6px; --atlas-space-2: 8px; --atlas-space-2_5: 10px;
   --atlas-space-3: 12px; --atlas-space-4: 16px; --atlas-space-5: 20px; --atlas-space-6: 24px;
   --atlas-space-8: 32px; --atlas-space-10: 40px; --atlas-space-14: 56px;
 

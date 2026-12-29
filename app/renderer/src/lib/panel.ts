@@ -1,10 +1,16 @@
 // What the side panel is made of, and the rules for it. Pure functions: the
 // store (stores/panel.ts) keeps the state, the components draw it.
 
-export type PanelTool = "changes" | "files" | "terminal" | "side" | "jobs" | "design" | "swarm" | "context";
+export type PanelTool = "changes" | "files" | "terminal" | "side" | "jobs" | "design" | "swarm" | "context" | "preview";
 /** Views of the browser's own data, one tab each. */
 export type BrowserView = "history" | "passwords" | "extensions" | "addresses" | "settings";
 export type TabKind = "web" | PanelTool | BrowserView;
+
+export interface PreviewSpec {
+  title: string;
+  language: string;
+  code: string;
+}
 
 export interface PanelTab {
   id: string;
@@ -15,6 +21,8 @@ export interface PanelTab {
   url?: string;
   /** The side chat a "side" tab shows. */
   sessionId?: string;
+  /** Artifact content rendered in a "preview" tab. */
+  preview?: PreviewSpec;
 }
 
 export interface ProjectPanel {
@@ -55,7 +63,7 @@ export const DEFAULT_SITES: RecentSite[] = [
   { url: "https://news.ycombinator.com/", host: "news.ycombinator.com", title: "Hacker News" },
 ];
 
-const TOOLS: ReadonlySet<string> = new Set(["changes", "files", "terminal", "side", "jobs", "design", "swarm", "context", "history", "passwords", "extensions", "addresses", "settings"]);
+const TOOLS: ReadonlySet<string> = new Set(["changes", "files", "terminal", "side", "jobs", "design", "swarm", "context", "preview", "history", "passwords", "extensions", "addresses", "settings"]);
 
 export const emptyPanel = (): ProjectPanel => ({ open: false, width: PANEL_DEFAULT, expanded: false, tabs: [], active: "" });
 

@@ -61,6 +61,7 @@ func TestInstallBlenderAssets(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	require.NoError(t, InstallBlenderAssets(root))
+	require.Contains(t, blenderAssets, "atlas_pro_vehicles.py")
 	for _, f := range blenderAssets {
 		data, err := os.ReadFile(filepath.Join(root, ".atlas", "blender", f))
 		require.NoError(t, err, f)
@@ -69,6 +70,27 @@ func TestInstallBlenderAssets(t *testing.T) {
 	require.NoError(t, InstallCADAssets(root))
 	_, err := os.Stat(filepath.Join(root, ".atlas", "cad", "atlas_cad_check.py"))
 	require.NoError(t, err)
+}
+
+func TestFindBlenderDirectory(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	exe := filepath.Join(root, "blender.exe")
+	require.NoError(t, os.WriteFile(exe, []byte("x"), 0o755))
+	got, err := resolveEnvBlender(root)
+	require.NoError(t, err)
+	require.Equal(t, exe, got)
+	got, err = resolveEnvBlender(exe)
+	require.NoError(t, err)
+	require.Equal(t, exe, got)
+}
+
+func TestFindBlenderSemanticVersions(t *testing.T) {
+	t.Parallel()
+	paths := []string{"Blender 4.2/blender", "Blender 4.3.2/blender", "Blender 4.10/blender", "Blender 5.3.1/blender"}
+	for i := len(paths) - 1; i >= 0; i-- {
+		require.Equal(t, paths[i], pickBestBlenderCandidate(paths[:i+1]))
+	}
 }
 
 func TestFindBlenderHonoursTheEnvironment(t *testing.T) {

@@ -5,22 +5,22 @@
 /* The values are the host's oc-2 theme tokens (bg-base, bg-layer-01/02,
    border-base, text-strong/base/weak, state-fg-*, syntax-*). */
 .rw {
-  --rw-base: #161616;
-  --rw-context: #151515;
-  --rw-border: rgb(255 255 255 / 0.1);
-  --rw-border-soft: rgb(255 255 255 / 0.08);
-  --rw-hover: #242424;
-  --rw-press: #2e2e2e;
-  --rw-selected: #2e2e2e;
-  --rw-text-strong: #ededed;
-  --rw-text: #a0a0a0;
-  --rw-text-weak: #a0a0a0;
-  --rw-text-muted: #8a8a8a;
-  --rw-text-faint: #808080;
-  --rw-icon: #dbdbdb;
-  --rw-icon-muted: #7e7e7e;
-  --rw-icon-disabled: #3f3f3f;
-  --rw-focus: #a2bcff;
+  --rw-base: var(--atlas-surface);
+  --rw-context: var(--atlas-surface);
+  --rw-border: var(--atlas-line-2);
+  --rw-border-soft: var(--atlas-line-1);
+  --rw-hover: var(--atlas-surface-2);
+  --rw-press: var(--atlas-surface-3);
+  --rw-selected: var(--atlas-surface-3);
+  --rw-text-strong: var(--atlas-ink);
+  --rw-text: var(--atlas-ink-2);
+  --rw-text-weak: var(--atlas-ink-2);
+  --rw-text-muted: var(--atlas-ink-3);
+  --rw-text-faint: var(--atlas-ink-3);
+  --rw-icon: var(--atlas-ink-2);
+  --rw-icon-muted: var(--atlas-ink-3);
+  --rw-icon-disabled: var(--atlas-ink-4);
+  --rw-focus: var(--atlas-focus);
   --rw-success: #6bd586;
   --rw-danger: #f17471;
   --rw-warning: #f2cf76;
@@ -68,22 +68,22 @@
 }
 
 :root[data-color-scheme="light"] .rw {
-  --rw-base: #ffffff;
-  --rw-context: #ffffff;
-  --rw-border: rgb(0 0 0 / 0.1);
-  --rw-border-soft: rgb(0 0 0 / 0.08);
-  --rw-hover: #fafafa;
-  --rw-press: #f2f2f2;
-  --rw-selected: #f2f2f2;
-  --rw-text-strong: #171717;
-  --rw-text: #6f6f6f;
-  --rw-text-weak: #6f6f6f;
-  --rw-text-muted: #5f5f5f;
-  --rw-text-faint: #6f6f6f;
-  --rw-icon: #3a3a3a;
-  --rw-icon-muted: #6f6f6f;
-  --rw-icon-disabled: #d0d0d0;
-  --rw-focus: #7698fd;
+  --rw-base: var(--atlas-surface);
+  --rw-context: var(--atlas-surface);
+  --rw-border: var(--atlas-line-2);
+  --rw-border-soft: var(--atlas-line-1);
+  --rw-hover: var(--atlas-surface-1);
+  --rw-press: var(--atlas-surface-2);
+  --rw-selected: var(--atlas-surface-2);
+  --rw-text-strong: var(--atlas-ink);
+  --rw-text: var(--atlas-ink-2);
+  --rw-text-weak: var(--atlas-ink-2);
+  --rw-text-muted: var(--atlas-ink-3);
+  --rw-text-faint: var(--atlas-ink-3);
+  --rw-icon: var(--atlas-ink-2);
+  --rw-icon-muted: var(--atlas-ink-3);
+  --rw-icon-disabled: var(--atlas-ink-4);
+  --rw-focus: var(--atlas-focus);
   --rw-success: #157337;
   --rw-danger: #b82d35;
   --rw-warning: #8a5a00;

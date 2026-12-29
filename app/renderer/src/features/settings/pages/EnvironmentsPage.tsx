@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { http } from "../../../api/http";
 import type { DaemonStats, EnvironmentInfo } from "../../../api/types";
 import { t } from "../../../lib/i18n";
 import { IconRetry } from "../../../primitives/icons";
 import { Switch } from "../../../primitives/ui";
 import { useApp } from "../../../stores/app";
-import { Card, Empty, Note, Row, Section, State, errorText, wsApi } from "../common";
+import { Card, Empty, Note, Row, Section, State, errorText, useWorkspaceId, wsApi } from "../common";
 
 interface DaemonStatus {
   running: boolean;
@@ -14,25 +14,32 @@ interface DaemonStatus {
 }
 
 export function EnvironmentsPage() {
+  const wsId = useWorkspaceId();
   const toast = useApp((s) => s.toast);
   const openSettings = useApp((s) => s.openSettings);
   const [info, setInfo] = useState<EnvironmentInfo | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [daemon, setDaemon] = useState<DaemonStatus | null>(null);
+  const reqIdRef = useRef(0);
 
   const load = useCallback(async () => {
+    if (!wsId) return;
+    const reqId = ++reqIdRef.current;
+    setLoading(true);
     setError("");
-    try {
-      const [env, daemonStatus] = await Promise.allSettled([http.get<EnvironmentInfo>(wsApi("/environment")), http.get<DaemonStatus>("/api/daemon/status")]);
-      if (env.status === "fulfilled") setInfo(env.value);
-      else setError(errorText(env.reason));
-      if (daemonStatus.status === "fulfilled") setDaemon(daemonStatus.value);
-      else setDaemon({ running: false });
-    } catch (err) {
-      setError(errorText(err));
-    }
-  }, []);
+    const [env, daemonStatus] = await Promise.allSettled([
+      http.get<EnvironmentInfo>(wsApi("/environment", wsId)),
+      http.get<DaemonStatus>("/api/daemon/status"),
+    ]);
+    if (reqId !== reqIdRef.current) return;
+    if (env.status === "fulfilled") setInfo(env.value);
+    else setError(errorText(env.reason));
+    if (daemonStatus.status === "fulfilled") setDaemon(daemonStatus.value);
+    else setDaemon({ running: false });
+    setLoading(false);
+  }, [wsId]);
 
   useEffect(() => {
     void load();
@@ -45,10 +52,12 @@ export function EnvironmentsPage() {
   }, [info?.scanning, load]);
 
   const toggleDetect = async (value: boolean) => {
+    if (!wsId || busy) return;
     setBusy(true);
+    const reqId = ++reqIdRef.current;
     try {
-      const next = await http.post<EnvironmentInfo>(wsApi("/environment"), { detect_toolchains: value });
-      setInfo(next);
+      const next = await http.post<EnvironmentInfo>(wsApi("/environment", wsId), { detect_toolchains: value });
+      if (reqId === reqIdRef.current) setInfo(next);
     } catch (err) {
       toast(errorText(err), "danger");
     } finally {
@@ -56,17 +65,18 @@ export function EnvironmentsPage() {
     }
   };
 
-  if (error) {
-    return (
-      <Section title={t("env.sectionSystem")}>
-        <Note tone="danger">{error}</Note>
-      </Section>
-    );
-  }
   if (!info) {
     return (
-      <Section title={t("env.sectionSystem")}>
-        <Empty>{t("settings.loading")}</Empty>
+      <Section
+        title={t("env.sectionSystem")}
+        action={
+          <button type="button" className="button" disabled={loading} onClick={() => void load()}>
+            <IconRetry />
+            {t("env.refresh")}
+          </button>
+        }
+      >
+        {error ? <Note tone="danger">{error}</Note> : <Empty>{t("settings.loading")}</Empty>}
       </Section>
     );
   }
@@ -77,12 +87,13 @@ export function EnvironmentsPage() {
         title={t("env.sectionSystem")}
         hint={t("env.sectionSystemHint")}
         action={
-          <button type="button" className="button" onClick={() => void load()}>
+          <button type="button" className="button" disabled={loading} onClick={() => void load()}>
             <IconRetry />
             {t("env.refresh")}
           </button>
         }
       >
+        {error && <Note tone="danger">{error}</Note>}
         <Card>
           <Row title={t("env.os")}>
             <span className="chip">{info.os} · {info.arch}</span>
@@ -99,20 +110,28 @@ export function EnvironmentsPage() {
             </span>
           </Row>
           <Row title={t("env.dataDir")}>
-            <button type="button" className="link-button project-path" title={info.data_directory} onClick={() => window.atlas?.reveal(info.data_directory)}>
-              {info.data_directory}
+            <button
+              type="button"
+              className="link-button project-path"
+              title={info.data_directory || undefined}
+              disabled={!info.data_directory}
+              onClick={() => {
+                if (info.data_directory) void window.atlas?.reveal(info.data_directory);
+              }}
+            >
+              {info.data_directory || "—"}
             </button>
           </Row>
           <Row title={t("env.agent")}>
             <div className="settings-chips">
-              <State value={info.agent_ready ? "ready" : "not configured"} />
-              {info.agent_busy && <State value="running" />}
+              <State value={info.agent_ready ? "ready" : "not configured"} tone={info.agent_ready ? "success" : "warning"} />
+              {info.agent_busy && <State value="running" tone="info" />}
               {info.active_mode && <span className="chip">{t("env.activeMode").replace("{mode}", info.active_mode)}</span>}
             </div>
           </Row>
           <Row title={t("env.daemon")} hint={t("env.daemonHint")}>
             <div className="settings-chips">
-              <State value={daemon?.running ? "running" : "unavailable"} />
+              <State value={daemon?.running ? "running" : "unavailable"} tone={daemon?.running ? "success" : "warning"} />
               <button type="button" className="link-button" onClick={() => openSettings("running")}>
                 {t("env.openRunning")}
               </button>

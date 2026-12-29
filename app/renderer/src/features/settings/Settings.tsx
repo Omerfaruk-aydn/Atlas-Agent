@@ -8,6 +8,7 @@ import {
   IconChat,
   IconClose,
   IconCommand,
+  IconCopy,
   IconDevice,
   IconFolder,
   IconGear,
@@ -16,11 +17,13 @@ import {
   IconInfo,
   IconJobs,
   IconKey,
+  IconKey2,
   IconPlug,
   IconReset,
   IconSearch,
   IconServer,
   IconShield,
+  IconSkill,
   IconSparkle,
   IconSun,
   IconTerminal,
@@ -42,7 +45,7 @@ import { ProjectsPage } from "./pages/ProjectsPage";
 import { RunningPage } from "./pages/RunningPage";
 import { SagePage } from "./pages/SagePage";
 import { SecurityPage } from "./pages/SecurityPage";
-import { Card, Row, Section } from "./common";
+import { Card, ConfirmButton, Empty, Row, Section } from "./common";
 import { RemoteControl } from "./RemoteControl";
 
 type SectionIcon = typeof IconGear;
@@ -78,10 +81,10 @@ const GROUPS: SectionGroup[] = [
     items: [
       { id: "models", label: "settings.models", desc: "settings.modelsDesc", icon: IconSparkle, keywords: "model provider sağlayıcı account hesap api key usage kullanım token cost maliyet" },
       { id: "permissions", label: "settings.permissions", desc: "settings.permissionsDesc", icon: IconShield, keywords: "permission izin mode mod bypass auto approve onay computer bilgisayar" },
-      { id: "security", label: "settings.security", desc: "settings.securityDesc", icon: IconShield, keywords: "security güvenlik pentest playbook opplan audit kill switch scope tarama saldırı zinciri" },
+      { id: "security", label: "settings.security", desc: "settings.securityDesc", icon: IconKey2, keywords: "security güvenlik pentest playbook opplan audit kill switch scope tarama saldırı zinciri" },
       { id: "browser", label: "settings.browser", desc: "settings.browserDesc", icon: IconGlobe, keywords: "browser tarayıcı password şifre address adres history geçmiş extension eklenti" },
       { id: "agents", label: "settings.agents", desc: "settings.agentsDesc", icon: IconUsers, keywords: "agents ajan subagent access erişim role rol mode" },
-      { id: "sage", label: "settings.sage", desc: "settings.sageDesc", icon: IconSparkle, keywords: "sage expert deep thinking uzman derin düşünme akıl yürütme personas kişilikler" },
+      { id: "sage", label: "settings.sage", desc: "settings.sageDesc", icon: IconSkill, keywords: "sage expert deep thinking uzman derin düşünme akıl yürütme personas kişilikler" },
       { id: "customizations", label: "settings.customizations", desc: "settings.customizationsDesc", icon: IconPlug, keywords: "mcp lsp skill server sunucu tool araç plugin eklenti entegrasyon" },
       { id: "environments", label: "settings.environments", desc: "settings.environmentsDesc", icon: IconServer, keywords: "environment ortam toolchain araç zinciri runtime server" },
       { id: "remote", label: "settings.remote", desc: "settings.remoteDesc", icon: IconDevice, keywords: "remote phone telefon uzaktan pair qr" },
@@ -121,14 +124,21 @@ const SEARCH_INDEX: SearchEntry[] = [
   { page: "notifications", label: "settings.notifyDone", keywords: "finished done bildirim notification" },
   { page: "notifications", label: "settings.notifyPermission", keywords: "permission izin notification bildirim" },
   { page: "notifications", label: "settings.notifyQuestion", keywords: "question soru notification bildirim" },
+  { page: "notifications", label: "settings.notifyDoneMin", keywords: "minimum seconds duration süre saniye" },
+  { page: "notifications", label: "settings.notifySound", keywords: "sound ses audio cue" },
   { page: "import", label: "settings.importChats", keywords: "import chat transfer içe aktar sohbet claude codex gemini chatgpt" },
   { page: "models", label: "settings.largeModel", keywords: "main model primary ana model" },
   { page: "models", label: "settings.smallModel", keywords: "small model quick küçük model" },
   { page: "models", label: "settings.providers", keywords: "provider account login api key sağlayıcı hesap" },
   { page: "models", label: "usage.section", keywords: "usage kullanım token cost maliyet" },
   { page: "permissions", label: "settings.sectionPermissionMode", keywords: "permission mode manual auto plan bypass izin mod" },
+  { page: "permissions", label: "settings.sectionAuditMode", keywords: "audit mode denetim mod güvenlik security" },
   { page: "permissions", label: "settings.computerUse", keywords: "computer bilgisayar kontrol mouse klavye" },
   { page: "permissions", label: "settings.agentMode", keywords: "agent mode ajan mod" },
+  { page: "security", label: "security.playbooksTitle", keywords: "security güvenlik playbook opplan roe pentest" },
+  { page: "security", label: "security.chains", keywords: "security güvenlik chain saldırı zinciri finding bulgu" },
+  { page: "security", label: "security.auditTitle", keywords: "security güvenlik audit log denetim" },
+  { page: "security", label: "security.killSwitch", keywords: "security güvenlik kill switch emergency acil durdur" },
   { page: "browser", label: "bset.engine", keywords: "search engine arama motoru browser tarayıcı" },
   { page: "browser", label: "vault.title", keywords: "password şifre vault kasa" },
   { page: "browser", label: "addr.title", keywords: "address adres autofill" },
@@ -178,8 +188,16 @@ function General() {
               { value: "en", label: "English" },
             ]}
             onChange={(v) => {
+              if (v === ui.lang) return;
               setUI("lang", v);
-              setTimeout(reloadKeepingChat, 150);
+              void (async () => {
+                try {
+                  await window.atlas?.setUI("lang", v);
+                } catch {
+                  // Reload anyway so the in-memory preference applies.
+                }
+                reloadKeepingChat();
+              })();
             }}
           />
         </Row>
@@ -261,13 +279,30 @@ function Chat() {
               type="number"
               min={0}
               max={99}
+              step={1}
+              disabled={!(settings?.auto_compact ?? true)}
               value={percent}
-              placeholder="auto"
+              placeholder={t("common.auto")}
               aria-label={t("settings.compactAt")}
               onChange={(e) => setPercent(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  (e.currentTarget as HTMLInputElement).blur();
+                }
+              }}
               onBlur={() => {
-                const value = Number(percent) || 0;
-                if (value !== (settings?.auto_compact_at ?? 0) && value >= 0 && value <= 99) void setCompaction({ percent: value });
+                const raw = percent.trim();
+                const current = settings?.auto_compact_at ?? 0;
+                if (raw === "") {
+                  if (current !== 0) void setCompaction({ percent: 0 });
+                  return;
+                }
+                const parsed = Number(raw);
+                if (!Number.isInteger(parsed) || parsed < 1 || parsed > 99) {
+                  setPercent(current ? String(current) : "");
+                  return;
+                }
+                if (parsed !== current) void setCompaction({ percent: parsed });
               }}
             />
           </Row>
@@ -290,14 +325,22 @@ function ShortcutRow({ shortcut }: { shortcut: Shortcut }) {
     // Ahead of everything else, so the keys only land here: Esc must not
     // close the dialog and a chord in use must not run its shortcut.
     const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
       e.preventDefault();
       e.stopPropagation();
       if (e.key === "Escape") {
         setRecording(false);
         return;
       }
+      if ((e.key === "Backspace" || e.key === "Delete") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        setUI("shortcuts", rebind(shortcut.id, "", overrides));
+        setClash(null);
+        setRecording(false);
+        return;
+      }
       if (!canBind(e)) return;
       const next = chord(e);
+      if (!next) return;
       const holder = holderOf(next, overrides, shortcut.id);
       setRecording(false);
       if (holder) setClash({ keys: next, holder });
@@ -368,8 +411,8 @@ function Shortcuts() {
   const overrides = useApp((s) => s.ui.shortcuts);
   const setUI = useApp((s) => s.setUI);
   const [query, setQuery] = useState("");
-  const q = query.trim().toLocaleLowerCase();
-  const matches = (s: Shortcut) => !q || t(s.label).toLocaleLowerCase().includes(q) || keysOf(s, overrides).some((k) => k.toLowerCase().includes(q));
+  const q = fold(query);
+  const matches = (s: Shortcut) => !q || fold(t(s.label)).includes(q) || keysOf(s, overrides).some((k) => fold(k).includes(q));
   const shown = SHORTCUTS.filter((s) => !s.info && matches(s));
   const fixed = SHORTCUTS.filter((s) => s.info && matches(s));
   return (
@@ -380,15 +423,22 @@ function Shortcuts() {
           <IconSearch />
           <input value={query} placeholder={t("shortcuts.search")} aria-label={t("shortcuts.search")} onChange={(e) => setQuery(e.target.value)} />
         </label>
-        <button type="button" className="button" disabled={Object.keys(overrides).length === 0} onClick={() => setUI("shortcuts", {})}>
-          {t("shortcuts.resetAll")}
-        </button>
+        <ConfirmButton
+          label={t("shortcuts.resetAll")}
+          confirmLabel={t("shortcuts.resetAll")}
+          disabled={Object.keys(overrides).length === 0}
+          onConfirm={() => setUI("shortcuts", {})}
+        />
       </div>
-      <Card className="shortcut-list">
-        {shown.map((s) => (
-          <ShortcutRow key={s.id} shortcut={s} />
-        ))}
-      </Card>
+      {shown.length > 0 ? (
+        <Card className="shortcut-list">
+          {shown.map((s) => (
+            <ShortcutRow key={s.id} shortcut={s} />
+          ))}
+        </Card>
+      ) : fixed.length === 0 ? (
+        <Empty>{t("settings.noMatch").replace("{query}", query.trim())}</Empty>
+      ) : null}
       {fixed.length > 0 && (
         <>
           <h3 className="settings-heading">{t("shortcuts.fixed")}</h3>
@@ -415,18 +465,51 @@ function Shortcuts() {
 function About() {
   const [info, setInfo] = useState<{ version: string; core: string; electron: string; packaged: boolean } | null>(null);
   const project = useApp((s) => s.workspace?.path ?? "");
+  const toast = useApp((s) => s.toast);
   useEffect(() => {
-    void window.atlas?.appInfo().then(setInfo);
+    let cancelled = false;
+    void window.atlas
+      ?.appInfo()
+      .then((next) => {
+        if (!cancelled) setInfo(next);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, []);
+  const copyInfo = () => {
+    const text = `Atlas ${info?.version ?? "—"}\nCore ${info?.core ?? "—"}\nElectron ${info?.electron ?? "—"}\nProject ${project || "—"}`;
+    void navigator.clipboard
+      .writeText(text)
+      .then(() => toast(t("settings.copied")))
+      .catch(() => {});
+  };
   return (
-    <Section title={t("settings.sectionAbout")}>
+    <Section
+      title={t("settings.sectionAbout")}
+      action={
+        <button type="button" className="button" onClick={copyInfo}>
+          <IconCopy />
+          <span>{t("common.copy")}</span>
+        </button>
+      }
+    >
       <Card>
-        <Row title={t("settings.appVersion")}>{info?.version}</Row>
-        <Row title={t("settings.coreVersion")}>{info?.core}</Row>
-        <Row title="Electron">{info?.electron}</Row>
+        <Row title={t("settings.appVersion")}>{info?.version ?? "—"}</Row>
+        <Row title={t("settings.coreVersion")}>{info?.core ?? "—"}</Row>
+        <Row title="Electron">{info?.electron ?? "—"}</Row>
         <Row title={t("settings.project")}>
-          <button type="button" className="link-button" onClick={() => void window.atlas?.reveal(project)}>
-            {project}
+          <button
+            type="button"
+            className="link-button project-path"
+            title={project || undefined}
+            disabled={!project}
+            onClick={() => {
+              if (project) void window.atlas?.reveal(project);
+            }}
+          >
+            {project || "—"}
           </button>
         </Row>
       </Card>
@@ -461,19 +544,31 @@ export function SettingsDialog() {
   const open = useApp((s) => s.dialog === "settings");
   const close = useApp((s) => s.openDialog);
   const tab = useApp((s) => s.settingsTab);
+  const openSettings = useApp((s) => s.openSettings);
   const [query, setQuery] = useState("");
   const [activeResult, setActiveResult] = useState(0);
   const [version, setVersion] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
+  const mainRef = useRef<HTMLDivElement>(null);
   const resultsId = useId();
 
-  const selectTab = (next: SettingsTab) => useApp.setState({ settingsTab: next });
+  const selectTab = (next: SettingsTab) => openSettings(next);
 
   useEffect(() => {
     if (!open) {
       setQuery("");
       setActiveResult(0);
+      return;
     }
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
   useEffect(() => {
@@ -518,6 +613,9 @@ export function SettingsDialog() {
     selectTab(entry.page);
     setQuery("");
     setActiveResult(0);
+    requestAnimationFrame(() => {
+      mainRef.current?.querySelector<HTMLElement>('.settings-page[data-state="active"]')?.focus({ preventScroll: true });
+    });
   };
 
   const onSearchKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
@@ -559,7 +657,7 @@ export function SettingsDialog() {
               aria-label={t("settings.search")}
               aria-autocomplete="list"
               aria-expanded={foldedQuery.length > 0}
-              aria-controls={resultsId}
+              aria-controls={foldedQuery && results.length > 0 ? resultsId : undefined}
               aria-activedescendant={foldedQuery && results.length > 0 ? `${resultsId}-${activeResult}` : undefined}
               placeholder={t("settings.search")}
               value={query}
@@ -630,14 +728,14 @@ export function SettingsDialog() {
             </span>
           </div>
         </aside>
-        <div className="settings-main">
+        <div className="settings-main" ref={mainRef}>
           <button type="button" className="settings-close" aria-label={t("common.close")} onClick={() => close(null)}>
             <IconClose />
           </button>
           {SECTIONS.map((item) => {
             const Page = PAGES[item.id];
             return (
-              <Tabs.Content key={item.id} value={item.id} className="settings-page">
+              <Tabs.Content key={item.id} value={item.id} tabIndex={-1} className="settings-page">
                 <div className="settings-page-inner">
                   <header className="settings-page-head">
                     <h2>{t(item.label)}</h2>

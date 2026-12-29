@@ -9,6 +9,7 @@ import { buildFileTree, filterPaths, reviewFromMessages, sortedPaths, type FileN
 import { t } from "../../../lib/i18n";
 import { useApp } from "../../../stores/app";
 import { useChanges } from "../../../stores/changes";
+import { ConfirmButton } from "../../settings/common";
 import { formatDiffCommentsPrompt, useDiffComments } from "../../../stores/diffComments";
 import { usePanel } from "../../../stores/panel";
 import { DiffView, type DiffMode } from "./DiffView";
@@ -105,6 +106,9 @@ export function Changes() {
   const [style, setStyleState] = useState<DiffMode>(readStyle);
   const [expand, setExpandState] = useState<boolean>(readExpand);
   const [initializing, setInitializing] = useState(false);
+  const [reverting, setReverting] = useState(false);
+  const [commitMsg, setCommitMsg] = useState("");
+  const [committing, setCommitting] = useState(false);
   const mainRef = useRef<HTMLDivElement>(null);
   const [mainWidth, setMainWidth] = useState(0);
   const layout = useWorkLayout();
@@ -268,6 +272,44 @@ export function Changes() {
     </div>
   ) : null;
 
+  const stepHunk = (dir: 1 | -1) => {
+    const rootEl = mainRef.current;
+    if (!rootEl) return;
+    const hunks = Array.from(rootEl.querySelectorAll<HTMLElement>(".rw-hunk, .rw-gap"));
+    if (hunks.length === 0) return;
+    const scroller = rootEl.querySelector<HTMLElement>(".rw-diff-scroll") ?? rootEl;
+    const top = scroller.getBoundingClientRect().top + 12;
+    const currentIdx = hunks.findIndex((el) => el.getBoundingClientRect().top >= top);
+    const baseIdx = currentIdx < 0 ? hunks.length - 1 : currentIdx;
+    const nextIdx = (baseIdx + dir + hunks.length) % hunks.length;
+    hunks[nextIdx]?.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable]")) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const rootEl = mainRef.current;
+      if (!rootEl || !rootEl.offsetParent) return;
+      if (e.key === "ArrowLeft" && order.length > 0) {
+        e.preventDefault();
+        step(-1);
+      } else if (e.key === "ArrowRight" && order.length > 0) {
+        e.preventDefault();
+        step(1);
+      } else if (e.key === "[") {
+        e.preventDefault();
+        stepHunk(-1);
+      } else if (e.key === "]") {
+        e.preventDefault();
+        stepHunk(1);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   const arrows = (
     <>
       <WorkTip label={`${t("rv.prevFile")} ←`}>
@@ -280,11 +322,66 @@ export function Changes() {
           <IconArrowThinRight />
         </button>
       </WorkTip>
+      <WorkTip label={`${t("rv.prevHunk")} [`}>
+        <button type="button" className="rw-arrow rw-hunk-btn" aria-label={`${t("rv.prevHunk")} [`} disabled={!active} onClick={() => stepHunk(-1)}>
+          ↑
+        </button>
+      </WorkTip>
+      <WorkTip label={`${t("rv.nextHunk")} ]`}>
+        <button type="button" className="rw-arrow rw-hunk-btn" aria-label={`${t("rv.nextHunk")} ]`} disabled={!active} onClick={() => stepHunk(1)}>
+          ↓
+        </button>
+      </WorkTip>
     </>
   );
 
+  const handleRevert = async (path: string) => {
+    if (!root || !window.atlas?.gitRevertFile || reverting) return;
+    setReverting(true);
+    try {
+      const res = await window.atlas.gitRevertFile(root, path);
+      if (!res.ok) {
+        useApp.getState().toast(res.error || "Revert failed", "danger");
+        return;
+      }
+      forgetDiff(path);
+      await Promise.allSettled([loadGit(true), useApp.getState().refreshGit()]);
+      useApp.getState().toast(`${t("rv.reverted")}: ${path}`);
+    } finally {
+      setReverting(false);
+    }
+  };
+
+  const handleCommit = async () => {
+    const msg = commitMsg.trim();
+    if (!root || !msg || !window.atlas?.gitCommit || committing) return;
+    setCommitting(true);
+    try {
+      const res = await window.atlas.gitCommit(root, msg);
+      if (!res.ok) {
+        useApp.getState().toast(res.error || "Commit failed", "danger");
+        return;
+      }
+      setCommitMsg("");
+      await Promise.allSettled([loadGit(true), useApp.getState().refreshGit()]);
+      useApp.getState().toast(`${t("rv.committed")}${res.hash ? ` (${res.hash})` : ""}`);
+    } finally {
+      setCommitting(false);
+    }
+  };
+
   const segments = (
     <>
+      {source === "git" && active && window.atlas?.gitRevertFile && (
+        <ConfirmButton
+          label={t("rv.revert")}
+          confirmLabel={t("rv.revertConfirm")}
+          size="xs"
+          variant="ghost"
+          disabled={reverting}
+          onConfirm={() => handleRevert(active.path)}
+        />
+      )}
       {active && <OpenInButton path={active.path} />}
       <IconSegments
         value={expand ? "expand" : "collapse"}
@@ -430,6 +527,43 @@ export function Changes() {
           onSelect={pick}
           counts={counts}
         />
+      )}
+      {source === "git" && files.length > 0 && window.atlas?.gitCommit && (
+        <div className="rw-commit-box">
+          <input
+            type="text"
+            className="rw-commit-input"
+            value={commitMsg}
+            placeholder={t("rv.commitPlaceholder")}
+            aria-label={t("rv.commitPlaceholder")}
+            disabled={committing}
+            onChange={(e) => setCommitMsg(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                e.preventDefault();
+                void handleCommit();
+              }
+            }}
+          />
+          <div className="rw-commit-actions">
+            <button
+              type="button"
+              className="rw-comment-btn-secondary"
+              disabled={committing}
+              onClick={() => useApp.getState().insertInComposer(t("home.commitPrompt"))}
+            >
+              {t("rv.commitDraft")}
+            </button>
+            <button
+              type="button"
+              className="rw-comment-btn-primary"
+              disabled={committing || !commitMsg.trim()}
+              onClick={() => void handleCommit()}
+            >
+              {t("rv.commitBtn")}
+            </button>
+          </div>
+        </div>
       )}
     </>
   );

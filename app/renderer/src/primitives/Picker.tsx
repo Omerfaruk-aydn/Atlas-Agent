@@ -26,9 +26,10 @@ interface PickerProps {
   trigger?: ReactElement;
   side?: "top" | "bottom";
   align?: "start" | "end";
+  disabled?: boolean;
 }
 
-export function Picker({ value, options, onChange, label, placeholder, searchLabel, emptyLabel, trigger, side = "bottom", align = "end" }: PickerProps) {
+export function Picker({ value, options, onChange, label, placeholder, searchLabel, emptyLabel, trigger, side = "bottom", align = "end", disabled }: PickerProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -75,15 +76,16 @@ export function Picker({ value, options, onChange, label, placeholder, searchLab
   return (
     <Popover.Root
       modal
-      open={open}
+      open={open && !disabled}
       onOpenChange={(next) => {
+        if (disabled) return;
         setOpen(next);
         if (next) setQuery("");
       }}
     >
-      <Popover.Trigger asChild>
+      <Popover.Trigger asChild disabled={disabled}>
         {trigger ?? (
-          <button type="button" className="picker-button" aria-label={label}>
+          <button type="button" className="picker-button" aria-label={label} disabled={disabled}>
             {current?.icon}
             <span className="picker-value" data-empty={!current || undefined}>
               {current?.label ?? placeholder}

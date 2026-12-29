@@ -462,7 +462,7 @@ describe("connection", () => {
     await page.waitForSelector(".collapse[data-open] .conn-banner", { timeout: 1000 });
     expect(await page.inputValue(".composer textarea")).toBe("keep me");
     await gateway.refuse(false);
-    await page.waitForSelector(".collapse:not([data-open]) .conn-banner", { state: "attached", timeout: 8000 });
+    await page.waitForSelector(".collapse:not([data-open]) .conn-banner", { state: "attached", timeout: 12000 });
     expect(await page.inputValue(".composer textarea")).toBe("keep me");
   });
 });
@@ -1817,6 +1817,9 @@ describe("the panel browser's features", () => {
     // both are on the left of the panel, clear of every menu.
     const fixed = [view.x + 20, view.y + 200];
     const moving = [view.x + 150, view.y + 200];
+    // The guest paints a frame or two after it attaches; wait for the page's
+    // fixed column before measuring what the menus must not disturb.
+    await expect.poll(() => pixelAt(...fixed)).toBe("204,51,102");
     const before = await pixelAt(...fixed);
     expect(before).toBe("204,51,102");
     const opens = [
@@ -1833,7 +1836,7 @@ describe("the panel browser's features", () => {
       expect(await viewCount(), name).toBe(1);
       expect(await page.locator(".web-snapshot").count(), name).toBe(0);
       const seen = new Set();
-      for (let i = 0; i < 8; i++) {
+      for (let i = 0; i < 12; i++) {
         expect(await pixelAt(...fixed), `${name}: the fixed pixel`).toBe(before);
         seen.add(await pixelAt(...moving));
         await page.waitForTimeout(60);

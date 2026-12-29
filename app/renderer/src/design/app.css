@@ -22,17 +22,32 @@ kbd { font: inherit; }
 /* Frame */
 .app { overflow: clip; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--atlas-titlebar-h) minmax(0, 1fr); block-size: 100%; min-inline-size: 0; }
 .titlebar {
-  display: flex; align-items: center; gap: var(--atlas-space-2);
-  padding-inline: var(--atlas-space-2) 146px;
+  display: flex; align-items: center; gap: 6px;
+  padding-inline: var(--atlas-space-2) 142px;
   app-region: drag;
   color: var(--atlas-ink-2);
   min-inline-size: 0;
 }
 /* Only the controls opt out of dragging: the tab strip's empty space stays
    part of the titlebar's drag region so a window can be moved with tabs open. */
-.titlebar .icon-button, .titlebar .palette-button, .titlebar .stab, .titlebar .stabs-add { app-region: no-drag; }
-.crumbs { display: flex; flex: 0 1 auto; align-items: center; gap: var(--atlas-space-1_5); min-inline-size: 0; overflow: hidden; padding-inline-start: var(--atlas-space-1); }
-.crumb-project { flex: 0 1 auto; min-inline-size: 0; max-inline-size: 180px; overflow: hidden; text-overflow: ellipsis; font-weight: var(--atlas-weight-medium); color: var(--atlas-ink); white-space: nowrap; }
+.titlebar .icon-button, .titlebar .palette-button, .titlebar .stab, .titlebar .stabs-add, .titlebar .crumb-project-btn, .titlebar .attention-pill { app-region: no-drag; }
+.titlebar-group {
+  display: inline-flex; align-items: center; gap: 3px; flex: none;
+}
+.titlebar-sep {
+  inline-size: 1px; block-size: 14px; background: var(--atlas-line-2); flex: none; margin-inline: 2px;
+}
+.titlebar .icon-button {
+  inline-size: 26px; block-size: 26px; border-radius: var(--atlas-radius-sm);
+}
+.titlebar .icon-button svg {
+  inline-size: 14px; block-size: 14px;
+}
+.titlebar-end {
+  display: inline-flex; align-items: center; gap: 6px; flex: none; margin-inline-start: auto;
+}
+.crumbs { display: flex; flex: 0 1 auto; align-items: center; gap: var(--atlas-space-1_5); min-inline-size: 0; overflow: hidden; padding-inline: 0; }
+.crumb-project { flex: 0 1 auto; min-inline-size: 0; max-inline-size: 180px; overflow: hidden; text-overflow: ellipsis; font-weight: var(--atlas-weight-medium); font-size: var(--atlas-text-small); color: var(--atlas-ink); white-space: nowrap; }
 .crumb-sep { color: var(--atlas-ink-4); }
 .crumb-title { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .offline-dot { inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--atlas-warning); flex: none; }

@@ -142,7 +142,7 @@ function ConnectionBanner() {
   }, [online, retry]);
   const seconds = retry ? Math.max(0, Math.ceil((retry.at - now) / 1000)) : 0;
   return (
-    <Collapse open={!online}>
+    <Collapse open={!online} keepMounted>
       <div className="conn-banner" role="status">
         <span>{retry && retry.attempt > 1 && seconds > 0 ? t("conn.retrying").replace("{0}", String(seconds)).replace("{1}", String(retry.attempt)) : t("conn.offline")}</span>
         <button type="button" className="link-button" onClick={reconnect}>

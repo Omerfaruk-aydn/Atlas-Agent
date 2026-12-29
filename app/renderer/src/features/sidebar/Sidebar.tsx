@@ -155,6 +155,17 @@ export function Sidebar() {
   const [results, setResults] = useState<Session[] | null>(null);
   const [showArchive, setShowArchive] = useState(false);
   const [deleting, setDeleting] = useState<Session | null>(null);
+  const [filter, setFilter] = useState<"all" | "active" | "waiting" | "pinned">("all");
+  const busyMap = useApp((s) => s.busy);
+  const permissions = useApp((s) => s.permissions);
+  const questions = useApp((s) => s.questions);
+
+  const waitingSet = useMemo(() => {
+    const out = new Set<string>();
+    for (const p of permissions) if (p.session_id) out.add(p.session_id);
+    for (const q of questions) if (q.session_id) out.add(q.session_id);
+    return out;
+  }, [permissions, questions]);
 
   useDebounced(query.trim(), 180, (q) => {
     if (!q) {
@@ -166,17 +177,31 @@ export function Sidebar() {
       .catch(() => setResults([]));
   });
 
-  const { pins, groups, archive } = useMemo(() => {
+  const { pins, groups, archive, activeCount, waitingCount, pinnedCount } = useMemo(() => {
     const hidden = new Set(archived);
     const pinSet = new Set(pinned);
-    const live = sessions.filter((s) => !hidden.has(s.id));
-    const rest = live.filter((s) => !pinSet.has(s.id));
+    const allLive = sessions.filter((s) => !hidden.has(s.id));
+    const activeCount = allLive.filter((s) => !!busyMap[s.id]).length;
+    const waitingCount = allLive.filter((s) => waitingSet.has(s.id)).length;
+    const pinnedCount = pinned.filter((id) => allLive.some((s) => s.id === id)).length;
+    const live =
+      filter === "active"
+        ? allLive.filter((s) => !!busyMap[s.id])
+        : filter === "waiting"
+          ? allLive.filter((s) => waitingSet.has(s.id))
+          : filter === "pinned"
+            ? allLive.filter((s) => pinSet.has(s.id))
+            : allLive;
+    const rest = filter === "all" ? live.filter((s) => !pinSet.has(s.id)) : live;
     return {
-      pins: pinned.flatMap((id) => live.filter((s) => s.id === id)),
+      pins: filter === "all" ? pinned.flatMap((id) => live.filter((s) => s.id === id)) : [],
       groups: GROUPS.map((key) => ({ key, items: rest.filter((s) => groupOf(s) === key) })).filter((g) => g.items.length > 0),
       archive: sessions.filter((s) => hidden.has(s.id)),
+      activeCount,
+      waitingCount,
+      pinnedCount,
     };
-  }, [sessions, pinned, archived]);
+  }, [sessions, pinned, archived, busyMap, waitingSet, filter]);
 
   const openFolder = async () => {
     const folder = await window.atlas?.pickFolder();
@@ -196,6 +221,29 @@ export function Sidebar() {
         <IconSearch />
         <input value={query} placeholder={t("sidebar.search")} aria-label={t("sidebar.search")} onChange={(e) => setQuery(e.target.value)} />
       </label>
+      {!results && (
+        <div className="sidebar-filters" role="tablist" aria-label={t("sidebar.search")}>
+          {([
+            { id: "all", label: t("sidebar.filterAll"), count: 0 },
+            { id: "active", label: t("sidebar.filterActive"), count: activeCount },
+            { id: "waiting", label: t("sidebar.filterWaiting"), count: waitingCount },
+            { id: "pinned", label: t("sidebar.filterPinned"), count: pinnedCount },
+          ] as const).map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              role="tab"
+              aria-selected={filter === f.id}
+              className="sidebar-filter"
+              data-active={filter === f.id || undefined}
+              onClick={() => setFilter(f.id)}
+            >
+              <span>{f.label}</span>
+              {f.count > 0 && <span className="sidebar-filter-count">{f.count}</span>}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="session-list">
         {results ? (
           results.length > 0 ? (
@@ -217,7 +265,7 @@ export function Sidebar() {
                   {t("sidebar.archived")} ({archive.length})
                 </button>
                 <Collapse open={showArchive}>
-                  {showArchive && archive.map((s) => <Row key={s.id} session={s} current={s.id === currentId} onDelete={setDeleting} />)}
+                  {archive.map((s) => <Row key={s.id} session={s} current={s.id === currentId} onDelete={setDeleting} />)}
                 </Collapse>
               </div>
             )}
@@ -231,7 +279,7 @@ export function Sidebar() {
           </button>
         </Tip>
         <Tip label={t(dark ? "theme.toLight" : "theme.toDark")}>
-          <button type="button" className="icon-button" aria-label={t(dark ? "theme.toLight" : "theme.toDark")} onClick={toggleTheme}>
+          <button type="button" className="icon-button" aria-label={t(dark ? "theme.toLight" : "theme.toDark")} onClick={(e) => toggleTheme({ x: e.clientX, y: e.clientY })}>
             {dark ? <IconSun /> : <IconMoon />}
           </button>
         </Tip>

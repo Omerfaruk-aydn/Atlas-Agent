@@ -2,7 +2,7 @@
 // then the highlighted file with a line-number gutter and wrapped lines.
 
 import { DropdownMenu } from "radix-ui";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { http } from "../../../api/http";
 import type { FileContent } from "../../../api/types";
 import { baseOf, dirOf, splitLines } from "../../../lib/changes";
@@ -35,9 +35,55 @@ export function CodeView({ path }: { path: string }) {
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [selQuote, setSelQuote] = useState<{ start: number; end: number; text: string; top: number; left: number } | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const workspace = useApp((s) => s.workspace);
   const toast = useApp((s) => s.toast);
+  const insertInComposer = useApp((s) => s.insertInComposer);
   const language = useMemo(() => languageOfFile(path), [path]);
+
+  useEffect(() => {
+    const onSelectionChange = () => {
+      const sel = window.getSelection();
+      const box = scrollRef.current;
+      if (!sel || sel.isCollapsed || !box) {
+        setSelQuote(null);
+        return;
+      }
+      const text = sel.toString().trim();
+      if (!text || !box.contains(sel.anchorNode) || !box.contains(sel.focusNode)) {
+        setSelQuote(null);
+        return;
+      }
+      const range = sel.getRangeAt(0);
+      const startEl = (range.startContainer.nodeType === 1 ? (range.startContainer as Element) : range.startContainer.parentElement)?.closest("[data-line]");
+      const endEl = (range.endContainer.nodeType === 1 ? (range.endContainer as Element) : range.endContainer.parentElement)?.closest("[data-line]");
+      const sLine = Number(startEl?.getAttribute("data-line") ?? 0);
+      const eLine = Number(endEl?.getAttribute("data-line") ?? sLine);
+      const lo = sLine && eLine ? Math.min(sLine, eLine) : 0;
+      const hi = sLine && eLine ? Math.max(sLine, eLine) : 0;
+      const rect = range.getBoundingClientRect();
+      const boxRect = box.getBoundingClientRect();
+      setSelQuote({
+        start: lo,
+        end: hi,
+        text,
+        top: Math.max(8, rect.top - boxRect.top + box.scrollTop - 36),
+        left: Math.max(8, Math.min(boxRect.width - 140, rect.left - boxRect.left)),
+      });
+    };
+    document.addEventListener("selectionchange", onSelectionChange);
+    return () => document.removeEventListener("selectionchange", onSelectionChange);
+  }, [path]);
+
+  const askSelection = () => {
+    if (!selQuote) return;
+    const ref = selQuote.start > 0 ? `@${path}:L${selQuote.start}${selQuote.end > selQuote.start ? `-L${selQuote.end}` : ""}` : `@${path}`;
+    const snippet = selQuote.text.length > 600 ? `${selQuote.text.slice(0, 600)}…` : selQuote.text;
+    insertInComposer(`${ref}\n\`\`\`\n${snippet}\n\`\`\`\n`);
+    window.getSelection()?.removeAllRanges();
+    setSelQuote(null);
+  };
 
   useEffect(() => {
     let live = true;
@@ -125,7 +171,19 @@ export function CodeView({ path }: { path: string }) {
           </DropdownMenu.Root>
         </span>
       </div>
-      <div className="rw-code-scroll">
+      <div className="rw-code-scroll" ref={scrollRef}>
+        {selQuote && (
+          <button
+            type="button"
+            className="code-ask-pill"
+            style={{ top: selQuote.top, left: selQuote.left }}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={askSelection}
+          >
+            {t("code.askSelection")}
+            {selQuote.start > 0 ? ` · L${selQuote.start}${selQuote.end > selQuote.start ? `-${selQuote.end}` : ""}` : ""}
+          </button>
+        )}
         {loading ? (
           <div className="rw-empty rw-empty-soft" role="status">
             <span className="rw-empty-text">{t("rv.loadingFile")}</span>
@@ -138,7 +196,7 @@ export function CodeView({ path }: { path: string }) {
           <>
             <div className="rw-code-body">
               {lines.map((line, i) => (
-                <div className="rw-cl" key={i}>
+                <div className="rw-cl" key={i} data-line={i + 1}>
                   <span className="rw-cl-no">{i + 1}</span>
                   <span className="rw-cl-code">{lineSpans(tokens?.[i] ? tokens[i]!.map((tok) => ({ content: tok.content, color: tok.color, fontStyle: tok.fontStyle })) : undefined, line)}</span>
                 </div>

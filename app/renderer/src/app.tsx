@@ -4,6 +4,7 @@ import { PermissionDock, QuestionDock } from "./features/composer/Docks";
 import { Failed, Home, PickProject } from "./features/home/Screens";
 import { Onboarding } from "./features/onboarding/Onboarding";
 import { Palette } from "./features/palette/Palette";
+import { ClearDataDialog, ImportDialog } from "./features/panel/Dialogs";
 import { PanelEvents, SidePanel, usePanelWidth } from "./features/panel/SidePanel";
 import { WebLayer } from "./features/panel/WebLayer";
 import { SessionTabs } from "./features/thread/SessionTabs";
@@ -13,9 +14,9 @@ import { Sidebar } from "./features/sidebar/Sidebar";
 import { RewindDialog, Thread } from "./features/thread/Thread";
 import { t } from "./lib/i18n";
 import { useKeys, useShortcuts } from "./lib/shortcuts";
-import { AtlasMark, IconBranch, IconPanelRight, IconSearch, IconSidebar } from "./primitives/icons";
+import { AtlasMark, IconBranch, IconChevronDown, IconFolder, IconPanelRight, IconSearch, IconSidebar } from "./primitives/icons";
 import { Collapse } from "./primitives/motion";
-import { Tip, TipProvider, Toasts } from "./primitives/ui";
+import { Menu, Tip, TipProvider, Toasts } from "./primitives/ui";
 import { tokenMs, usePresence } from "./lib/motion";
 import { useApp } from "./stores/app";
 import { useBrowserUI } from "./stores/browserui";
@@ -23,35 +24,76 @@ import { usePanelState } from "./stores/panel";
 
 function TitleBar() {
   const workspace = useApp((s) => s.workspace);
+  const projects = useApp((s) => s.projects);
   const git = useApp((s) => s.git);
   const toggleSidebar = useApp((s) => s.toggleSidebar);
   const toggleRail = useApp((s) => s.toggleRail);
   const railOpen = usePanelState().open;
   const openDialog = useApp((s) => s.openDialog);
+  const currentId = useApp((s) => s.currentId);
+  const permissions = useApp((s) => s.permissions);
+  const questions = useApp((s) => s.questions);
+  const selectSession = useApp((s) => s.selectSession);
   const sidebarKeys = useKeys("sidebar");
   const railKeys = useKeys("rail");
   const paletteKeys = useKeys("palette");
+  const pickProject = async () => {
+    const folder = await window.atlas?.pickFolder();
+    if (folder) await window.atlas?.openProject(folder);
+  };
+  const waitingIds = Array.from(
+    new Set([
+      ...permissions.map((p) => p.session_id),
+      ...questions.map((q) => q.session_id),
+    ].filter((id): id is string => !!id && id !== currentId)),
+  );
   return (
     <header className="titlebar">
-      <span className="titlebar-mark">
-        <AtlasMark />
-      </span>
-      {workspace && (
-        <Tip label={t("sidebar.toggle")} keys={sidebarKeys}>
-          <button type="button" className="icon-button" aria-label={t("sidebar.toggle")} onClick={toggleSidebar}>
-            <IconSidebar />
-          </button>
-        </Tip>
-      )}
-      {workspace && (
-        <Tip label={t("palette.open")} keys={paletteKeys}>
-          <button type="button" className="icon-button" aria-label={t("palette.open")} onClick={() => openDialog("palette")}>
-            <IconSearch />
-          </button>
-        </Tip>
-      )}
+      <div className="titlebar-group">
+        <span className="titlebar-mark">
+          <AtlasMark />
+        </span>
+        {workspace && (
+          <Tip label={t("sidebar.toggle")} keys={sidebarKeys} side="bottom">
+            <button type="button" className="icon-button" aria-label={t("sidebar.toggle")} onClick={toggleSidebar}>
+              <IconSidebar />
+            </button>
+          </Tip>
+        )}
+        {workspace && (
+          <Tip label={t("palette.open")} keys={paletteKeys} side="bottom">
+            <button type="button" className="icon-button" aria-label={t("palette.open")} onClick={() => openDialog("palette")}>
+              <IconSearch />
+            </button>
+          </Tip>
+        )}
+      </div>
+      {workspace && <span className="titlebar-sep" aria-hidden="true" />}
       <div className="crumbs">
-        <span className="crumb-project" title={workspace?.name ?? "Atlas"}>{workspace?.name ?? "Atlas"}</span>
+        {workspace ? (
+          <Menu
+            side="bottom"
+            align="start"
+            trigger={
+              <button type="button" className="crumb-project crumb-project-btn" title={workspace.path}>
+                <span>{workspace.name}</span>
+                <IconChevronDown width={12} height={12} />
+              </button>
+            }
+            items={[
+              { label: t("sidebar.openFolder"), icon: <IconFolder />, onSelect: () => void pickProject() },
+              ...projects.slice(0, 8).map((p) => ({
+                label: p.name,
+                hint: p.path,
+                onSelect: () => {
+                  if (p.path !== workspace.path) void window.atlas?.openProject(p.path);
+                },
+              })),
+            ]}
+          />
+        ) : (
+          <span className="crumb-project" title="Atlas">Atlas</span>
+        )}
         {git && (
           <span className="branch-chip" title={`${git.branch}${git.dirty ? ` · ${git.dirty} ${t("git.changed")}` : ""}`}>
             <IconBranch />
@@ -60,14 +102,27 @@ function TitleBar() {
           </span>
         )}
       </div>
+      {workspace && <span className="titlebar-sep" aria-hidden="true" />}
       {workspace && <SessionTabs variant="titlebar" />}
+      {workspace && waitingIds.length > 0 && (
+        <button
+          type="button"
+          className="attention-pill"
+          title={t("attention.waitingTooltip")}
+          onClick={() => void selectSession(waitingIds[0]!)}
+        >
+          <span className="attention-dot" aria-hidden="true" />
+          <span>{t("attention.waiting").replace("{count}", String(waitingIds.length))}</span>
+        </button>
+      )}
       {workspace && (
         <div className="titlebar-end">
-          <Tip label={t("rail.toggle")} keys={railKeys}>
+          <Tip label={t("rail.toggle")} keys={railKeys} side="bottom" align="end">
             <button type="button" className="icon-button panel-toggle" data-on={railOpen || undefined} aria-label={t("rail.toggle")} aria-pressed={railOpen} onClick={() => toggleRail()}>
               <IconPanelRight open={railOpen} />
             </button>
           </Tip>
+          <span className="titlebar-sep" aria-hidden="true" />
         </div>
       )}
     </header>
@@ -191,6 +246,8 @@ export function App() {
         <Palette />
         <SettingsDialog />
         <RewindDialog />
+        <ClearDataDialog />
+        <ImportDialog />
         <Onboarding />
         <Toasts />
       </div>

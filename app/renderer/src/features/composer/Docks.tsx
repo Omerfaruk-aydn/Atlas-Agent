@@ -1,7 +1,7 @@
 // When the agent needs an answer, the question takes the composer's place, so
 // nothing can be typed past it. The draft is kept and comes back afterwards.
 
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { PermissionRequest, QuestionItem, QuestionRequest, QuestionResponse } from "../../api/types";
 import { t } from "../../lib/i18n";
 import { permissionSentence } from "../../lib/chat";
@@ -23,7 +23,7 @@ export function PermissionDock({ request }: { request: PermissionRequest }) {
   // Keyboard first: the dock takes focus and answers Enter, Ctrl+Enter and Esc.
   useEffect(() => primary.current?.focus(), []);
 
-  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+  const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
@@ -154,6 +154,43 @@ export function QuestionDock({ request }: { request: QuestionRequest }) {
   const [responses, setResponses] = useState<Record<string, QuestionResponse>>({});
   const valueOf = (item: QuestionItem) => responses[item.id] ?? { request_id: item.id };
   const ready = request.questions.every((item) => answered(item, valueOf(item)));
+
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inText = !!target?.closest("input, textarea, [contenteditable]");
+      if (e.key === "Escape") {
+        e.preventDefault();
+        void skip(request.id);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && ready) {
+        e.preventDefault();
+        void answer(request.id, request.questions.map(valueOf));
+        return;
+      }
+      if (inText || e.ctrlKey || e.metaKey || e.altKey) return;
+      const digit = Number(e.key);
+      if (Number.isInteger(digit) && digit >= 1 && digit <= 9 && request.questions.length === 1) {
+        const item = request.questions[0]!;
+        if (item.type === "yes_no" && (digit === 1 || digit === 2)) {
+          e.preventDefault();
+          setResponses((cur) => ({ ...cur, [item.id]: { ...valueOf(item), yes: digit === 1 } }));
+        } else if (item.choices && item.choices[digit - 1]) {
+          e.preventDefault();
+          const choice = item.choices[digit - 1]!;
+          const prev = valueOf(item);
+          const selected = prev.selected_ids ?? [];
+          const next = item.type === "multi_select"
+            ? selected.includes(choice.id) ? selected.filter((id) => id !== choice.id) : [...selected, choice.id]
+            : [choice.id];
+          setResponses((cur) => ({ ...cur, [item.id]: { ...prev, selected_ids: next } }));
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   return (
     <div className="dock" role="dialog" aria-label={request.confirm_title ?? t("question.submit")}>

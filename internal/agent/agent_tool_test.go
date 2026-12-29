@@ -179,6 +179,37 @@ func TestBuildSubagentSessionAgentUsesDefaultModelWhenNoRoleSet(t *testing.T) {
 	require.Equal(t, "mock-model", agent.Model().ModelCfg.Model)
 }
 
+func TestBuildSubagentVisualQAAutoSelectsVisionModelWhenParentIsTextOnly(t *testing.T) {
+	coord := hermeticSubagentCoordinator(t)
+	cfg := coord.cfg.Config()
+	p, ok := cfg.Providers.Get("role-provider")
+	require.True(t, ok)
+	p.Models[0].SupportsImages = true
+	cfg.Providers.Set("role-provider", p)
+	taskCfg := cfg.Agents[config.AgentTask]
+
+	// Non-vision subagents stay on the parent's text-only model.
+	nonVision, err := coord.buildSubagentSessionAgent(t.Context(), taskCfg, &subagents.Subagent{
+		Name:        "backend",
+		Description: "backend engineer",
+	})
+	require.NoError(t, err)
+	require.Equal(t, "mock-model", nonVision.Model().ModelCfg.Model)
+	require.False(t, nonVision.Model().CatwalkCfg.SupportsImages)
+
+	// visual-qa automatically selects an available vision-capable model.
+	visionAgent, err := coord.buildSubagentSessionAgent(t.Context(), taskCfg, &subagents.Subagent{
+		Name:         "visual-qa",
+		Description:  "visual QA reviewer",
+		Model:        "visual-qa",
+		InheritModel: true,
+	})
+	require.NoError(t, err)
+	require.Equal(t, "role-provider", visionAgent.Model().ModelCfg.Provider)
+	require.Equal(t, "role-model", visionAgent.Model().ModelCfg.Model)
+	require.True(t, visionAgent.Model().CatwalkCfg.SupportsImages)
+}
+
 func TestBuildSubagentSessionAgentUsesRoleOverride(t *testing.T) {
 	coord := hermeticSubagentCoordinator(t)
 	coord.cfg.Config().Options.ModelRoles = map[string]config.SelectedModel{

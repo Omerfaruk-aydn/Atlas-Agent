@@ -594,6 +594,109 @@ func (c *coordinator) buildSubagentSessionAgent(ctx context.Context, taskCfg con
 	return c.buildSubagentSessionAgentWith(ctx, taskCfg, sub, subagentBuildOpts{})
 }
 
+// subagentNeedsVision reports whether a subagent inspects rendered images or
+// screenshots and should therefore run on a vision-capable model when the
+// parent session's model is text-only.
+func subagentNeedsVision(sub *subagents.Subagent) bool {
+	if sub == nil {
+		return false
+	}
+	if strings.EqualFold(sub.Name, "visual-qa") {
+		return true
+	}
+	if sub.Contract == nil {
+		return false
+	}
+	for _, t := range sub.Contract.TaskTypes {
+		if strings.EqualFold(t, "visual-qa") || strings.EqualFold(t, "visual-quality") {
+			return true
+		}
+	}
+	return false
+}
+
+// selectVisionModelForSubagent keeps current when it already supports images.
+// Otherwise it searches fallbacks, small/smallFallbacks, recent models, and
+// finally available configured providers in deterministic sorted order.
+func (c *coordinator) selectVisionModelForSubagent(ctx context.Context, current Model, fallbacks []Model, small Model, smallFallbacks []Model) (Model, []Model, bool) {
+	if current.CatwalkCfg.SupportsImages {
+		return current, fallbacks, false
+	}
+	for _, candidate := range fallbacks {
+		if candidate.CatwalkCfg.SupportsImages {
+			return candidate, c.withPlanFallbacks(ctx, candidate, nil, true), true
+		}
+	}
+	if small.CatwalkCfg.SupportsImages {
+		return small, c.withPlanFallbacks(ctx, small, nil, true), true
+	}
+	for _, candidate := range smallFallbacks {
+		if candidate.CatwalkCfg.SupportsImages {
+			return candidate, c.withPlanFallbacks(ctx, candidate, nil, true), true
+		}
+	}
+	if c.cfg == nil {
+		return current, fallbacks, false
+	}
+	cfg := c.cfg.Config()
+	if cfg == nil {
+		return current, fallbacks, false
+	}
+
+	tryResolve := func(sel config.SelectedModel) (Model, []Model, bool) {
+		if sel.Provider == "" || sel.Model == "" {
+			return Model{}, nil, false
+		}
+		if !cfg.IsModelAvailable(sel.Provider, sel.Model) {
+			return Model{}, nil, false
+		}
+		meta := cfg.GetModel(sel.Provider, sel.Model)
+		if meta == nil || !meta.SupportsImages {
+			return Model{}, nil, false
+		}
+		resolved, err := c.resolveModel(ctx, sel, true)
+		if err != nil || !resolved.CatwalkCfg.SupportsImages {
+			return Model{}, nil, false
+		}
+		return resolved, c.withPlanFallbacks(ctx, resolved, nil, true), true
+	}
+
+	for _, key := range []config.SelectedModelType{config.SelectedModelTypeLarge, config.SelectedModelTypeSmall} {
+		for _, sel := range cfg.RecentModels[key] {
+			if m, fb, ok := tryResolve(sel); ok {
+				return m, fb, true
+			}
+		}
+	}
+
+	if cfg.Providers != nil {
+		var providerIDs []string
+		for id := range cfg.Providers.Seq2() {
+			providerIDs = append(providerIDs, id)
+		}
+		slices.Sort(providerIDs)
+		for _, providerID := range providerIDs {
+			p, ok := cfg.Providers.Get(providerID)
+			if !ok || p.Disable {
+				continue
+			}
+			var modelIDs []string
+			for _, m := range p.Models {
+				if m.SupportsImages {
+					modelIDs = append(modelIDs, m.ID)
+				}
+			}
+			slices.Sort(modelIDs)
+			for _, modelID := range modelIDs {
+				if m, fb, ok := tryResolve(config.SelectedModel{Provider: providerID, Model: modelID}); ok {
+					return m, fb, true
+				}
+			}
+		}
+	}
+	return current, fallbacks, false
+}
+
 // buildSubagentSessionAgentWith is buildSubagentSessionAgent with swarm
 // options: a model role reference that overrides the subagent's own model,
 // and the swarm's inheritance of the coordinator's model.
@@ -667,6 +770,14 @@ func (c *coordinator) buildSubagentSessionAgentWith(ctx context.Context, taskCfg
 			return nil, fmt.Errorf("subagent %q: resolving swarm model %q: %w", sub.Name, opts.modelRef, err)
 		}
 		largeFallbacks = c.withPlanFallbacks(ctx, large, nil, true)
+	}
+
+	if subagentNeedsVision(sub) && !large.CatwalkCfg.SupportsImages {
+		if visionModel, visionFallbacks, ok := c.selectVisionModelForSubagent(ctx, large, largeFallbacks, small, smallFallbacks); ok {
+			large, largeFallbacks = visionModel, visionFallbacks
+			slog.Info("Selected vision-capable model for visual-qa subagent",
+				"subagent", sub.Name, "provider", large.ModelCfg.Provider, "model", large.ModelCfg.Model)
+		}
 	}
 
 	taskSystemPrompt, err := taskPrompt(prompt.WithWorkingDir(c.cfg.WorkingDir()))

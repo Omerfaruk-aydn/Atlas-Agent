@@ -159,6 +159,17 @@ export function ModelPicker({ trigger }: { trigger: ReactElement }) {
               e.preventDefault();
               const step = e.key === "ArrowDown" ? 1 : -1;
               if (shown.length) setSelected((selected + step + shown.length) % shown.length);
+            } else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.shiftKey) {
+              const row = shown[selected];
+              const levels = row?.model.reasoning_levels ?? [];
+              if (row && row.model.can_reason && levels.length > 0 && row.provider.id === current?.provider && row.model.id === current?.model) {
+                e.preventDefault();
+                const all = ["auto", ...levels];
+                const cur = current?.reasoning_effort || row.model.default_reasoning_effort || "auto";
+                const idx = Math.max(0, all.indexOf(cur));
+                const next = all[(idx + (e.key === "ArrowRight" ? 1 : -1) + all.length) % all.length]!;
+                void selectModel(row.provider.id, row.model.id, { effort: next });
+              }
             } else if (e.key === "Enter") {
               e.preventDefault();
               pick(shown[selected]);

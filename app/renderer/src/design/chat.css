@@ -868,10 +868,9 @@ button.dock-chip:hover { background: var(--atlas-hover); color: var(--atlas-ink)
   background: transparent;
   padding: 0;
   cursor: pointer;
-  opacity: 0.7;
   transition: opacity var(--atlas-dur-fast) var(--atlas-ease-standard);
 }
-.home-recent-all:hover { opacity: 1; }
+.home-recent-all:hover .kbds kbd { background: var(--atlas-hover); }
 .home-recent-list {
   display: flex;
   flex-direction: column;

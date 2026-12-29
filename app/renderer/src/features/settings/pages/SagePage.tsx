@@ -5,10 +5,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { http } from "../../../api/http";
 import type { SageOverview, SagePersona, SagePersonaInput, SageSettingsPatch } from "../../../api/types";
 import { t } from "../../../lib/i18n";
-import { IconPencil, IconPlus, IconTrash } from "../../../primitives/icons";
+import { IconPencil, IconPlus } from "../../../primitives/icons";
 import { Segmented, Switch } from "../../../primitives/ui";
 import { useApp } from "../../../stores/app";
-import { Card, Empty, Note, Row, Section, State, errorText, reveal, wsApi } from "../common";
+import { Card, ConfirmButton, Empty, Note, Row, Section, State, errorText, reveal, useWorkspaceId, wsApi } from "../common";
 
 interface Draft {
   name: string;
@@ -55,16 +55,17 @@ function scopeOf(persona: SagePersona, workspacePath: string): "builtin" | "proj
 }
 
 export function SagePage() {
+  const wsId = useWorkspaceId();
   const toast = useApp((s) => s.toast);
   const workspacePath = useApp((s) => s.workspace?.path ?? "");
   const [overview, setOverview] = useState<SageOverview | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
+  const [editingExistingCustom, setEditingExistingCustom] = useState(false);
   const [draft, setDraft] = useState<Draft>(BLANK);
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [deleteConfirm, setDeleteConfirm] = useState("");
   const [deleting, setDeleting] = useState("");
   const formRef = useRef<HTMLDivElement>(null);
 
@@ -72,24 +73,30 @@ export function SagePage() {
     if (editing !== null) reveal(formRef.current);
   }, [editing]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (isCancelled?: () => boolean) => {
+    if (!wsId) return;
     setError("");
     try {
-      const next = await http.get<SageOverview>(wsApi("/sage"));
-      setOverview(next);
+      const next = await http.get<SageOverview>(wsApi("/sage", wsId));
+      if (!isCancelled?.()) setOverview(next);
     } catch (err) {
-      setError(errorText(err));
+      if (!isCancelled?.()) setError(errorText(err));
     }
-  }, []);
+  }, [wsId]);
 
   useEffect(() => {
-    void load();
+    let cancelled = false;
+    void load(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
   }, [load]);
 
   const patch = async (partial: SageSettingsPatch) => {
+    if (!wsId) return;
     setBusy("patch");
     try {
-      const next = await http.post<SageOverview>(wsApi("/sage"), partial);
+      const next = await http.post<SageOverview>(wsApi("/sage", wsId), partial);
       setOverview(next);
       toast(t("sage.saved"));
     } catch (err) {
@@ -121,16 +128,16 @@ export function SagePage() {
 
   const startNew = () => {
     setEditing("");
+    setEditingExistingCustom(false);
     setFormError("");
-    setDeleteConfirm("");
     setDraft({ ...BLANK });
   };
 
   const startEdit = (persona: SagePersona, override = false) => {
-    setEditing(persona.name);
-    setFormError("");
-    setDeleteConfirm("");
     const scope = scopeOf(persona, workspacePath);
+    setEditing(persona.name);
+    setEditingExistingCustom(!override && scope !== "builtin");
+    setFormError("");
     setDraft({
       name: persona.name,
       title: persona.title,
@@ -145,10 +152,12 @@ export function SagePage() {
 
   const cancelEdit = () => {
     setEditing(null);
+    setEditingExistingCustom(false);
     setFormError("");
   };
 
   const save = async () => {
+    if (!wsId) return;
     setFormError("");
     const name = draft.name.trim().toLowerCase();
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) {
@@ -171,9 +180,10 @@ export function SagePage() {
     };
     setSaving(true);
     try {
-      await http.post<SagePersona>(wsApi("/sage/personas"), input);
+      await http.post<SagePersona>(wsApi("/sage/personas", wsId), input);
       toast(t("sage.personaSaved").replace("{name}", name));
       setEditing(null);
+      setEditingExistingCustom(false);
       await load();
     } catch (err) {
       setFormError(errorText(err));
@@ -183,17 +193,16 @@ export function SagePage() {
   };
 
   const remove = async (persona: SagePersona) => {
-    if (deleteConfirm !== persona.name) {
-      setDeleteConfirm(persona.name);
-      return;
-    }
+    if (!wsId) return;
     const scope = scopeOf(persona, workspacePath);
     setDeleting(persona.name);
     try {
-      await http.del(wsApi(`/sage/personas/${encodeURIComponent(persona.name)}?scope=${scope === "user" ? "user" : "project"}`));
+      await http.del(wsApi(`/sage/personas/${encodeURIComponent(persona.name)}?scope=${scope === "user" ? "user" : "project"}`, wsId));
       toast(t("sage.personaDeleted").replace("{name}", persona.name));
-      setDeleteConfirm("");
-      if (editing === persona.name) setEditing(null);
+      if (editing === persona.name) {
+        setEditing(null);
+        setEditingExistingCustom(false);
+      }
       await load();
     } catch (err) {
       toast(errorText(err), "danger");
@@ -220,7 +229,7 @@ export function SagePage() {
           <Card>
             <Row title={t("sage.enable")} hint={t("sage.shortcutHint")}>
               <div className="sage-toggle-line">
-                <State value={overview.status.enabled ? t("sage.on") : t("sage.off")} />
+                <State value={overview.status.enabled ? t("sage.on") : t("sage.off")} tone={overview.status.enabled ? "success" : undefined} />
                 <Switch label={t("sage.enable")} checked={!!s?.enabled} disabled={busy === "patch"} onChange={(v) => void patch({ enabled: v })} />
               </div>
             </Row>
@@ -274,7 +283,7 @@ export function SagePage() {
         ) : overview === null ? (
           <Empty>{t("sage.loading")}</Empty>
         ) : personas.length === 0 ? (
-          <Empty>{t("sage.personas")}</Empty>
+          <Empty>{t("sage.empty")}</Empty>
         ) : (
           <Card>
             {personas.map((persona) => {
@@ -321,21 +330,19 @@ export function SagePage() {
                     >
                       {isDisabled ? t("sage.enablePersona") : t("sage.disable")}
                     </button>
-                    <button type="button" className="button" onClick={() => startEdit(persona, !custom)}>
+                    <button type="button" className="button" data-size="sm" aria-label={`${custom ? t("sage.edit") : t("sage.customize")}: ${persona.name}`} onClick={() => startEdit(persona, !custom)}>
                       <IconPencil />
                       {custom ? t("sage.edit") : t("sage.customize")}
                     </button>
                     {custom && (
-                      <button
-                        type="button"
-                        className="button"
-                        data-variant={deleteConfirm === persona.name ? "danger" : undefined}
+                      <ConfirmButton
+                        label={t("sage.delete")}
+                        confirmLabel={t("sage.deleteConfirm")}
+                        size="sm"
+                        ariaLabel={`${t("sage.delete")}: ${persona.name}`}
                         disabled={deleting === persona.name}
-                        onClick={() => void remove(persona)}
-                      >
-                        <IconTrash />
-                        {deleteConfirm === persona.name ? t("sage.deleteConfirm") : t("sage.delete")}
-                      </button>
+                        onConfirm={() => remove(persona)}
+                      />
                     )}
                   </div>
                 </div>
@@ -419,7 +426,9 @@ export function SagePage() {
                       { value: "project", label: t("sage.scopeProject") },
                       { value: "user", label: t("sage.scopeUser") },
                     ]}
-                    onChange={(value) => setDraft({ ...draft, scope: value })}
+                    onChange={(value) => {
+                      if (!editingExistingCustom) setDraft((d) => ({ ...d, scope: value }));
+                    }}
                   />
                   <span className="setting-hint">{t("sage.overrideNote")}</span>
                 </div>

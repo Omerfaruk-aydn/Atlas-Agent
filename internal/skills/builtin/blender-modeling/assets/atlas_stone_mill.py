@@ -2,7 +2,7 @@
 import argparse,json,math,os,random,sys,tempfile,shutil
 from pathlib import Path
 import bpy
-from mathutils import Vector
+from mathutils import Vector, noise
 p=argparse.ArgumentParser(description=__doc__); p.add_argument('--output',required=True); p.add_argument('--seed',type=int,default=137); p.add_argument('--scale',type=float,default=1)
 a=p.parse_args(sys.argv[sys.argv.index('--')+1:]); target=Path(a.output).resolve()
 if target.exists(): raise FileExistsError(target)
@@ -15,6 +15,23 @@ try:
  for name,color in palette.items():
   m=bpy.data.materials.new(name); m.use_nodes=True; bs=m.node_tree.nodes.get('Principled BSDF'); bs.inputs['Base Color'].default_value=(*color,1); bs.inputs['Roughness'].default_value=.88
   if name=='glass': bs.inputs['Emission Color'].default_value=(*color,1); bs.inputs['Emission Strength'].default_value=1.0
+  if name.startswith('stone'):
+   for kind in ('albedo','roughness','normal'):
+    img=bpy.data.images.new(name+' '+kind,width=128,height=128); img.colorspace_settings.name='sRGB' if kind=='albedo' else 'Non-Color'; pixels=[]
+    for yy in range(128):
+     for xx in range(128):
+      q=Vector((xx/21,yy/21,int(name[-1])*4)); f=noise.fractal(q,1,2,3); fine=noise.noise(q*3); moss=max(0,min(1,(noise.noise(q*.45+Vector((9,3,2)))-.15)*2))
+      if kind=='albedo':
+       factor=max(.55,min(1.4,1+.32*f+.12*fine)); pixels.extend((color[0]*factor*(1-.4*moss),color[1]*factor*(1-.15*moss)+.025*moss,color[2]*factor*(1-.4*moss),1))
+      elif kind=='roughness':
+       v=max(.4,min(.98,.84+.08*f+.04*fine)); pixels.extend((v,v,v,1))
+      else:
+       dx=noise.noise(q*3+Vector((.12,0,0)))-noise.noise(q*3-Vector((.12,0,0))); dy=noise.noise(q*3+Vector((0,.12,0)))-noise.noise(q*3-Vector((0,.12,0))); nv=Vector((-dx*.25,-dy*.25,1)).normalized(); pixels.extend((.5+nv.x*.5,.5+nv.y*.5,.5+nv.z*.5,1))
+    img.pixels.foreach_set(pixels); img.filepath_raw=str(stage/(name+'-'+kind+'.png')); img.file_format='PNG'; img.save(); img.pack(); tex=m.node_tree.nodes.new('ShaderNodeTexImage'); tex.image=img; links=m.node_tree.links
+    if kind=='albedo': links.new(tex.outputs['Color'],bs.inputs['Base Color'])
+    elif kind=='roughness': links.new(tex.outputs['Color'],bs.inputs['Roughness'])
+    else:
+     nm=m.node_tree.nodes.new('ShaderNodeNormalMap'); links.new(tex.outputs['Color'],nm.inputs['Color']); links.new(nm.outputs['Normal'],bs.inputs['Normal'])
   materials[name]=m
  def mesh_add(name,vertices,faces):
   v,f,u=batches[name]; base=len(v); v.extend([tuple(a.scale*q for q in pt) for pt in vertices]); f.extend([tuple(base+j for j in face) for face in faces]);
@@ -35,7 +52,7 @@ try:
    for col in range(18):
     x=-2.95+col*.345+(row%2)*.17+rng.uniform(-.035,.035)
     if x>3: continue
-    if side==-1 and ((any(abs(x-w)<.43 and 1.75<z<3.05 for w in (-1.85,-.45,.95))) or (1.75<x<2.72 and z<2.1)): continue
+    if side==-1 and ((any(abs(x-w)<.66 and 1.56<z<3.24 for w in (-1.85,-.45,.95))) or (1.75<x<2.72 and z<2.1)): continue
     stone((x,side*2.42,z),(.18,rng.uniform(.08,.15),rng.uniform(.11,.145)))
   for row in range(10):
    z=4.1+row*.225; half=max(0,3.05*(1-(z-4.1)/2.25))
@@ -48,21 +65,32 @@ try:
    for col in range(14):
     y=-2.2+col*.34+(row%2)*.17
     if y>2.3: continue
+    if side==1 and abs(y)<.65 and 1.55<z<3.25: continue
     stone((side*3.08,y,z),(rng.uniform(.08,.15),.18,rng.uniform(.11,.145)))
  # Short protective eave beneath the front gable.
  box('wood',(0,-2.55,4.10),(6.25,.44,.12))
  for col in range(19): box('roof0',(-3.0+col*.33,-2.58,4.18),(.34,.48,.045))
- # Timber roof slopes run across x; thick separate slate shingles.
+ # A dark roof deck sits beneath individual tapered shingles.
  slope=math.atan2(2.25,3.3); roof_len=math.hypot(3.3,2.25)
+ def shingle(side,t0,t1,y,width,kind):
+  u=Vector((side*math.cos(slope),0,-math.sin(slope))); normal=Vector((side*math.sin(slope),0,math.cos(slope))); ridge=Vector((0,0,6.345))
+  def point(t,yy,h): return tuple(ridge+u*t+Vector((0,yy,0))+normal*h)
+  # Leading edge is 6 cm higher than the uphill edge.
+  verts=[point(t0,y-width/2,.09),point(t0,y+width/2,.09),point(t1,y+width/2,.09),point(t1,y-width/2,.09),point(t0,y-width/2,.11),point(t0,y+width/2,.11),point(t1,y+width/2,.17),point(t1,y-width/2,.17)]
+  mesh_add(kind,verts,[(4,5,6,7)])
+  mesh_add('wood',verts,[(0,3,2,1),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)])
  for side in (-1,1):
-  box('wood',(side*1.65,0,5.22),(roof_len,5.45,.15),side*slope)
+  box('wood',(side*1.65,0,5.04),(roof_len,5.45,.14),side*slope)
+  pitch=roof_len/15
   for row in range(15):
-   t=(row+.5)/15; x=side*3.3*t; z=6.345-2.25*t+.08
    for col in range(17):
-    y=-2.65+col*.32+(row%2)*.16
+    y=-2.55+col*.32+(row%2)*.16
     if y>2.7: continue
-    box('roof1' if rng.random()<.3 else 'roof0',(x,y,z),(roof_len/15+.15,.37,.065),side*slope)
+    shingle(side,row*pitch,(row+1)*pitch+.06,y,.315,'roof1' if rng.random()<.3 else 'roof0')
  box('wood',(0,0,6.38),(.18,5.6,.18))
+ # Narrow infill stones between adjacent window openings.
+ for x in (-1.15,.25):
+  for j in range(7): stone((x,-2.42,1.62+j*.23),(.035,.10,.115))
  # Three inset warm windows and physically modeled 3x3 muntins.
  for x in (-1.85,-.45,.95):
   box('wood',(x,-2.43,2.4),(.92,.16,1.36)); box('glass',(x,-2.515,2.4),(.70,.035,1.12))
@@ -101,5 +129,9 @@ try:
  (stage/'manifest.json').write_text(json.dumps({'schema_version':1,'asset_id':'stone-mill','file':'stone-mill.glb','units':'meters','coordinate_system':'glTF Y-up','source':{'provenance':'generated-original'},'seed':a.seed,'scale':a.scale},indent=2)+'\n'); os.rename(stage,target)
 finally:
  if stage.exists(): shutil.rmtree(stage)
+
+
+
+
 
 

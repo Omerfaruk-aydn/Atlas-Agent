@@ -73,17 +73,15 @@ function Finding({ turnId, finding, sent }: { turnId: string; finding: ReviewFin
         </button>
       )}
       <Collapse open={open && detail}>
-        {open && detail && (
-          <div className="finding-body">
-            {finding.explanation && <p>{finding.explanation}</p>}
-            {finding.suggestion && (
-              <div className="finding-fix">
-                <span className="finding-fix-label">{t("review.suggestion")}</span>
-                <Markdown text={finding.suggestion} streaming={false} />
-              </div>
-            )}
-          </div>
-        )}
+        <div className="finding-body">
+          {finding.explanation && <p>{finding.explanation}</p>}
+          {finding.suggestion && (
+            <div className="finding-fix">
+              <span className="finding-fix-label">{t("review.suggestion")}</span>
+              <Markdown text={finding.suggestion} streaming={false} />
+            </div>
+          )}
+        </div>
       </Collapse>
     </div>
   );

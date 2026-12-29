@@ -88,21 +88,19 @@ export function ComposerDockBar({ sessionId }: { sessionId: string | null }) {
             <IconChevronDown className="dock-plan-chev" />
           </button>
           <Collapse open={todosOpen}>
-            {todosOpen && (
-              <ul className="dock-plan-list">
-                {todos.map((item, i) => {
-                  const status = item.status === "completed" ? "done" : item.status === "in_progress" ? "active" : "pending";
-                  return (
-                    <li key={item.id ?? i} className="dock-plan-item" data-status={status}>
-                      <span className="dock-plan-mark" aria-hidden="true">
-                        {status === "done" ? <IconCheck /> : status === "active" ? <span className="dock-plan-spin" /> : <span className="dock-plan-dot" />}
-                      </span>
-                      <span className="dock-plan-text">{item.content}</span>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+            <ul className="dock-plan-list">
+              {todos.map((item, i) => {
+                const status = item.status === "completed" ? "done" : item.status === "in_progress" ? "active" : "pending";
+                return (
+                  <li key={item.id ?? i} className="dock-plan-item" data-status={status}>
+                    <span className="dock-plan-mark" aria-hidden="true">
+                      {status === "done" ? <IconCheck /> : status === "active" ? <span className="dock-plan-spin" /> : <span className="dock-plan-dot" />}
+                    </span>
+                    <span className="dock-plan-text">{item.content}</span>
+                  </li>
+                );
+              })}
+            </ul>
           </Collapse>
         </div>
       )}

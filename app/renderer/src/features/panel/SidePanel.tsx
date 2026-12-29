@@ -1,7 +1,7 @@
 // The panel on the right of the thread: tabs for a browser and for the
 // project's tools. Width, open state and tabs are kept per project.
 
-import { lazy, Suspense, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { reducedMotion, tokenMs } from "../../lib/motion";
 import { t } from "../../lib/i18n";
 import type { BrowserSettings } from "../../api/types";
@@ -10,17 +10,18 @@ import { clampWidth, PANEL_DEFAULT, PANEL_MIN, setSearchEngine, type PanelTab } 
 import { allChords, useKeys } from "../../lib/shortcuts";
 import { IconChatBubbles, IconClose, IconFolder, IconHistory, IconJobs, IconKey2, IconLayers, IconMapPin, IconMultitask, IconPanelRight, IconPuzzle, IconGear, IconPen, IconReviewFile, IconTerminal } from "../../primitives/icons";
 import { useChanges } from "../../stores/changes";
-import { Tip } from "../../primitives/ui";
+import { RightClick, Tip } from "../../primitives/ui";
 import { useApp } from "../../stores/app";
 import { useBrowserUI } from "../../stores/browserui";
 import { usePanel, usePanelState } from "../../stores/panel";
 import { BrowserViews } from "./BrowserBody";
-import { ClearDataDialog, CustomDeviceDialog, ImportDialog } from "./Dialogs";
+import { CustomDeviceDialog } from "./Dialogs";
 import { SideChatTab } from "./SideChatTab";
 import { SiteFavicon } from "./SiteIcon";
 import { TerminalTab } from "./TerminalTab";
 import { Jobs } from "./Tools";
 import { PanelAddMenu, PanelHome } from "./PanelHome";
+import { PreviewTab } from "./PreviewTab";
 import { SwarmPanel } from "../swarm/SwarmPanel";
 import { ContextTab } from "../context/ContextTab";
 import { ContextTabLabel } from "../context/ContextTabLabel";
@@ -53,6 +54,8 @@ function useTitle(tab: PanelTab): string {
       return t("swarm.title");
     case "context":
       return t("context.title");
+    case "preview":
+      return tab.title || t("preview.title");
     case "history":
       return t("web.history");
     case "passwords":
@@ -83,6 +86,8 @@ function TabIcon({ tab }: { tab: PanelTab }) {
       return <IconMultitask />;
     case "context":
       return <IconLayers />;
+    case "preview":
+      return <IconLayers />;
     case "side":
       return <IconChatBubbles />;
     case "history":
@@ -100,26 +105,81 @@ function TabIcon({ tab }: { tab: PanelTab }) {
   }
 }
 
-function TabButton({ tab, active }: { tab: PanelTab; active: boolean }) {
+function TabButton({
+  tab,
+  active,
+  canCloseOthers,
+  canCloseRight,
+  dragging,
+  dragOver,
+  onDragStart,
+  onDragOver,
+  onDrop,
+  onDragEnd,
+}: {
+  tab: PanelTab;
+  active: boolean;
+  canCloseOthers: boolean;
+  canCloseRight: boolean;
+  dragging: boolean;
+  dragOver: boolean;
+  onDragStart(): void;
+  onDragOver(): void;
+  onDrop(): void;
+  onDragEnd(): void;
+}) {
   const title = useTitle(tab);
   const activate = usePanel((s) => s.activate);
   const closeTab = usePanel((s) => s.closeTab);
+  const closeOtherTabs = usePanel((s) => s.closeOtherTabs);
+  const closeTabsToRight = usePanel((s) => s.closeTabsToRight);
+  const items = [
+    { label: t("panel.closeTab"), icon: <IconClose />, onSelect: () => closeTab(tab.id) },
+    ...(canCloseOthers ? [{ label: t("tabs.closeOthers"), onSelect: () => closeOtherTabs(tab.id) }] : []),
+    ...(canCloseRight ? [{ label: t("tabs.closeRight"), onSelect: () => closeTabsToRight(tab.id) }] : []),
+  ];
   return (
-    <div className="ptab" style={{ ["--vt-name" as string]: `ptab-${tab.id.slice(0, 12)}` }} data-active={active || undefined} data-kind={tab.kind} onAuxClick={(e) => e.button === 1 && closeTab(tab.id)}>
-      <button type="button" id={`ptab-${tab.id}`} aria-current={active ? "true" : undefined} className="ptab-main" title={title} onClick={() => activate(tab.id)}>
-        {tab.kind === "context" ? (
-          <ContextTabLabel title={title} />
-        ) : (
-          <>
-            <TabIcon tab={tab} />
-            <span className="ptab-title">{title}</span>
-          </>
-        )}
-      </button>
-      <button type="button" className="ptab-close" aria-label={`${t("panel.closeTab")}: ${title}`} onClick={() => closeTab(tab.id)}>
-        <IconClose />
-      </button>
-    </div>
+    <RightClick items={items}>
+      <div
+        className="ptab"
+        style={{ ["--vt-name" as string]: `ptab-${tab.id.slice(0, 12)}` }}
+        data-active={active || undefined}
+        data-kind={tab.kind}
+        data-dragging={dragging || undefined}
+        data-drag-over={dragOver || undefined}
+        draggable
+        onDragStart={(e) => {
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", tab.id);
+          onDragStart();
+        }}
+        onDragOver={(e) => {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+          onDragOver();
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          onDrop();
+        }}
+        onDragEnd={onDragEnd}
+        onAuxClick={(e) => e.button === 1 && closeTab(tab.id)}
+      >
+        <button type="button" id={`ptab-${tab.id}`} aria-current={active ? "true" : undefined} className="ptab-main" title={title} onClick={() => activate(tab.id)}>
+          {tab.kind === "context" ? (
+            <ContextTabLabel title={title} />
+          ) : (
+            <>
+              <TabIcon tab={tab} />
+              <span className="ptab-title">{title}</span>
+            </>
+          )}
+        </button>
+        <button type="button" className="ptab-close" aria-label={`${t("panel.closeTab")}: ${title}`} onClick={() => closeTab(tab.id)}>
+          <IconClose />
+        </button>
+      </div>
+    </RightClick>
   );
 }
 
@@ -147,6 +207,8 @@ function Body({ tab }: { tab: PanelTab }) {
       return <SwarmPanel />;
     case "context":
       return <ContextTab />;
+    case "preview":
+      return <PreviewTab tab={tab} />;
     default:
       return <BrowserViews kind={tab.kind} />;
   }
@@ -216,10 +278,11 @@ function Handle({ width }: { width: number }) {
       onPointerCancel={onUp}
       onLostPointerCapture={onUp}
       onKeyDown={onKey}
-      onDoubleClick={() => {
-        document.documentElement.style.removeProperty("--atlas-panel-eff");
-        last.current = PANEL_DEFAULT;
-        setWidth(PANEL_DEFAULT);
+      onDoubleClick={(e) => {
+        const half = Math.round(container(e.currentTarget) / 2);
+        apply(half, container(e.currentTarget));
+        setWidth(last.current);
+        window.dispatchEvent(new Event("atlas:panel-settled"));
       }}
     />
   );
@@ -307,6 +370,9 @@ export function SidePanel() {
     requestAnimationFrame(() => document.getElementById(`ptab-${next.id}`)?.focus());
   };
 
+  const reorderTab = usePanel((s) => s.reorderTab);
+  const [dragFrom, setDragFrom] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState<string | null>(null);
   const work = shown?.kind === "changes" || shown?.kind === "files";
 
   return (
@@ -320,12 +386,31 @@ export function SidePanel() {
         }}
       >
         <nav className="ptabs" aria-label={t("panel.tabs")} onKeyDown={onKeys}>
-          {tabs.map((tab) => (
-            <TabButton key={tab.id} tab={tab} active={tab.id === shown?.id} />
+          {tabs.map((tab, i) => (
+            <TabButton
+              key={tab.id}
+              tab={tab}
+              active={tab.id === shown?.id}
+              canCloseOthers={tabs.length > 1}
+              canCloseRight={i < tabs.length - 1}
+              dragging={dragFrom === tab.id}
+              dragOver={dragOver === tab.id && dragFrom !== tab.id}
+              onDragStart={() => setDragFrom(tab.id)}
+              onDragOver={() => setDragOver(tab.id)}
+              onDrop={() => {
+                if (dragFrom && dragFrom !== tab.id) reorderTab(dragFrom, tab.id);
+                setDragFrom(null);
+                setDragOver(null);
+              }}
+              onDragEnd={() => {
+                setDragFrom(null);
+                setDragOver(null);
+              }}
+            />
           ))}
           <PanelAddMenu />
         </nav>
-        <Tip label={t("panel.close")} keys={keys}>
+        <Tip label={t("panel.close")} keys={keys} side="bottom" align="end">
           <button type="button" className="icon-button panel-toggle" aria-label={t("panel.close")} onClick={() => setOpen(false)}>
             <IconPanelRight open={panel.open} />
           </button>
@@ -334,8 +419,6 @@ export function SidePanel() {
       <div className="panel-body" id="panel-body" role={shown ? "region" : undefined} aria-labelledby={shown ? `ptab-${shown.id}` : undefined}>
         {shown ? <Body key={shown.id} tab={shown} /> : <PanelHome />}
       </div>
-      <ClearDataDialog />
-      <ImportDialog />
       <CustomDeviceDialog />
     </aside>
   );

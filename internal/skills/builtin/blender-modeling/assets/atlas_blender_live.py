@@ -79,6 +79,14 @@ def fresh_namespace():
         ns["prokit"] = importlib.reload(atlas_pro_kit)
     except Exception as exc:
         ns["prokit_error"] = f"{type(exc).__name__}: {exc}"
+        traceback.print_exc()
+    try:
+        import atlas_pro_vehicles
+
+        ns["vehicles"] = importlib.reload(atlas_pro_vehicles)
+    except Exception as exc:
+        ns["vehicles_error"] = f"{type(exc).__name__}: {exc}"
+        traceback.print_exc()
     return ns
 
 
@@ -387,7 +395,7 @@ def eevee_engine():
     for name in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE"):
         if name in items:
             return name
-    return "BLENDER_WORKBENCH"
+    return "CYCLES"
 
 
 @contextlib.contextmanager
@@ -668,7 +676,9 @@ def act_save(req):
     glb = req.get("glb")
     if glb:
         glb_path = abspath(glb)
-        bpy.ops.export_scene.gltf(filepath=glb_path, export_format="GLB", use_visible=True, export_apply=True)
+        kwargs = dict(filepath=glb_path, export_format="GLB", use_visible=True, export_apply=True)
+        properties = set(bpy.ops.export_scene.gltf.get_rna_type().properties.keys())
+        bpy.ops.export_scene.gltf(**{key: value for key, value in kwargs.items() if key in properties})
         text += f" Exported {rel(glb_path)}."
     return {"ok": True, "text": text}
 

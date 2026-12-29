@@ -43,6 +43,18 @@ def _set_smooth_auto(obj):
     if hasattr(obj.data, "use_auto_smooth"):
         obj.data.use_auto_smooth = True
         obj.data.auto_smooth_angle = math.radians(35.0)
+    elif hasattr(obj.data, "set_sharp_from_angle"):
+        obj.data.set_sharp_from_angle(angle=math.radians(35.0))
+    else:
+        bm = bmesh.new()
+        try:
+            bm.from_mesh(obj.data)
+            for edge in bm.edges:
+                edge.smooth = len(edge.link_faces) == 2 and edge.calc_face_angle(0.0) <= math.radians(35.0)
+            bm.to_mesh(obj.data)
+        finally:
+            bm.free()
+        obj.data.update()
 
 
 def apply_pro_finish(
@@ -607,12 +619,8 @@ def auto_uv_and_export_glb(filepath: str, selected_only: bool = False, draco: bo
     if draco:
         kwargs["export_draco_mesh_compression_enable"] = True
         kwargs["export_draco_mesh_compression_level"] = 6
-    try:
-        bpy.ops.export_scene.gltf(**kwargs)
-    except TypeError:
-        kwargs.pop("export_draco_mesh_compression_enable", None)
-        kwargs.pop("export_draco_mesh_compression_level", None)
-        bpy.ops.export_scene.gltf(**kwargs)
+    properties = set(bpy.ops.export_scene.gltf.get_rna_type().properties.keys())
+    bpy.ops.export_scene.gltf(**{key: value for key, value in kwargs.items() if key in properties})
     return filepath
 
 
@@ -780,3 +788,4 @@ from atlas_pro_pipeline import *  # noqa: E402, F401, F403
 from atlas_pro_cameras import *  # noqa: E402, F401, F403
 from atlas_pro_character import *  # noqa: E402, F401, F403
 from atlas_pro_environment import *  # noqa: E402, F401, F403
+from atlas_pro_vehicles import build_luxury_suv, audit_vehicle_assembly, export_vehicle_glb  # noqa: E402, F401

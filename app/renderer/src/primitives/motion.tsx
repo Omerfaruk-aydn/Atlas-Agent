@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { reducedMotion, tokenMs, usePresence } from "../lib/motion";
 
 /** Text with a light sweeping through it: one element and one gradient, however long the text. */
 export function Shimmer({ text }: { text: string }) {
@@ -16,11 +17,26 @@ export function ThinkingDots() {
   );
 }
 
-/** Height animation without measuring: the grid row goes from 0fr to 1fr. */
-export function Collapse({ open, children }: { open: boolean; children: ReactNode }) {
+/** Height animation without measuring: the grid row goes from 0fr to 1fr.
+ *  Keeps children mounted during the closing animation so exits never snap. */
+export function Collapse({
+  open,
+  children,
+  keepMounted = false,
+}: {
+  open: boolean;
+  children: ReactNode;
+  keepMounted?: boolean;
+}) {
+  const duration = reducedMotion() ? 0 : tokenMs("--atlas-dur-moderate", 220);
+  const { mounted, on } = usePresence(open, duration);
+  const visible = keepMounted || mounted;
+  const shown = open && on;
   return (
-    <div className="collapse" data-open={open || undefined}>
-      <div className="collapse-inner">{children}</div>
+    <div className="collapse" data-open={shown || undefined}>
+      <div className="collapse-inner" inert={!open || undefined}>
+        {visible ? children : null}
+      </div>
     </div>
   );
 }
@@ -42,6 +58,11 @@ export function AnimatedNumber({ value, className }: { value: number; className?
   useEffect(() => {
     const from = fromRef.current;
     if (from === value) return;
+    if (reducedMotion()) {
+      fromRef.current = value;
+      setDisplay(value);
+      return;
+    }
     let raf = 0;
     const started = performance.now();
     const tick = (now: number) => {

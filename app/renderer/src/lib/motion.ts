@@ -7,11 +7,16 @@ import { flushSync } from "react-dom";
 
 /** True when the person (or the system) asked for less motion. */
 export function reducedMotion(): boolean {
-  return document.documentElement.dataset.motion === "reduce" || matchMedia("(prefers-reduced-motion: reduce)").matches && document.documentElement.dataset.motion !== "full";
+  const root = typeof document !== "undefined" ? document.documentElement : null;
+  const mode = root?.dataset.motion;
+  if (mode === "reduce") return true;
+  if (mode === "full") return false;
+  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 /** Milliseconds of a CSS duration token, for timers that must match the animation. */
 export function tokenMs(name: string, fallback: number): number {
+  if (typeof document === "undefined" || typeof getComputedStyle !== "function") return fallback;
   const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const value = parseFloat(raw);
   return Number.isFinite(value) ? (raw.endsWith("ms") ? value : value * 1000) : fallback;

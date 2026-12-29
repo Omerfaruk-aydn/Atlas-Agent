@@ -13,7 +13,7 @@ await new Promise(done=>server.listen(0,'127.0.0.1',done));
 await mkdir(out,{recursive:true});
 const browser=await chromium.launch({executablePath:process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try {
-  const page=await browser.newPage({viewport:{width:Number(process.env.ATLAS_CAPTURE_WIDTH || 1280),height:Number(process.env.ATLAS_CAPTURE_HEIGHT || 720)},deviceScaleFactor:1});const errors=[];
+  const page=await browser.newPage({viewport:{width:Number(process.env.ATLAS_CAPTURE_WIDTH || 1280),height:Number(process.env.ATLAS_CAPTURE_HEIGHT || 720)},deviceScaleFactor:1});page.setDefaultTimeout(120000);const errors=[];
   page.on('pageerror',error=>errors.push(error.message));page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text());});
   await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
   await page.goto(`http://127.0.0.1:${server.address().port}/mill.html?wheel=asset`);

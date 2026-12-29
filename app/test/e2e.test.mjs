@@ -3411,8 +3411,12 @@ describe("the design tool", () => {
 
       await page.selectOption('.design-right [aria-label="Export format"]', "pdf");
       await page.click('.design-right .design-button:has-text("Export selection")');
-      await expect.poll(() => fs.existsSync(path.join(out, "Button.pdf")), { timeout: 20_000 }).toBe(true);
-      expect(fs.readFileSync(path.join(out, "Button.pdf")).subarray(0, 5).toString()).toBe("%PDF-");
+      await expect
+        .poll(() => {
+          const file = path.join(out, "Button.pdf");
+          return fs.existsSync(file) ? fs.readFileSync(file).subarray(0, 5).toString() : "";
+        }, { timeout: 20_000 })
+        .toBe("%PDF-");
     } finally {
       delete process.env.ATLAS_APP_TEST_SAVE_DIR;
       fs.rmSync(out, { recursive: true, force: true });

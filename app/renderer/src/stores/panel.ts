@@ -63,11 +63,16 @@ interface PanelState {
   openView(view: BrowserView): void;
   addTab(tab?: Partial<PanelTab>, after?: string): string;
   closeTab(id: string): void;
+  reorderTab(fromId: string, toId: string): void;
+  closeOtherTabs(keepId: string): void;
+  closeTabsToRight(fromId: string): void;
   /** `fresh` opens another terminal instead of showing the one that is open. */
   openTool(tool: PanelTool, options?: { fresh?: boolean }): void;
   openFile(path: string): void;
   /** Shows the design tool, with a design file open when one is named. */
   openDesign(name?: string): void;
+  /** Opens a live artifact preview tab (HTML, SVG, Mermaid, or code). */
+  openPreview(spec: { title: string; language: string; code: string }): void;
   openUrl(url: string, from?: string): void;
   openSideChat(sessionId: string): void;
   newSideChat(): Promise<Session | undefined>;
@@ -78,7 +83,7 @@ interface PanelState {
 }
 
 const initial = loadUI();
-const SIDE_KINDS: ReadonlySet<string> = new Set(["changes", "files", "jobs", "terminal", "side", "design", "swarm", "context"]);
+const SIDE_KINDS: ReadonlySet<string> = new Set(["changes", "files", "jobs", "terminal", "side", "design", "swarm", "context", "preview"]);
 
 /** The main process merges one project's panel into the saved ones, so a window never erases another's. */
 function savePanel(key: string, panel: ProjectPanel) {
@@ -233,6 +238,30 @@ export const usePanel = create<PanelState>((set, get) => {
       }, closesPanel);
     },
 
+    reorderTab(fromId, toId) {
+      if (!fromId || !toId || fromId === toId) return;
+      edit((panel) => {
+        const from = panel.tabs.findIndex((x) => x.id === fromId);
+        const to = panel.tabs.findIndex((x) => x.id === toId);
+        if (from === -1 || to === -1) return;
+        const [moved] = panel.tabs.splice(from, 1);
+        panel.tabs.splice(to, 0, moved!);
+      }, true);
+    },
+
+    closeOtherTabs(keepId) {
+      const toClose = current().tabs.filter((x) => x.id !== keepId).map((x) => x.id);
+      for (const id of toClose) get().closeTab(id);
+    },
+
+    closeTabsToRight(fromId) {
+      const tabs = current().tabs;
+      const idx = tabs.findIndex((x) => x.id === fromId);
+      if (idx === -1) return;
+      const toClose = tabs.slice(idx + 1).map((x) => x.id);
+      for (const id of toClose) get().closeTab(id);
+    },
+
     openTool(tool, options) {
       if (!SIDE_KINDS.has(tool)) return;
       if (tool === "side") {
@@ -277,6 +306,29 @@ export const usePanel = create<PanelState>((set, get) => {
     openDesign(name) {
       if (name) void import("./design").then(({ useDesign }) => useDesign.setState({ target: name }));
       get().openTool("design");
+    },
+
+    openPreview(spec) {
+      const panel = current();
+      const existing = panel.tabs.find((x) => x.kind === "preview");
+      const title = spec.title.trim() || spec.language || t("preview.title");
+      const nextPreview = { title, language: spec.language, code: spec.code };
+      if (existing) {
+        edit((p) => {
+          p.tabs = p.tabs.map((x) => (x.id === existing.id ? { ...x, title, preview: nextPreview } : x));
+          p.active = existing.id;
+          p.open = true;
+        });
+        return;
+      }
+      const placeholder = blank(panel);
+      const tab: PanelTab = { id: newTabId(), kind: "preview", title, preview: nextPreview };
+      edit((p) => {
+        if (placeholder) p.tabs = p.tabs.map((x) => (x.id === placeholder.id ? tab : x));
+        else p.tabs.push(tab);
+        p.active = tab.id;
+        p.open = true;
+      });
     },
 
     openUrl(url, from) {

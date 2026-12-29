@@ -17,6 +17,11 @@ unload this guide.
 
 ## The tools
 
+The live namespace includes `prokit` and `vehicles`. The experimental vehicle
+helpers `vehicles.build_luxury_suv`, `vehicles.audit_vehicle_assembly`, and
+`vehicles.export_vehicle_glb` provide a basic starting assembly and manifest;
+inspect and finish the geometry before using it as a production vehicle.
+
 - **The `blender` tool** keeps one Blender running in the background with
   the scene in memory. Work in it the way a modeller works in the
   viewport: one change, one look, the next change.

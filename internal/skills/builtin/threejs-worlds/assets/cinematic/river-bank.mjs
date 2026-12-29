@@ -21,6 +21,14 @@ export async function createRiverBank({terrain,manifestURL,seed=7,count=24,hero=
   const dummy=new THREE.Object3D();let total=0;
   for(let v=0;v<variants.length;v++){
    const variant=variants[v],ordinary=Math.floor(count/3)+(v<count%3?1:0),n=ordinary+(v===0&&hero?1:0),mesh=new THREE.InstancedMesh(variant.geometry,variant.material,n);let placed=0;
+   // Lift the very dark generated albedo in sRGB so the foreground retains
+   // visible stone and moss detail in the same overcast scene lighting.
+   if(v===0&&hero&&variant.material.map){
+    const source=variant.material.map.image,canvas=document.createElement('canvas');canvas.width=source.width;canvas.height=source.height;
+    const context=canvas.getContext('2d');context.drawImage(source,0,0);const pixels=context.getImageData(0,0,canvas.width,canvas.height);
+    for(let k=0;k<pixels.data.length;k+=4)for(let channel=0;channel<3;channel++)pixels.data[k+channel]=Math.min(255,35+pixels.data[k+channel]*2);
+    context.putImageData(pixels,0,0);const lifted=new THREE.CanvasTexture(canvas);lifted.colorSpace=THREE.SRGBColorSpace;lifted.wrapS=variant.material.map.wrapS;lifted.wrapT=variant.material.map.wrapT;lifted.flipY=variant.material.map.flipY;resources.add(lifted);variant.material.map=lifted;variant.material.needsUpdate=true;
+   }
    for(let i=0;i<n;i++){
     const isHero=v===0&&hero&&i===ordinary,z=isHero?hero.z:-12+(i*3+v)/Math.max(1,count-1)*24+(random()-.5)*.6,side=(i+v)%2?1:-1,centre=terrain.riverAt(z);let lo=0,hi=8;
     for(let step=0;step<16;step++){const middle=(lo+hi)/2;if(terrain.sample(centre+side*middle,z).height<.08)lo=middle;else hi=middle;}

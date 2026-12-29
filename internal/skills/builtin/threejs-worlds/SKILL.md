@@ -13,6 +13,11 @@ metadata:
 A craft guide for three.js scenes, worlds and models. The user's request wins;
 if this is not 3D work, unload this guide.
 
+For a focused task, load only the needed `threejs-*` topic skill through
+`workflow` expertise. Those upstream examples target r188; check the actual
+project version and WebGL/WebGPU renderer before applying them. The bundled
+cinematic modules use r187. Never silently mix versions or renderer APIs.
+
 For cinematic film or video requests, use `skill_manage` with
 `{"action":"export-cinematic","scope":"project","name":"threejs-worlds","dest":"cinematic"}`
 to copy the embedded starter into a new project directory. Follow
@@ -47,9 +52,13 @@ emissive accents should glow, never white blown-out signs or machines.
 
 Work in complete slices so the file is always valid: first a minimal scene
 that renders and passes the QA hook, then forms, surfaces, light, effects,
-each appended as a complete section and checked. Keep the page compact
-(roughly 1200-2200 lines for a hero scene); do not rewrite the whole file in
-one giant edit.
+each appended as a complete section and checked. For ultra-realistic,
+film-grade, or AAA game-grade requests, do **not** sacrifice geometry density,
+panel seams, micro-detail, PBR textures, or physics to stay under an arbitrary
+line count: split the project into clean ES modules (`index.html`,
+`src/studio.js`, `src/materials.js`, `src/geometry.js`, `src/physics.js`,
+`src/models/*.js`, `src/postprocessing.js`, `src/qa.js`) and follow
+`references/aaa-pipeline.md`.
 
 ## 1. Brief before code (write it in the plan or a short comment block)
 
@@ -79,10 +88,23 @@ verify visible placement from the requested camera.
 
 ## 2. Build in this order, and finish each layer before the next
 
-1. **Forms.** Silhouettes must read as flat dark shapes. Use massing (base,
-   body, crown), setbacks, bevels (`RoundedBoxGeometry`), lathe, extrude and
-   tube shapes instead of bare boxes and spheres. One function per part,
-   placed relative to its parent; named groups; pivots at joints.
+0. **3-Tier Hero Asset Gate (before writing geometry).** Follow
+   `references/aaa-pipeline.md`. Search `assets_3d` with `action: "search"`,
+   `source: "all"` first for suitable artist-authored GLB, HDRI and 4K PBR
+   maps; inspect every downloaded GLB/glTF for roles, dimensions and Draco.
+   If an existing asset does not meet a custom brief, check the live `blender`
+   tool and author, audit and export the hero in Blender as Tier 2. Tier 3,
+   separate-panel procedural geometry, is permitted only if no matching GLB
+   exists and Blender is unavailable. Never hand-write raw JS vertex buffers
+   or loft math for cars, SUVs, characters, creatures or complex hero models
+   while Tier 1 or 2 is available. Respect user asset and license limits.
+   For driving, use `references/glb-rapier-vehicle.md` and `threejs-physics`.
+1. **Forms (mandatory Clay Pass Gate).** Silhouettes must read as flat dark
+   shapes. Use massing (base, body, crown), setbacks, bevels
+   (`RoundedBoxGeometry`), lathe, extrude and tube shapes instead of bare boxes
+   and spheres. One function per part, placed relative to its parent; named
+   groups; pivots at joints. Verify `?pass=clay` multi-angle screenshots with
+   the `visual-qa` subagent **before** moving to materials, lighting, or bloom.
 2. **Variation.** Seeded PRNG (mulberry32) for everything; no `Math.random()`
    in generation. Height and density follow a distribution (falloff from a
    centre, lognormal sizes), never uniform noise on a perfect grid. Per-instance
@@ -113,18 +135,9 @@ verify visible placement from the requested camera.
    0.25-0.4) and a final `OutputPass` keeps contacts grounded and emissives
    controlled; make sure the composer is sized on resize and the canvas uses
    `renderer.setPixelRatio(Math.min(devicePixelRatio, 2))`.
-6. **Real assets when the user allows them.**
-   - For flagship scenes, generate 1 concept moodboard via `image_generate`
-     first and critique captures side-by-side against its palette, silhouette,
-     and lighting.
-   - `assets_3d` (Poly Haven CC0) can provide real `.hdr` HDRIs, PBR texture
-     sets and CC0 `.glb` props/foliage instead of hand-coding low-detail
-     primitives.
-   - For complex hero models (cars, architecture, ships, vehicles, creatures),
-     when the `blender` tool is available, model with `prokit`
-     (`atlas_pro_kit.py`) in Blender, export `.glb` via
-     `prokit.auto_uv_and_export_glb()`, and load via `GLTFLoader` instead of
-     stacking primitive boxes/cylinders in JS.
+6. **Real assets when the user allows them.** Follow the three-tier gate
+   above and verify source, license, dimensions and output. A concept moodboard
+   can help critique flagship scenes, but does not replace the actual model.
 
 Glow, fog and darkness never stand in for missing geometry. If a shape only
 reads because it glows, build the shape.
@@ -228,13 +241,14 @@ to the scene, a passing report is part of done.
    recognizes it by its `atlas3d` field; to add your own values, spread it:
    `({ ...window.__atlas3d.report(), buildings: n })`. A hand-made summary
    is not evidence. Fix every failed check first.
-3. For each state from the brief: `window.__atlas3d.setState({...})`, then a
-   screenshot. At least two distinct states or views, including one wide
-   establishing shot and one close-up that proves the hero surface effects; a
-   single frame proves nothing about time, growth, night or micro-detail.
-   Check the report at a common 1280x760 viewport as well as your own: named
-   elements must fit the hero frustum and the budget must hold in every view,
-   with ~10% call headroom.
+3. **Delegate visual screenshot critique to the `visual-qa` subagent**
+   (`agent` tool with `subagent: "visual-qa"`). Pass the URL/file path,
+   required views (`hero`, `front`, `side`, `rear`, `top`, `close-up`), active
+   pass (`clay` or `final`), and acceptance criteria. Keeping browser
+   screenshots inside the isolated vision-capable `visual-qa` subagent prevents
+   raw images from bloating or hijacking the main coding session. Also run
+   `window.__atlas3d.report()` at a common 1280x760 viewport and verify the
+   hero frustum and budget hold in every view.
 4. Critique each screenshot against the brief with yes/no questions: do the
    forms read as silhouettes; are proportions right next to a known object;
    is there visible variation; key/fill/shadow present; colours neither washed
@@ -269,8 +283,7 @@ material roles, studio light, then six framed views and model checks.
 
 For polygon-first assembly, bevel/crease/sagitta rules, topology audits,
 procedural architecture grammar and three-view look-development, follow
-`references/geometry-craft.md` alongside the model helpers. Write the small
-model helpers yourself from `references/modeling.md` section 4
+`references/geometry-craft.md` alongside the model helpers. For permitted Tier 3 fallback or simple non-hero models, write helpers from `references/modeling.md` section 4
 (`bevelBox`, `lathe`, `panel`, `tube`, `ring`, `array`, `merge`, `boxUV`,
 `surface`, `material`, `bakeAO`, `ground`, `studio`, `views`, plus model
 checks: connected parts, nothing sunk, clean geometry, size against the plan,

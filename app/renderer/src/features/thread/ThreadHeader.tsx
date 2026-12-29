@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { exportSessionMarkdown, safeExportFilename } from "../../lib/export";
 import { t } from "../../lib/i18n";
+import { resolveBranchLineage } from "../../lib/palette-filter";
 import { useKeys } from "../../lib/shortcuts";
 import { emitThread } from "../../lib/thread-bus";
 import { AtlasMark, IconArchive, IconDownload, IconMore, IconPanelRight, IconPencil, IconPin, IconSearch, IconTrash } from "../../primitives/icons";
@@ -16,7 +17,9 @@ import { SummaryButton } from "../panel/Summary";
 
 export function ThreadHeader() {
   const workspace = useApp((s) => s.workspace);
+  const sessions = useApp((s) => s.sessions);
   const session = useApp((s) => s.sessions.find((x) => x.id === s.currentId));
+  const selectSession = useApp((s) => s.selectSession);
   const pinned = useApp((s) => !!s.currentId && s.ui.pinned.includes(s.currentId));
   const togglePin = useApp((s) => s.togglePin);
   const toggleArchive = useApp((s) => s.toggleArchive);
@@ -111,6 +114,34 @@ export function ThreadHeader() {
           {session.title}
         </h1>
       )}
+      {(() => {
+        const lineage = resolveBranchLineage(sessions, session);
+        if (!lineage.parent && lineage.siblings.length <= 1) return null;
+        const prev = lineage.index > 0 ? lineage.siblings[lineage.index - 1] : undefined;
+        const next = lineage.index < lineage.siblings.length - 1 ? lineage.siblings[lineage.index + 1] : undefined;
+        return (
+          <div className="branch-lineage">
+            {lineage.parent && (
+              <button type="button" className="branch-lineage-btn" title={lineage.parent.title} onClick={() => void selectSession(lineage.parent!.id)}>
+                ← {t("branch.parent")}
+              </button>
+            )}
+            {lineage.siblings.length > 1 && (
+              <span className="branch-sibling-nav">
+                <button type="button" className="branch-lineage-arrow" disabled={!prev} aria-label={t("rv.prevFile")} onClick={() => prev && void selectSession(prev.id)}>
+                  ‹
+                </button>
+                <span className="branch-sibling-count">
+                  {lineage.index + 1} / {lineage.siblings.length}
+                </span>
+                <button type="button" className="branch-lineage-arrow" disabled={!next} aria-label={t("rv.nextFile")} onClick={() => next && void selectSession(next.id)}>
+                  ›
+                </button>
+              </span>
+            )}
+          </div>
+        );
+      })()}
       <ContextMeter sessionId={session.id} />
       <Tip label={t("find.label")} keys={findKeys}>
         <button type="button" className="icon-button" aria-label={t("find.label")} onClick={() => emitThread("find")}>

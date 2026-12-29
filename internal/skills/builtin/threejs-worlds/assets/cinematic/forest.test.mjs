@@ -16,8 +16,10 @@ test('woodland uses seeded three-dimensional branches and leaves including frame
  const a=createForest(options),b=createForest(options);
  assert.equal(a.stats.trees,5);assert.ok(a.stats.branches>100);assert.ok(a.stats.leaves>3000);
  assert.equal(a.group.children.length,2);assert.ok(a.group.children.every(o=>o.isInstancedMesh));
+ for(const mesh of a.group.children){assert.ok(mesh.count<=mesh.instanceMatrix.count);assert.ok([...mesh.instanceMatrix.array].every(Number.isFinite));}
  assert.deepEqual(a.group.children[0].instanceMatrix.array,b.group.children[0].instanceMatrix.array);
  assert.deepEqual(a.group.children[1].instanceMatrix.array,b.group.children[1].instanceMatrix.array);
  const pos=a.group.children[1].geometry.getAttribute('position');assert.ok([...pos.array].some((v,i)=>i%3===2&&v!==0));
  a.dispose();a.dispose();b.dispose();
+ assert.throws(()=>createForest({terrain:{sample:()=>({height:-.1,slope:0})},count:0,frameTree:{x:0,z:0}}),/dry ground/);
 });

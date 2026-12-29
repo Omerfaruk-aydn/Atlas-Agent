@@ -81,8 +81,40 @@ export function TerminalTab({ tab, active }: { tab: PanelTab; active: boolean })
     return () => hideTerminal(tab.id);
   }, [tab.id]);
 
+  const sendToChat = () => {
+    const live = entry.term;
+    if (!live) return;
+    let text = live.getSelection().trim();
+    if (!text) {
+      const buf = live.buffer.active;
+      const lines: string[] = [];
+      const start = Math.max(0, buf.length - 80);
+      for (let i = start; i < buf.length; i++) {
+        lines.push(buf.getLine(i)?.translateToString(true) ?? "");
+      }
+      while (lines.length > 0 && !lines[lines.length - 1]!.trim()) lines.pop();
+      text = lines.slice(-40).join("\n").trim();
+    }
+    if (!text) {
+      useApp.getState().toast(t("terminal.emptyOutput"), "danger");
+      return;
+    }
+    const clipped = text.length > 3500 ? text.slice(-3500) : text;
+    useApp.getState().insertInComposer(`\`\`\`terminal\n${clipped}\n\`\`\`\n`);
+    useApp.getState().toast(t("terminal.sentToChat"));
+  };
+
   return (
     <div className="terminal-tab" onMouseDown={() => term?.focus()}>
+      <button
+        type="button"
+        className="terminal-ask-btn"
+        title={t("terminal.sendToChat")}
+        onMouseDown={(e) => e.stopPropagation()}
+        onClick={sendToChat}
+      >
+        {t("terminal.sendToChat")}
+      </button>
       <div className="terminal-host" ref={host} />
       {entry.status === "failed" && (
         <div className="terminal-note" role="alert">

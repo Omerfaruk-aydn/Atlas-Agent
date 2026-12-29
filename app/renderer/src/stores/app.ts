@@ -27,8 +27,10 @@ import { badgeImage } from "../lib/badge";
 import { newDesignTargets } from "../lib/design-follow";
 import { moveItem, newQueueItem, type QueueItem } from "../lib/chat";
 import { t } from "../lib/i18n";
+import { reducedMotion, tokenMs } from "../lib/motion";
 import { pruneMessages, touchRecent } from "../lib/message-cache";
 import { loadUI, type UIPrefs } from "../lib/prefs";
+import { playCue } from "../lib/sound";
 import { usePanel, type PanelTool } from "./panel";
 
 interface Envelope<T> {
@@ -163,7 +165,7 @@ export interface AppState {
   answerPermission(id: string, action: "allow" | "allow_session" | "deny", feedback?: string): Promise<void>;
   answerQuestion(id: string, responses: QuestionResponse[]): Promise<void>;
   cancelQuestion(id: string): Promise<void>;
-  selectModel(provider: string, model: string, options?: { type?: "large" | "small"; effort?: string; think?: boolean; scope?: "global" | "workspace" }): Promise<void>;
+  selectModel(provider: string, model: string, options?: { type?: "large" | "small"; effort?: string; think?: boolean; scope?: "global" | "workspace" }): Promise<boolean>;
   loadSettings(): Promise<void>;
   setPermissionMode(mode: PermissionMode): Promise<void>;
   setAuditMode(mode: Settings["audit_mode"]): Promise<void>;
@@ -184,7 +186,8 @@ export interface AppState {
   /** Attaches a file (a page screenshot, say) to a composer's message. */
   attachToComposer(file: { name: string; mime: string; content: string }, target?: string): void;
   setTheme(theme: "system" | "light" | "dark"): void;
-  toggleTheme(): void;
+  toggleTheme(origin?: { x: number; y: number }): void;
+  clearAllUnread(): void;
   setMotion(motion: "system" | "full" | "reduce"): void;
   setScheme(scheme: "light" | "dark"): void;
   toast(text: string, tone?: "danger"): void;
@@ -435,8 +438,12 @@ function onRunEnd(sid: string) {
     useApp.setState((s) => ({ unread: { ...s.unread, [sid]: true } }));
     syncBadge();
   }
+  const elapsed = Date.now() - started;
+  if (focused && elapsed >= 10_000) {
+    playCue("done", { enabled: state.ui.notifySound });
+  }
   const thresholdMs = Math.max(0, state.ui.notifyDoneMinSeconds) * 1000;
-  if (!focused && state.ui.notifyDone && Date.now() - started >= thresholdMs) {
+  if (!focused && state.ui.notifyDone && elapsed >= thresholdMs) {
     void window.atlas?.notify({ title: titleOf(sid), body: t("notify.done"), session: sid, silent: !state.ui.notifySound });
   }
 }
@@ -510,6 +517,7 @@ function handleEvent(ev: HubEvent) {
       const req = (ev.payload as Envelope<PermissionRequest>).payload;
       set((s) => ({ permissions: [...s.permissions.filter((p) => p.id !== req.id), req] }));
       notifyWaiting(req.session_id, t("notify.permission"), "permission");
+      playCue("attention", { enabled: useApp.getState().ui.notifySound });
       syncBadge();
       return;
     }
@@ -525,6 +533,7 @@ function handleEvent(ev: HubEvent) {
       const req = (ev.payload as Envelope<QuestionRequest>).payload;
       set((s) => ({ questions: [...s.questions.filter((q) => q.id !== req.id), req] }));
       notifyWaiting(req.session_id, t("notify.question"), "question");
+      playCue("attention", { enabled: useApp.getState().ui.notifySound });
       syncBadge();
       return;
     }
@@ -955,8 +964,10 @@ export const useApp = create<AppState>((set, get) => ({
       });
       set({ catalog });
       if (provider && model) get().setUI("recentModels", [`${provider}:${model}`, ...get().ui.recentModels.filter((id) => id !== `${provider}:${model}`)].slice(0, 8));
+      return true;
     } catch (err) {
       get().toast(message(err), "danger");
+      return false;
     }
   },
 
@@ -1106,8 +1117,40 @@ export const useApp = create<AppState>((set, get) => ({
     void window.atlas?.setTheme(theme);
   },
 
-  toggleTheme() {
-    get().setTheme(get().scheme === "dark" ? "light" : "dark");
+  toggleTheme(origin) {
+    const nextTheme = get().scheme === "dark" ? "light" : "dark";
+    const nextScheme: "light" | "dark" = nextTheme;
+    const apply = () => {
+      document.documentElement.dataset.colorScheme = nextScheme;
+      set({ theme: nextTheme, scheme: nextScheme });
+    };
+    const vt = (document as unknown as {
+      startViewTransition?: (arg: { update(): void; types?: string[] }) => { finished: Promise<void> };
+    }).startViewTransition;
+    if (!reducedMotion() && typeof vt === "function") {
+      const x = origin?.x ?? window.innerWidth / 2;
+      const y = origin?.y ?? window.innerHeight / 2;
+      const r = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+      const root = document.documentElement;
+      root.style.setProperty("--theme-x", `${Math.round(x)}px`);
+      root.style.setProperty("--theme-y", `${Math.round(y)}px`);
+      root.style.setProperty("--theme-r", `${Math.ceil(r)}px`);
+      try {
+        vt.call(document, { update: apply, types: ["theme-toggle"] });
+      } catch {
+        apply();
+      }
+    } else {
+      apply();
+    }
+    void window.atlas?.setTheme(nextTheme);
+  },
+
+  clearAllUnread() {
+    if (Object.keys(get().unread).length === 0) return;
+    set({ unread: {} });
+    syncBadge();
+    get().toast(t("unread.cleared"));
   },
 
   setMotion(motion) {
@@ -1132,7 +1175,8 @@ export const useApp = create<AppState>((set, get) => ({
     // A toast leaves in two steps: it is marked, plays its exit, and is then removed.
     if (!get().toasts.some((x) => x.id === id && !x.leaving)) return;
     set((s) => ({ toasts: s.toasts.map((x) => (x.id === id ? { ...x, leaving: true } : x)) }));
-    setTimeout(() => set((s) => ({ toasts: s.toasts.filter((x) => x.id !== id) })), 200);
+    const ms = reducedMotion() ? 0 : tokenMs("--atlas-dur-slow", 280);
+    setTimeout(() => set((s) => ({ toasts: s.toasts.filter((x) => x.id !== id) })), ms);
   },
 
   async refreshGit() {

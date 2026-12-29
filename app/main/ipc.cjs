@@ -322,6 +322,42 @@ async function gitCreateWorktree(project, branch) {
   return { ok: true, path: target, branch: name };
 }
 
+function safeRepoRelPath(relPath) {
+  if (typeof relPath !== "string") return "";
+  const cleaned = relPath.replaceAll("\\", "/").replace(/^\/+/, "").trim();
+  if (!cleaned || cleaned.includes("\0")) return "";
+  const norm = path.posix.normalize(cleaned);
+  if (!norm || norm === "." || norm.startsWith("../") || norm === "..") return "";
+  return norm;
+}
+
+async function gitRevertFile(project, relPath) {
+  if (!isDir(project)) return { ok: false, error: "not a folder" };
+  const safe = safeRepoRelPath(relPath);
+  if (!safe) return { ok: false, error: "invalid file path" };
+  const tracked = await gitExec(project, ["ls-files", "--error-unmatch", "--", safe]);
+  if (tracked.ok) {
+    const res = await gitExec(project, ["checkout", "--", safe], GIT_READ_TIMEOUT_MS);
+    if (!res.ok) return { ok: false, error: res.stderr || "revert failed" };
+    return { ok: true };
+  }
+  const cleanRes = await gitExec(project, ["clean", "-f", "--", safe], GIT_READ_TIMEOUT_MS);
+  if (!cleanRes.ok) return { ok: false, error: cleanRes.stderr || "clean failed" };
+  return { ok: true };
+}
+
+async function gitCommit(project, message) {
+  if (!isDir(project)) return { ok: false, error: "not a folder" };
+  const msg = typeof message === "string" ? message.trim() : "";
+  if (!msg) return { ok: false, error: "commit message is empty" };
+  const addRes = await gitExec(project, ["add", "-A"], GIT_READ_TIMEOUT_MS);
+  if (!addRes.ok) return { ok: false, error: addRes.stderr || "git add failed" };
+  const commitRes = await gitExec(project, ["commit", "-m", msg], GIT_READ_TIMEOUT_MS);
+  if (!commitRes.ok) return { ok: false, error: commitRes.stderr || commitRes.stdout || "commit failed" };
+  const hashRes = await gitExec(project, ["rev-parse", "--short", "HEAD"]);
+  return { ok: true, hash: hashRes.ok ? hashRes.stdout.trim() : "" };
+}
+
 const favicons = new Map();
 
 /** Pages may not reach the web, so favicons come through here, size-limited. */
@@ -407,6 +443,8 @@ function register(ctx) {
   handle("atlas:git-branches", (_e, project) => gitBranches(project));
   handle("atlas:git-checkout", (_e, project, branch, create) => gitCheckout(project, branch, create === true));
   handle("atlas:git-worktree-add", (_e, project, branch) => gitCreateWorktree(project, branch));
+  handle("atlas:git-revert-file", (_e, project, relPath) => gitRevertFile(project, relPath));
+  handle("atlas:git-commit", (_e, project, message) => gitCommit(project, message));
   handle("atlas:favicon", (_e, host) => favicon(host));
   handle("atlas:notify", (event, note) => {
     if (!Notification.isSupported() || typeof note !== "object" || note === null) return;

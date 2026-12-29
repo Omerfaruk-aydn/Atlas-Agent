@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld("atlas", {
   gitBranches: (project) => ipcRenderer.invoke("atlas:git-branches", project),
   gitCheckout: (project, branch, create) => ipcRenderer.invoke("atlas:git-checkout", project, branch, create),
   gitCreateWorktree: (project, branch) => ipcRenderer.invoke("atlas:git-worktree-add", project, branch),
+  gitRevertFile: (project, relPath) => ipcRenderer.invoke("atlas:git-revert-file", project, relPath),
+  gitCommit: (project, message) => ipcRenderer.invoke("atlas:git-commit", project, message),
   favicon: (host) => ipcRenderer.invoke("atlas:favicon", host),
   notify: (note) => ipcRenderer.invoke("atlas:notify", note),
   setBadge: (count, image) => ipcRenderer.invoke("atlas:badge", count, image),

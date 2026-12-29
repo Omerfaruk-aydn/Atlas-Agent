@@ -718,6 +718,8 @@ declare global {
       gitBranches?(project: string): Promise<GitBranchesResult>;
       gitCheckout?(project: string, branch: string, create?: boolean): Promise<GitCheckoutResult>;
       gitCreateWorktree?(project: string, branch: string): Promise<GitWorktreeResult>;
+      gitRevertFile?(project: string, relPath: string): Promise<{ ok: boolean; error?: string }>;
+      gitCommit?(project: string, message: string): Promise<{ ok: boolean; hash?: string; error?: string }>;
       favicon(host: string): Promise<string>;
       notify(note: { title: string; body: string; session: string; silent?: boolean }): Promise<void>;
       setBadge(count: number, image: string): Promise<void>;

@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { http } from "../../../api/http";
 import type { MCPServerConfig, SkillReadResponse, SkillSummary } from "../../../api/types";
 import { t } from "../../../lib/i18n";
-import { IconChevronDown, IconPlus, IconRetry, IconTrash } from "../../../primitives/icons";
+import { IconChevronDown, IconPlus, IconRetry } from "../../../primitives/icons";
+import { Picker } from "../../../primitives/Picker";
 import { Switch } from "../../../primitives/ui";
 import { useApp } from "../../../stores/app";
-import { Card, Empty, Note, Row, Section, State, errorText, reveal, wsApi } from "../common";
+import { Card, ConfirmButton, Empty, Note, Row, Section, State, errorText, reveal, useWorkspaceId, wsApi } from "../common";
 
 interface MCPDraft {
   name: string;
@@ -26,6 +27,7 @@ function mcpStateLabel(state: string, enabled: boolean): string {
 }
 
 export function CustomizationsPage() {
+  const wsId = useWorkspaceId();
   const toast = useApp((s) => s.toast);
   const settings = useApp((s) => s.settings);
   const loadSettings = useApp((s) => s.loadSettings);
@@ -43,26 +45,50 @@ export function CustomizationsPage() {
   const [formError, setFormError] = useState("");
   const [draft, setDraft] = useState<MCPDraft>(BLANK_MCP);
   const [editing, setEditing] = useState("");
-  const [deleteConfirm, setDeleteConfirm] = useState("");
   const formRef = useRef<HTMLDivElement>(null);
+  const authPollRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (authPollRef.current !== null) {
+        window.clearInterval(authPollRef.current);
+        authPollRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!formOpen) return;
     reveal(formRef.current?.closest<HTMLElement>(".settings-section") ?? formRef.current);
   }, [formOpen, editing]);
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (isCancelled?: () => boolean) => {
+    if (!wsId) return;
     setMcpError("");
     setSkillsError("");
-    const [mcpResult, skillResult] = await Promise.allSettled([http.get<MCPServerConfig[]>(wsApi("/mcp/servers")), http.get<SkillSummary[]>(wsApi("/skills")), loadSettings()]);
+    const [mcpResult, skillResult] = await Promise.allSettled([
+      http.get<MCPServerConfig[]>(wsApi("/mcp/servers", wsId)),
+      http.get<SkillSummary[]>(wsApi("/skills", wsId)),
+      loadSettings(),
+    ]);
+    if (isCancelled?.() || !mountedRef.current) return;
     if (mcpResult.status === "fulfilled") setServers(mcpResult.value ?? []);
     else setMcpError(errorText(mcpResult.reason));
-    if (skillResult.status === "fulfilled") setSkills(skillResult.value ?? []);
-    else setSkillsError(errorText(skillResult.reason));
-  }, [loadSettings]);
+    if (skillResult.status === "fulfilled") {
+      setSkills(skillResult.value ?? []);
+      setSkillContent({});
+    } else setSkillsError(errorText(skillResult.reason));
+  }, [loadSettings, wsId]);
 
   useEffect(() => {
-    void reload();
+    let cancelled = false;
+    void reload(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
   }, [reload]);
 
   const mcpStates = useMemo(() => {
@@ -72,38 +98,45 @@ export function CustomizationsPage() {
   }, [settings]);
 
   const toggleMCP = async (name: string, enabled: boolean) => {
+    if (!wsId) return;
     setBusy(`toggle:${name}`);
     try {
-      await http.post(wsApi(`/mcp/${encodeURIComponent(name)}`), { enabled });
+      await http.post(wsApi(`/mcp/${encodeURIComponent(name)}`, wsId), { enabled });
       await loadSettings();
     } catch (err) {
       toast(errorText(err), "danger");
     } finally {
-      setBusy("");
+      if (mountedRef.current) setBusy("");
     }
   };
 
   const refreshMCP = async (name: string) => {
+    if (!wsId) return;
     setBusy(`refresh:${name}`);
     try {
-      await http.post(wsApi(`/mcp/${encodeURIComponent(name)}/refresh`), {});
+      await http.post(wsApi(`/mcp/${encodeURIComponent(name)}/refresh`, wsId), {});
       toast(t("settings.mcpRefreshed").replace("{name}", name));
       await reload();
     } catch (err) {
       toast(errorText(err), "danger");
     } finally {
-      setBusy("");
+      if (mountedRef.current) setBusy("");
     }
   };
 
   const authorizeMCP = async (name: string) => {
+    if (!wsId) return;
+    if (authPollRef.current !== null) {
+      window.clearInterval(authPollRef.current);
+      authPollRef.current = null;
+    }
     setBusy(`auth:${name}`);
     let opened = "";
-    const poll = window.setInterval(() => {
+    authPollRef.current = window.setInterval(() => {
       void http
-        .get<{ auth_url?: string }>(wsApi(`/mcp/${encodeURIComponent(name)}/auth`))
+        .get<{ auth_url?: string }>(wsApi(`/mcp/${encodeURIComponent(name)}/auth`, wsId))
         .then((response) => {
-          if (response?.auth_url && response.auth_url !== opened) {
+          if (mountedRef.current && response?.auth_url && response.auth_url !== opened) {
             opened = response.auth_url;
             void window.atlas?.openExternal(response.auth_url);
           }
@@ -111,14 +144,18 @@ export function CustomizationsPage() {
         .catch(() => {});
     }, 1200);
     try {
-      await http.post(wsApi(`/mcp/${encodeURIComponent(name)}/auth`), {});
+      await http.post(wsApi(`/mcp/${encodeURIComponent(name)}/auth`, wsId), {});
+      if (!mountedRef.current) return;
       toast(t("settings.mcpConnected").replace("{name}", name));
       await reload();
     } catch (err) {
-      toast(errorText(err), "danger");
+      if (mountedRef.current) toast(errorText(err), "danger");
     } finally {
-      window.clearInterval(poll);
-      setBusy("");
+      if (authPollRef.current !== null) {
+        window.clearInterval(authPollRef.current);
+        authPollRef.current = null;
+      }
+      if (mountedRef.current) setBusy("");
     }
   };
 
@@ -132,7 +169,7 @@ export function CustomizationsPage() {
       command: server.command ?? "",
       args: (server.args ?? []).join("\n"),
       url: server.url ?? "",
-      oauth: !!server.oauth,
+      oauth: (server.type || "stdio") === "http" && !!server.oauth,
       timeout: server.timeout ? String(server.timeout) : "",
     });
   };
@@ -145,14 +182,24 @@ export function CustomizationsPage() {
   };
 
   const saveMCP = async () => {
+    if (!wsId) return;
     setFormError("");
     const name = draft.name.trim();
     if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(name)) {
       setFormError(t("settings.mcpNameError"));
       return;
     }
-    const timeout = draft.timeout.trim() === "" ? 0 : Number(draft.timeout);
-    if (!Number.isFinite(timeout) || timeout < 0 || timeout > 600) {
+    if (draft.type === "stdio" && !draft.command.trim()) {
+      setFormError(t("settings.mcpCommand"));
+      return;
+    }
+    if (draft.type !== "stdio" && !/^https?:\/\/\S+$/i.test(draft.url.trim())) {
+      setFormError(t("settings.mcpUrl"));
+      return;
+    }
+    const timeoutRaw = draft.timeout.trim();
+    const timeout = timeoutRaw === "" ? 0 : Number(timeoutRaw);
+    if (!Number.isInteger(timeout) || timeout < 0 || timeout > 600) {
       setFormError(t("settings.mcpTimeoutError"));
       return;
     }
@@ -164,12 +211,12 @@ export function CustomizationsPage() {
         .map((line) => line.trim())
         .filter(Boolean),
       url: draft.url.trim(),
-      oauth: draft.oauth,
-      timeout: Math.round(timeout),
+      oauth: draft.type === "http" && draft.oauth,
+      timeout,
     };
     setBusy(`save:${name}`);
     try {
-      await http.put(wsApi(`/mcp/${encodeURIComponent(name)}`), body);
+      await http.put(wsApi(`/mcp/${encodeURIComponent(name)}`, wsId), body);
       toast(t("settings.mcpSaved").replace("{name}", name));
       setFormOpen(false);
       setEditing("");
@@ -177,25 +224,42 @@ export function CustomizationsPage() {
     } catch (err) {
       setFormError(errorText(err));
     } finally {
-      setBusy("");
+      if (mountedRef.current) setBusy("");
     }
   };
 
   const deleteMCP = async (name: string) => {
-    if (deleteConfirm !== name) {
-      setDeleteConfirm(name);
-      return;
-    }
+    if (!wsId) return;
     setBusy(`delete:${name}`);
     try {
-      await http.del(wsApi(`/mcp/${encodeURIComponent(name)}`));
+      await http.del(wsApi(`/mcp/${encodeURIComponent(name)}`, wsId));
       toast(t("settings.mcpDeleted").replace("{name}", name));
-      setDeleteConfirm("");
+      if (editing === name) {
+        setFormOpen(false);
+        setEditing("");
+        setFormError("");
+      }
       await reload();
     } catch (err) {
       toast(errorText(err), "danger");
     } finally {
-      setBusy("");
+      if (mountedRef.current) setBusy("");
+    }
+  };
+
+  const loadSkillContent = async (skill: SkillSummary) => {
+    if (!wsId) return;
+    setSkillBusy(skill.id);
+    try {
+      const response = await http.post<SkillReadResponse>(wsApi("/skills/read", wsId), { skill_id: skill.id });
+      if (mountedRef.current) setSkillContent((current) => ({ ...current, [skill.id]: response }));
+    } catch (err) {
+      if (mountedRef.current) {
+        toast(errorText(err), "danger");
+        setOpenSkill((current) => (current === skill.id ? "" : current));
+      }
+    } finally {
+      if (mountedRef.current) setSkillBusy((current) => (current === skill.id ? "" : current));
     }
   };
 
@@ -206,41 +270,34 @@ export function CustomizationsPage() {
     }
     setOpenSkill(skill.id);
     if (skillContent[skill.id]) return;
-    setSkillBusy(skill.id);
-    try {
-      const response = await http.post<SkillReadResponse>(wsApi("/skills/read"), { skill_id: skill.id });
-      setSkillContent((current) => ({ ...current, [skill.id]: response }));
-    } catch (err) {
-      toast(errorText(err), "danger");
-      setOpenSkill((current) => (current === skill.id ? "" : current));
-    } finally {
-      setSkillBusy((current) => (current === skill.id ? "" : current));
-    }
+    await loadSkillContent(skill);
   };
 
   const startLSP = async () => {
+    if (!wsId) return;
     setLspBusy(true);
     try {
-      await http.post(wsApi("/lsps/start"), { path: workspacePath });
+      await http.post(wsApi("/lsps/start", wsId), { path: workspacePath });
       toast(t("settings.lspStarted"));
       await loadSettings();
     } catch (err) {
       toast(errorText(err), "danger");
     } finally {
-      setLspBusy(false);
+      if (mountedRef.current) setLspBusy(false);
     }
   };
 
   const stopLSP = async () => {
+    if (!wsId) return;
     setLspBusy(true);
     try {
-      await http.post(wsApi("/lsps/stop"), {});
+      await http.post(wsApi("/lsps/stop", wsId), {});
       toast(t("settings.lspStopped"));
       await loadSettings();
     } catch (err) {
       toast(errorText(err), "danger");
     } finally {
-      setLspBusy(false);
+      if (mountedRef.current) setLspBusy(false);
     }
   };
 
@@ -253,7 +310,7 @@ export function CustomizationsPage() {
         title={t("settings.mcp")}
         hint={t("settings.mcpManageHint")}
         action={
-          <button type="button" className="button" onClick={startNew}>
+          <button type="button" className="button" data-variant="primary" onClick={startNew}>
             <IconPlus />
             {t("settings.mcpAdd")}
           </button>
@@ -262,72 +319,93 @@ export function CustomizationsPage() {
         {formOpen && (
           <div ref={formRef} className="settings-form-anchor">
           <Card className="settings-form-card">
-            <div className="settings-form-grid">
-              <label className="settings-field">
-                <span>{t("settings.mcpName")}</span>
-                <input
-                  value={draft.name}
-                  disabled={editing !== ""}
-                  spellCheck={false}
-                  autoComplete="off"
-                  placeholder="filesystem"
-                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                />
-              </label>
-              <label className="settings-field">
-                <span>{t("settings.mcpType")}</span>
-                <select value={draft.type} onChange={(e) => setDraft({ ...draft, type: e.target.value })}>
-                  <option value="stdio">stdio</option>
-                  <option value="http">http</option>
-                  <option value="sse">sse</option>
-                </select>
-              </label>
-              {draft.type === "stdio" ? (
-                <>
-                  <label className="settings-field">
-                    <span>{t("settings.mcpCommand")}</span>
-                    <input value={draft.command} spellCheck={false} autoComplete="off" placeholder="npx" onChange={(e) => setDraft({ ...draft, command: e.target.value })} />
-                  </label>
-                  <label className="settings-field">
-                    <span>{t("settings.mcpArgs")}</span>
-                    <textarea value={draft.args} rows={3} spellCheck={false} placeholder={"-y\n@modelcontextprotocol/server-filesystem"} onChange={(e) => setDraft({ ...draft, args: e.target.value })} />
-                  </label>
-                </>
-              ) : (
-                <label className="settings-field settings-field-wide">
-                  <span>{t("settings.mcpUrl")}</span>
-                  <input value={draft.url} spellCheck={false} autoComplete="off" placeholder="https://example.com/mcp" onChange={(e) => setDraft({ ...draft, url: e.target.value })} />
-                </label>
-              )}
-              <label className="settings-field">
-                <span>{t("settings.mcpTimeout")}</span>
-                <input value={draft.timeout} inputMode="numeric" placeholder="30" onChange={(e) => setDraft({ ...draft, timeout: e.target.value })} />
-              </label>
-            </div>
-            {draft.type === "http" && (
-              <div className="settings-form-toggles">
-                <Row title={t("settings.mcpOAuth")} hint={t("settings.mcpOAuthHint")}>
-                  <Switch label={t("settings.mcpOAuth")} checked={draft.oauth} onChange={(v) => setDraft({ ...draft, oauth: v })} />
-                </Row>
-              </div>
-            )}
-            {formError && <Note tone="danger">{formError}</Note>}
-            <div className="settings-actions">
-              <button
-                type="button"
-                className="button"
-                onClick={() => {
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void saveMCP();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.stopPropagation();
                   setFormOpen(false);
                   setEditing("");
                   setFormError("");
-                }}
-              >
-                {t("common.cancel")}
-              </button>
-              <button type="button" className="button" data-variant="primary" disabled={!!busy} onClick={() => void saveMCP()}>
-                {busy.startsWith("save:") ? t("settings.saving") : t("common.save")}
-              </button>
-            </div>
+                }
+              }}
+            >
+              <div className="settings-form-grid">
+                <label className="settings-field">
+                  <span>{t("settings.mcpName")}</span>
+                  <input
+                    value={draft.name}
+                    disabled={editing !== ""}
+                    spellCheck={false}
+                    autoComplete="off"
+                    placeholder="filesystem"
+                    onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+                  />
+                </label>
+                <div className="settings-field">
+                  <span>{t("settings.mcpType")}</span>
+                  <Picker
+                    label={t("settings.mcpType")}
+                    value={draft.type}
+                    options={[
+                      { value: "stdio", label: "stdio" },
+                      { value: "http", label: "http" },
+                      { value: "sse", label: "sse" },
+                    ]}
+                    onChange={(nextType) => setDraft((d) => ({ ...d, type: nextType, oauth: nextType === "http" && d.oauth }))}
+                  />
+                </div>
+                {draft.type === "stdio" ? (
+                  <>
+                    <label className="settings-field">
+                      <span>{t("settings.mcpCommand")}</span>
+                      <input value={draft.command} spellCheck={false} autoComplete="off" placeholder="npx" onChange={(e) => setDraft((d) => ({ ...d, command: e.target.value }))} />
+                    </label>
+                    <label className="settings-field">
+                      <span>{t("settings.mcpArgs")}</span>
+                      <textarea value={draft.args} rows={3} spellCheck={false} placeholder={"-y\n@modelcontextprotocol/server-filesystem"} onChange={(e) => setDraft((d) => ({ ...d, args: e.target.value }))} />
+                    </label>
+                  </>
+                ) : (
+                  <label className="settings-field settings-field-wide">
+                    <span>{t("settings.mcpUrl")}</span>
+                    <input value={draft.url} spellCheck={false} autoComplete="off" placeholder="https://example.com/mcp" onChange={(e) => setDraft((d) => ({ ...d, url: e.target.value }))} />
+                  </label>
+                )}
+                <label className="settings-field">
+                  <span>{t("settings.mcpTimeout")}</span>
+                  <input value={draft.timeout} inputMode="numeric" placeholder="30" onChange={(e) => setDraft((d) => ({ ...d, timeout: e.target.value }))} />
+                </label>
+              </div>
+              {draft.type === "http" && (
+                <div className="settings-form-toggles">
+                  <Row title={t("settings.mcpOAuth")} hint={t("settings.mcpOAuthHint")}>
+                    <Switch label={t("settings.mcpOAuth")} checked={draft.oauth} onChange={(v) => setDraft((d) => ({ ...d, oauth: v }))} />
+                  </Row>
+                </div>
+              )}
+              {formError && <Note tone="danger">{formError}</Note>}
+              <div className="settings-actions">
+                <button
+                  type="button"
+                  className="button"
+                  onClick={() => {
+                    setFormOpen(false);
+                    setEditing("");
+                    setFormError("");
+                  }}
+                >
+                  {t("common.cancel")}
+                </button>
+                <button type="submit" className="button" data-variant="primary" disabled={busy.startsWith("save:")}>
+                  {busy.startsWith("save:") ? t("settings.saving") : t("common.save")}
+                </button>
+              </div>
+            </form>
           </Card>
           </div>
         )}
@@ -364,23 +442,21 @@ export function CustomizationsPage() {
                         {busy === `auth:${server.name}` ? t("settings.mcpConnecting") : t("settings.mcpConnect")}
                       </button>
                     )}
-                    <button type="button" className="button" disabled={busy === `refresh:${server.name}`} onClick={() => void refreshMCP(server.name)}>
+                    <button type="button" className="button" data-size="sm" aria-label={`${t("settings.mcpRefresh")}: ${server.name}`} disabled={busy === `refresh:${server.name}`} onClick={() => void refreshMCP(server.name)}>
                       <IconRetry />
                       {t("settings.mcpRefresh")}
                     </button>
-                    <button type="button" className="button" onClick={() => startEdit(server)}>
+                    <button type="button" className="button" data-size="sm" aria-label={`${t("settings.agentEdit")}: ${server.name}`} onClick={() => startEdit(server)}>
                       {t("settings.agentEdit")}
                     </button>
-                    <button
-                      type="button"
-                      className="button"
-                      data-variant={deleteConfirm === server.name ? "danger" : undefined}
+                    <ConfirmButton
+                      label={t("settings.mcpDelete")}
+                      confirmLabel={t("settings.mcpDeleteConfirm")}
+                      size="sm"
+                      ariaLabel={`${t("settings.mcpDelete")}: ${server.name}`}
                       disabled={busy === `delete:${server.name}`}
-                      onClick={() => void deleteMCP(server.name)}
-                    >
-                      <IconTrash />
-                      {deleteConfirm === server.name ? t("settings.mcpDeleteConfirm") : t("settings.mcpDelete")}
-                    </button>
+                      onConfirm={() => deleteMCP(server.name)}
+                    />
                     <Switch label={`${t("settings.mcpEnabled")}: ${server.name}`} checked={enabled} onChange={(next) => void toggleMCP(server.name, next)} />
                   </div>
                 </div>
@@ -416,7 +492,15 @@ export function CustomizationsPage() {
                       {skillBusy === skill.id ? (
                         <span className="setting-hint">{t("settings.loading")}</span>
                       ) : (
-                        <pre className="skill-content">{skillContent[skill.id]?.content ?? ""}</pre>
+                        <>
+                          <div className="skill-detail-head">
+                            <button type="button" className="button" data-size="xs" onClick={() => void loadSkillContent(skill)}>
+                              <IconRetry />
+                              {t("usage.refresh")}
+                            </button>
+                          </div>
+                          <pre className="skill-content">{skillContent[skill.id]?.content ?? ""}</pre>
+                        </>
                       )}
                     </div>
                   )}

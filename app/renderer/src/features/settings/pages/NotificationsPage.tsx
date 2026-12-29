@@ -7,6 +7,7 @@ import { Card, Note, Row, Section } from "../common";
 export function NotificationsPage() {
   const ui = useApp((s) => s.ui);
   const setUI = useApp((s) => s.setUI);
+  const toast = useApp((s) => s.toast);
   const [minSeconds, setMinSeconds] = useState(String(ui.notifyDoneMinSeconds));
   useEffect(() => setMinSeconds(String(ui.notifyDoneMinSeconds)), [ui.notifyDoneMinSeconds]);
 
@@ -18,9 +19,14 @@ export function NotificationsPage() {
       session,
       silent: !ui.notifySound,
     });
+    toast(t("settings.testSent"));
   };
 
   const commitSeconds = () => {
+    if (minSeconds.trim() === "") {
+      setMinSeconds(String(ui.notifyDoneMinSeconds));
+      return;
+    }
     const value = Number(minSeconds);
     if (!Number.isFinite(value) || value < 0 || value > 3600) {
       setMinSeconds(String(ui.notifyDoneMinSeconds));
@@ -49,6 +55,9 @@ export function NotificationsPage() {
               disabled={!ui.notifyDone}
               aria-label={t("settings.notifyDoneMin")}
               onChange={(e) => setMinSeconds(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur();
+              }}
               onBlur={commitSeconds}
             />
           </Row>

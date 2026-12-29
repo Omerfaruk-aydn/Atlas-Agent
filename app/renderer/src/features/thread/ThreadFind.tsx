@@ -3,6 +3,7 @@
 
 import { useEffect, useRef } from "react";
 import { t } from "../../lib/i18n";
+import { reducedMotion } from "../../lib/motion";
 import { IconChevronDown, IconChevronUp, IconClose, IconSearch } from "../../primitives/icons";
 
 interface ThreadFindProps {
@@ -105,7 +106,7 @@ export function ThreadFind({
 
     const parent = activeRange.startContainer.parentElement;
     if (parent) {
-      parent.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      parent.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
     }
   }, [query, caseSensitive, activeIndex, total, containerRef]);
 

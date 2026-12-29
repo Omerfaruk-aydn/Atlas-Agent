@@ -7,6 +7,9 @@ interface SessionTabsState {
   tabsByProject: Record<string, string[]>;
   open(project: string, sessionId: string): void;
   close(project: string, sessionId: string): string | null;
+  reorder(project: string, fromId: string, toId: string): void;
+  closeOthers(project: string, keepId: string): void;
+  closeRight(project: string, fromId: string): string | null;
   sync(project: string, validIds: Set<string>): void;
   /** Returns tabs for a project, hydrating from localStorage on first read. */
   getTabs(project: string): string[];
@@ -84,6 +87,38 @@ export const useSessionTabs = create<SessionTabsState>((set, get) => ({
     set((s) => ({ tabsByProject: { ...s.tabsByProject, [key]: next } }));
     if (next.length === 0) return null;
     return next[Math.min(index, next.length - 1)] ?? null;
+  },
+
+  reorder(project, fromId, toId) {
+    if (!fromId || !toId || fromId === toId) return;
+    const key = project || "default";
+    const current = (get().tabsByProject[key] ?? readTabs(key)).slice();
+    const from = current.indexOf(fromId);
+    const to = current.indexOf(toId);
+    if (from === -1 || to === -1) return;
+    const [moved] = current.splice(from, 1);
+    current.splice(to, 0, moved!);
+    writeTabs(key, current);
+    set((s) => ({ tabsByProject: { ...s.tabsByProject, [key]: current } }));
+  },
+
+  closeOthers(project, keepId) {
+    const key = project || "default";
+    const current = get().tabsByProject[key] ?? readTabs(key);
+    const next = current.includes(keepId) ? [keepId] : current.slice(0, 1);
+    writeTabs(key, next);
+    set((s) => ({ tabsByProject: { ...s.tabsByProject, [key]: next } }));
+  },
+
+  closeRight(project, fromId) {
+    const key = project || "default";
+    const current = get().tabsByProject[key] ?? readTabs(key);
+    const index = current.indexOf(fromId);
+    if (index === -1) return current[current.length - 1] ?? null;
+    const next = current.slice(0, index + 1);
+    writeTabs(key, next);
+    set((s) => ({ tabsByProject: { ...s.tabsByProject, [key]: next } }));
+    return next[next.length - 1] ?? null;
   },
 
   sync(project, validIds) {

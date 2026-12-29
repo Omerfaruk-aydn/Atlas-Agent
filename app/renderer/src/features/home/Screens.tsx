@@ -1,6 +1,7 @@
+import { relative } from "../../lib/format";
 import { t, type Key } from "../../lib/i18n";
-import { IconBranch, IconChevron, IconFolder } from "../../primitives/icons";
-import { Menu } from "../../primitives/ui";
+import { IconChat, IconChevron, IconChevronDown, IconDiff, IconFolder } from "../../primitives/icons";
+import { Kbd, Menu } from "../../primitives/ui";
 import { useApp } from "../../stores/app";
 import { Composer } from "../composer/Composer";
 import { Wordmark } from "./Wordmark";
@@ -13,7 +14,6 @@ const PROMPTS: { label: Key; prompt: Key }[] = [
 
 function ContextLine() {
   const workspace = useApp((s) => s.workspace);
-  const git = useApp((s) => s.git);
   const projects = useApp((s) => s.projects);
   const pick = async () => {
     const folder = await window.atlas?.pickFolder();
@@ -27,6 +27,7 @@ function ContextLine() {
           <button type="button" className="chip-button">
             <IconFolder />
             <span>{workspace?.name}</span>
+            <IconChevronDown width={12} height={12} />
           </button>
         }
         items={[
@@ -34,12 +35,6 @@ function ContextLine() {
           ...projects.slice(0, 6).map((p) => ({ label: p.name, hint: p.path, onSelect: () => void window.atlas?.openProject(p.path) })),
         ]}
       />
-      {git && (
-        <span className="chip-button" data-static="">
-          <IconBranch />
-          <span>{git.branch}</span>
-        </span>
-      )}
     </div>
   );
 }
@@ -49,10 +44,21 @@ export function Home() {
   const configured = useApp((s) => (s.catalog?.providers?.length ?? 0) > 0);
   const hasCatalog = useApp((s) => s.catalog !== null);
   const notice = useApp((s) => s.notice);
+  const git = useApp((s) => s.git);
   const insert = useApp((s) => s.insertInComposer);
   const openSettings = useApp((s) => s.openSettings);
-  const lastSession = useApp((s) => s.sessions.find((x) => !s.ui.archived.includes(x.id)));
+  const openDialog = useApp((s) => s.openDialog);
+  const sessions = useApp((s) => s.sessions);
+  const archived = useApp((s) => s.ui.archived);
+  const busy = useApp((s) => s.busy);
+  const permissions = useApp((s) => s.permissions);
+  const questions = useApp((s) => s.questions);
   const select = useApp((s) => s.selectSession);
+  const toggleRail = useApp((s) => s.toggleRail);
+
+  const recent = sessions.filter((s) => !archived.includes(s.id)).slice(0, 3);
+  const dirtyCount = git?.dirty ?? 0;
+
   return (
     <div className="home">
       <div className="home-center">
@@ -63,11 +69,28 @@ export function Home() {
           <ContextLine />
           <Composer sessionId={null} autoFocus />
           <div className="home-pills">
+            {dirtyCount > 0 && (
+              <button type="button" className="pill" data-context="" onClick={() => toggleRail("changes")}>
+                <IconDiff />
+                {t("home.dirty").replace("{count}", String(dirtyCount))}
+              </button>
+            )}
             {PROMPTS.map((p) => (
               <button key={p.label} type="button" className="pill" onClick={() => insert(t(p.prompt))}>
                 {t(p.label)}
               </button>
             ))}
+            {dirtyCount > 0 && (
+              <button type="button" className="pill" onClick={() => insert(t("home.commitPrompt"))}>
+                {t("home.commit")}
+              </button>
+            )}
+          </div>
+          <div className="home-hints">
+            <span className="home-hint-item"><Kbd keys="Ctrl+K" /> {t("palette.open")}</span>
+            <span className="home-hint-item"><Kbd keys="Shift+Escape" /> {t("shortcut.clearUnread")}</span>
+            <span className="home-hint-item"><Kbd keys="/" /> {t("suggest.commands")}</span>
+            <span className="home-hint-item"><Kbd keys="@" /> {t("rail.files")}</span>
           </div>
         </div>
         {notice && <div className="notice">{notice}</div>}
@@ -77,11 +100,34 @@ export function Home() {
             <IconChevron />
           </button>
         ) : (
-          lastSession && (
-            <button type="button" className="link-button home-link" onClick={() => void select(lastSession.id)}>
-              {t("home.resume")}
-              <IconChevron />
-            </button>
+          recent.length > 0 && (
+            <div className="home-recent">
+              <div className="home-recent-head">
+                <span className="home-recent-label">{t("home.recentChats")}</span>
+                <button type="button" className="home-recent-all" onClick={() => openDialog("palette")}>
+                  <Kbd keys="Ctrl+K" />
+                </button>
+              </div>
+              <div className="home-recent-list">
+                {recent.map((s) => {
+                  const isWaiting = permissions.some((p) => p.session_id === s.id) || questions.some((q) => q.session_id === s.id);
+                  const isBusy = !!busy[s.id];
+                  return (
+                    <button key={s.id} type="button" className="home-recent-row" onClick={() => void select(s.id)}>
+                      {isWaiting ? (
+                        <span className="dot" data-state="waiting" aria-hidden="true" />
+                      ) : isBusy ? (
+                        <span className="session-spin" aria-hidden="true" />
+                      ) : (
+                        <IconChat className="home-recent-icon" aria-hidden="true" />
+                      )}
+                      <span className="home-recent-title">{s.title}</span>
+                      <span className="home-recent-time">{relative(s.updated_at)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           )
         )}
       </div>

@@ -24,7 +24,7 @@ const (
 	Assets3DToolName = "assets_3d"
 
 	defaultPolyHavenAPIBase = "https://api.polyhaven.com"
-	maxAssets3DResults      = 15
+	maxAssets3DResults      = 20
 	maxAssets3DDownloadSize = 100 << 20 // 100 MiB per file safety cap
 )
 
@@ -32,19 +32,29 @@ const (
 var assets3DDescription string
 
 type Assets3DParams struct {
-	Action     string `json:"action" enum:"search,info,download" description:"search finds CC0 HDRIs, PBR textures, or 3D models; info inspects available resolutions/formats for an asset ID; download fetches the files into the project."`
+	Source     string `json:"source,omitempty" enum:"all,polyhaven,ambientcg,khronos,threejs,sketchfab" description:"Asset provider; search defaults to all."`
+	License    string `json:"license,omitempty" enum:"all,cc0,cc-by" description:"License filter."`
+	Path       string `json:"path,omitempty" description:"Workspace glTF or GLB file to inspect."`
+	Action     string `json:"action" enum:"search,info,download,inspect" description:"search finds assets; info describes an asset; download fetches files; inspect reads a workspace glTF or GLB."`
 	Type       string `json:"type,omitempty" enum:"all,hdris,textures,models" description:"search: asset type filter (default all)."`
 	Query      string `json:"query,omitempty" description:"search: keyword filter matched against asset ID, name, categories, and tags (e.g. 'studio', 'limestone', 'pine', 'coastal')."`
-	AssetID    string `json:"asset_id,omitempty" description:"info/download: exact Poly Haven asset ID from search results."`
+	AssetID    string `json:"asset_id,omitempty" description:"info/download: exact asset ID, optionally prefixed with source."`
 	Resolution string `json:"resolution,omitempty" description:"download: target resolution (1k, 2k, 4k). Default 2k."`
 	Format     string `json:"format,omitempty" description:"download: optional format preference (e.g. hdr, exr, gltf, jpg, png)."`
 	Dest       string `json:"dest,omitempty" description:"download: relative destination directory inside the workspace. Defaults to assets/3d/<asset_id>."`
-	Limit      int    `json:"limit,omitempty" description:"search: maximum results (1-15, default 8)."`
+	Limit      int    `json:"limit,omitempty" description:"search: maximum results (1-20, default 10)."`
 }
 
 type Assets3DOptions struct {
-	BaseURL string
-	Client  *http.Client
+	BaseURL              string
+	Client               *http.Client
+	AmbientCGBaseURL     string
+	KhronosIndexURL      string
+	KhronosModelsBaseURL string
+	ThreeJSModelsBaseURL string
+	SketchfabBaseURL     string
+	SketchfabToken       string
+	DisableRemoteSources []string
 }
 
 type polyHavenAssetMeta struct {
@@ -79,22 +89,11 @@ func NewAssets3DTool(workingDir string, opts *Assets3DOptions) fantasy.AgentTool
 		client = &http.Client{Timeout: 60 * time.Second}
 	}
 
-	return fantasy.NewAgentTool(
-		Assets3DToolName,
-		assets3DDescription,
+	cfg := newAssets3DConfig(baseURL, client, opts)
+	return fantasy.NewAgentTool(Assets3DToolName, assets3DDescription,
 		func(ctx context.Context, params Assets3DParams, _ fantasy.ToolCall) (fantasy.ToolResponse, error) {
-			switch strings.ToLower(strings.TrimSpace(params.Action)) {
-			case "search":
-				return runAssets3DSearch(ctx, client, baseURL, params)
-			case "info":
-				return runAssets3DInfo(ctx, client, baseURL, params)
-			case "download":
-				return runAssets3DDownload(ctx, client, baseURL, workingDir, params)
-			default:
-				return fantasy.NewTextErrorResponse("action must be one of: search, info, download"), nil
-			}
-		},
-	)
+			return cfg.run(ctx, workingDir, params), nil
+		})
 }
 
 func runAssets3DSearch(ctx context.Context, client *http.Client, baseURL string, params Assets3DParams) (fantasy.ToolResponse, error) {
@@ -218,13 +217,10 @@ func runAssets3DDownload(ctx context.Context, client *http.Client, baseURL, work
 	if destDir == "" {
 		destDir = filepath.Join("assets", "3d", id)
 	}
-	if !filepath.IsAbs(destDir) {
-		destDir = filepath.Join(workingDir, destDir)
-	}
 	absRoot, _ := filepath.Abs(workingDir)
-	absDest, _ := filepath.Abs(destDir)
-	if rel, relErr := filepath.Rel(absRoot, absDest); relErr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return fantasy.NewTextErrorResponse(fmt.Sprintf("destination %q must stay inside the workspace", params.Dest)), nil
+	absDest, err := assets3DSafePath(workingDir, destDir)
+	if err != nil {
+		return fantasy.NewTextErrorResponse(err.Error()), nil
 	}
 
 	body, err := fetchAssets3DJSON(ctx, client, baseURL+"/files/"+url.PathEscape(id))
@@ -249,7 +245,10 @@ func runAssets3DDownload(ctx context.Context, client *http.Client, baseURL, work
 	var saved []string
 	var totalBytes int64
 	for _, dl := range downloads {
-		targetPath := filepath.Join(absDest, filepath.FromSlash(dl.relPath))
+		targetPath, pathErr := assets3DSafePath(absDest, dl.relPath)
+		if pathErr != nil {
+			return fantasy.NewTextErrorResponse(pathErr.Error()), nil
+		}
 		if rel, relErr := filepath.Rel(absDest, targetPath); relErr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			continue
 		}
@@ -265,14 +264,8 @@ func runAssets3DDownload(ctx context.Context, client *http.Client, baseURL, work
 		}
 	}
 
-	out, _ := json.MarshalIndent(map[string]any{
-		"asset_id":    id,
-		"resolution":  res,
-		"files":       saved,
-		"total_bytes": totalBytes,
-		"license":     "CC0",
-	}, "", "  ")
-	return fantasy.NewTextResponse(string(out)), nil
+	return assets3DFinalize(absRoot, absDest, "polyhaven", id, "CC0 1.0", saved, totalBytes, nil, "Poly Haven ? CC0 1.0 Universal. https://polyhaven.com/a/"+id), nil
+
 }
 
 type polyHavenDownloadItem struct {

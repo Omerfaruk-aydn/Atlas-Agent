@@ -2296,7 +2296,7 @@ describe("the panel browser's features", () => {
     await keyInView("Backspace", ["control"]);
     await keyInView("Z", ["control", "shift"]);
     await keyInView("V", ["control", "shift"]);
-    await expect.poll(() => inView("document.documentElement.dataset.keys")).toContain("CSV|");
+    await expect.poll(async () => (await inView("document.documentElement.dataset.keys")) ?? "").toContain("CSV|");
     const keys = await inView("document.documentElement.dataset.keys");
     expect(keys).toContain("CArrowLeft|");
     expect(keys).toContain("CBackspace|");

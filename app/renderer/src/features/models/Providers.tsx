@@ -9,6 +9,7 @@ import { t, type Key } from "../../lib/i18n";
 import { IconCheck, IconChevron, IconKey, IconSearch } from "../../primitives/icons";
 import { Collapse } from "../../primitives/motion";
 import { useApp } from "../../stores/app";
+import { ConfirmButton } from "../settings/common";
 import { AccountLogin } from "./AccountLogin";
 import { ProviderLogo } from "./ProviderLogo";
 
@@ -97,15 +98,16 @@ function AccountList({ provider, onChanged }: { provider: ProviderChoice; onChan
   const name = (a: ProviderAccount, i: number) => a.label || t(a.kind === "key" ? "providers.keyN" : "providers.accountN").replace("{n}", String(i + 1));
 
   const change = async (a: ProviderAccount, i: number, action: AccountAction) => {
-    if (action === "remove" && !window.confirm(t("providers.removeConfirm").replace("{name}", name(a, i)))) return;
     setBusy(a.slot);
     try {
       await http.post(`/api/workspaces/${encodeURIComponent(workspaceId)}/providers/${encodeURIComponent(provider.id)}/accounts/${encodeURIComponent(a.slot)}`, { action });
       const catalog = await http.get<Catalog>(`/api/workspaces/${encodeURIComponent(workspaceId)}/models`).catch(() => null);
       if (catalog) useApp.setState({ catalog });
-      if (action === "primary") {
-        toast(t("providers.primaryDone").replace("{name}", name(a, i)));
-      }
+      const label = name(a, i);
+      if (action === "primary") toast(t("providers.primaryDone").replace("{name}", label));
+      else if (action === "remove") toast(t("account.removed").replace("{name}", label));
+      else if (action === "disable") toast(t("account.disabledDone").replace("{name}", label));
+      else if (action === "enable") toast(t("account.enabledDone").replace("{name}", label));
       onChanged();
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), "danger");
@@ -134,20 +136,22 @@ function AccountList({ provider, onChanged }: { provider: ProviderChoice; onChan
           {a.disabled && <span className="chip">{t("providers.disabled")}</span>}
           <span className="provider-account-actions">
             {!a.primary && !a.disabled && (
-              <button type="button" className="button" data-variant="ghost" disabled={busy !== null} title={t("providers.primaryHint")} onClick={() => void change(a, i, "primary")}>
+              <button type="button" className="button" data-variant="ghost" data-size="xs" disabled={busy !== null} title={t("providers.primaryHint")} onClick={() => void change(a, i, "primary")}>
                 {t("providers.makePrimary")}
               </button>
             )}
-            {!a.primary && (
-              <button type="button" className="button" data-variant="ghost" disabled={busy !== null} onClick={() => void change(a, i, a.disabled ? "enable" : "disable")}>
-                {t(a.disabled ? "providers.enable" : "providers.disable")}
-              </button>
-            )}
-            {!a.primary && (
-              <button type="button" className="button" data-variant="ghost" disabled={busy !== null} onClick={() => void change(a, i, "remove")}>
-                {t("providers.remove")}
-              </button>
-            )}
+            <button type="button" className="button" data-variant="ghost" data-size="xs" disabled={busy !== null} onClick={() => void change(a, i, a.disabled ? "enable" : "disable")}>
+              {t(a.disabled ? "providers.enable" : "providers.disable")}
+            </button>
+            <ConfirmButton
+              label={t("providers.remove")}
+              confirmLabel={t("account.removeConfirm")}
+              variant="ghost"
+              size="xs"
+              disabled={busy !== null}
+              ariaLabel={`${t("providers.remove")}: ${name(a, i)}`}
+              onConfirm={() => change(a, i, "remove")}
+            />
           </span>
         </li>
       ))}

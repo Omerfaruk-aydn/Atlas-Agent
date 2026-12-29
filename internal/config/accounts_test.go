@@ -268,3 +268,81 @@ func TestAddProviderAccountKeepsTheSignedInOne(t *testing.T) {
 	require.Equal(t, "k1", pc.APIKey)
 	require.Equal(t, "k2", pc.Accounts["account-2"].APIKey)
 }
+
+func TestChangeProviderAccountPrimaryRemoveAndDisable(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "atlas.json")
+	raw := `{
+  "providers": {
+    "copilot": {
+      "api_key": "first",
+      "oauth": {"access_token": "first", "email": "first@example.test"},
+      "accounts": {
+        "account-2": {"label": "second@example.test", "api_key": "second", "oauth": {"access_token": "second", "email": "second@example.test"}}
+      }
+    }
+  }
+}`
+	require.NoError(t, os.WriteFile(path, []byte(raw), 0o600))
+	var cfg Config
+	require.NoError(t, json.Unmarshal([]byte(raw), &cfg))
+	cfg.Options = &Options{DataDirectory: dir}
+	store := &ConfigStore{config: &cfg, globalDataPath: path}
+
+	// Disable primary when an enabled secondary exists: secondary is promoted
+	// and the old primary moves to account-2 disabled.
+	require.NoError(t, store.ChangeProviderAccount(ScopeGlobal, "copilot", PrimaryAccountSlot, AccountActionDisable))
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	var saved Config
+	require.NoError(t, json.Unmarshal(data, &saved))
+	pc, ok := saved.Providers.Get("copilot")
+	require.True(t, ok)
+	require.Equal(t, "second", pc.APIKey)
+	require.Equal(t, "first", pc.Accounts["account-2"].APIKey)
+	require.True(t, pc.Accounts["account-2"].Disable)
+	store.config = &saved
+
+	// Remove primary when a secondary exists: secondary is promoted and old
+	// slot is deleted.
+	require.NoError(t, store.ChangeProviderAccount(ScopeGlobal, "copilot", PrimaryAccountSlot, AccountActionRemove))
+	data, err = os.ReadFile(path)
+	require.NoError(t, err)
+	saved = Config{}
+	require.NoError(t, json.Unmarshal(data, &saved))
+	pc, ok = saved.Providers.Get("copilot")
+	require.True(t, ok)
+	require.Equal(t, "first", pc.APIKey)
+	require.Empty(t, pc.Accounts)
+	store.config = &saved
+
+	// Disable and re-enable sole primary account.
+	require.NoError(t, store.ChangeProviderAccount(ScopeGlobal, "copilot", PrimaryAccountSlot, AccountActionDisable))
+	data, err = os.ReadFile(path)
+	require.NoError(t, err)
+	saved = Config{}
+	require.NoError(t, json.Unmarshal(data, &saved))
+	pc, _ = saved.Providers.Get("copilot")
+	require.True(t, pc.Disable)
+	store.config = &saved
+
+	require.NoError(t, store.ChangeProviderAccount(ScopeGlobal, "copilot", PrimaryAccountSlot, AccountActionEnable))
+	data, err = os.ReadFile(path)
+	require.NoError(t, err)
+	saved = Config{}
+	require.NoError(t, json.Unmarshal(data, &saved))
+	pc, _ = saved.Providers.Get("copilot")
+	require.False(t, pc.Disable)
+	store.config = &saved
+
+	// Remove sole primary account: provider entry is deleted when it has no
+	// custom base_url or models.
+	require.NoError(t, store.ChangeProviderAccount(ScopeGlobal, "copilot", PrimaryAccountSlot, AccountActionRemove))
+	data, err = os.ReadFile(path)
+	require.NoError(t, err)
+	saved = Config{}
+	require.NoError(t, json.Unmarshal(data, &saved))
+	_, ok = saved.Providers.Get("copilot")
+	require.False(t, ok)
+}

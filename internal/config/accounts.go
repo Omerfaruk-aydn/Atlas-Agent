@@ -266,18 +266,20 @@ const (
 )
 
 // ChangeProviderAccount makes the account in slot the first one, removes
-// it, or leaves it out or in again. The first account itself can only be
-// replaced by making another one first, or signed out of.
+// it, or leaves it out or in again. Removing or disabling the first account
+// promotes the next available account when one exists; removing the sole
+// remaining account clears the provider's credentials (and deletes the
+// provider entry when it carries no custom base_url or models).
 func (s *ConfigStore) ChangeProviderAccount(scope Scope, providerID, slot, action string) error {
 	if action == AccountActionPrimary {
 		return s.MakePrimaryAccount(scope, providerID, slot)
 	}
-	if slot == PrimaryAccountSlot {
-		return fmt.Errorf("the first account of %s cannot be removed or disabled; make another account the first one, or sign out", providerID)
-	}
 	pc, ok := s.Config().Providers.Get(providerID)
 	if !ok {
 		return fmt.Errorf("provider %s is not configured", providerID)
+	}
+	if slot == PrimaryAccountSlot {
+		return s.changePrimaryAccount(scope, providerID, pc, action)
 	}
 	if _, ok := pc.Accounts[slot]; !ok {
 		return fmt.Errorf("provider %s has no account %s", providerID, slot)
@@ -289,6 +291,87 @@ func (s *ConfigStore) ChangeProviderAccount(scope Scope, providerID, slot, actio
 		})
 	case AccountActionDisable, AccountActionEnable:
 		return s.SetConfigField(scope, AccountConfigKey(providerID, slot, "disable"), action == AccountActionDisable)
+	}
+	return fmt.Errorf("unknown account action %q", action)
+}
+
+func nextAccountSlot(accounts map[string]ProviderAccount, requireEnabled bool) string {
+	firstAny := ""
+	for _, s := range AccountSlots(accounts) {
+		acc := accounts[s]
+		if acc.APIKey == "" && acc.OAuthToken == nil {
+			continue
+		}
+		if !acc.Disable {
+			return s
+		}
+		if firstAny == "" {
+			firstAny = s
+		}
+	}
+	if requireEnabled {
+		return ""
+	}
+	return firstAny
+}
+
+func (s *ConfigStore) changePrimaryAccount(scope Scope, providerID string, pc ProviderConfig, action string) error {
+	switch action {
+	case AccountActionRemove:
+		if nextSlot := nextAccountSlot(pc.Accounts, false); nextSlot != "" {
+			if err := s.MakePrimaryAccount(scope, providerID, nextSlot); err != nil {
+				return err
+			}
+			return s.withRefreshLock(providerID+"."+nextSlot, func() error {
+				return s.RemoveConfigField(scope, fmt.Sprintf("providers.%s.accounts.%s", providerID, nextSlot))
+			})
+		}
+		base := "providers." + providerID
+		clearPrimary := func(data []byte) ([]byte, error) {
+			out := string(data)
+			var err error
+			p := gjson.Get(out, base)
+			if !p.Exists() {
+				return data, nil
+			}
+			hasCustom := p.Get("base_url").Exists() || (p.Get("models").IsArray() && len(p.Get("models").Array()) > 0)
+			if !hasCustom {
+				out, err = sjson.Delete(out, base)
+				if err != nil {
+					return nil, err
+				}
+				return []byte(out), nil
+			}
+			for _, field := range []string{"api_key", "oauth", "accounts", "api_keys", "disable"} {
+				if p.Get(field).Exists() {
+					out, err = sjson.Delete(out, base+"."+field)
+					if err != nil {
+						return nil, err
+					}
+				}
+			}
+			return []byte(out), nil
+		}
+		err := s.withRefreshLock(providerID, func() error {
+			return s.atomicWrite(scope, clearPrimary)
+		})
+		if err != nil {
+			return err
+		}
+		if err := s.autoReload(context.Background()); err != nil {
+			slog.Warn("Config file updated but failed to reload in-memory state", "error", err)
+		}
+		return nil
+	case AccountActionDisable:
+		if nextSlot := nextAccountSlot(pc.Accounts, true); nextSlot != "" {
+			if err := s.MakePrimaryAccount(scope, providerID, nextSlot); err != nil {
+				return err
+			}
+			return s.SetConfigField(scope, AccountConfigKey(providerID, nextSlot, "disable"), true)
+		}
+		return s.SetConfigField(scope, fmt.Sprintf("providers.%s.disable", providerID), true)
+	case AccountActionEnable:
+		return s.RemoveConfigField(scope, fmt.Sprintf("providers.%s.disable", providerID))
 	}
 	return fmt.Errorf("unknown account action %q", action)
 }

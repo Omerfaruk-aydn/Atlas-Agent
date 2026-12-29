@@ -2,7 +2,7 @@
 // open on click; errors open by themselves.
 
 import { structuredPatch } from "diff";
-import { memo, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { ToolCall, ToolResult } from "../../api/types";
 import { clock, duration } from "../../lib/format";
 import { languageOfFile } from "../../lib/highlight";
@@ -73,7 +73,7 @@ export function Diff({ meta, full }: { meta: ToolMeta; full?: boolean }) {
   return (
     <div className="diff">
       {shown.map((line, i) => (
-        <div key={i} data-kind={line.kind} style={{ "--i": Math.min(i, 12) } as CSSProperties}>
+        <div key={i} data-kind={line.kind} style={{ "--i": i >= MAX_PREVIEW_LINES ? Math.min(i - MAX_PREVIEW_LINES, 12) : Math.min(i, 12) } as CSSProperties}>
           {line.text || " "}
         </div>
       ))}
@@ -194,9 +194,17 @@ export const ToolRow = memo(function ToolRow({ call, result, active, waiting, de
   const expandable = !!detail || !!result || !!toolCommand(call);
   const exit = meta.exit_code;
   const started = useRef(Date.now());
+  // Only animate entry for genuinely newly spawned calls, never completed ones
+  // remounted when switching back to a busy tab.
+  const [fresh, setFresh] = useState(() => active && !result);
+  useEffect(() => {
+    if (!fresh) return;
+    const timer = window.setTimeout(() => setFresh(false), 350);
+    return () => window.clearTimeout(timer);
+  }, [fresh]);
 
   return (
-    <div className="tool" data-state={state} data-fresh={active || undefined}>
+    <div className="tool" data-state={state} data-fresh={fresh || undefined}>
       <button type="button" className="tool-row" aria-expanded={expanded} disabled={!expandable} onClick={() => setOpen(!expanded)}>
         <ToolStatus state={state} />
         <span className="tool-verb">{state === "running" ? <Shimmer text={verb} /> : verb}</span>
@@ -214,7 +222,7 @@ export const ToolRow = memo(function ToolRow({ call, result, active, waiting, de
         </span>
         {expandable && <IconChevron className="chevron" />}
       </button>
-      <Collapse open={expanded}>{expanded && (detail ? <div className="tool-body">{detail}</div> : <div className="tool-body"><Body call={call} result={result} meta={meta} />{result && call.name.startsWith("mcp_") && <McpAppButton tool={call.name} />}</div>)}</Collapse>
+      <Collapse open={expanded}>{detail ? <div className="tool-body">{detail}</div> : <div className="tool-body"><Body call={call} result={result} meta={meta} />{result && call.name.startsWith("mcp_") && <McpAppButton tool={call.name} />}</div>}</Collapse>
     </div>
   );
 });
@@ -236,9 +244,15 @@ export const ToolGroupRow = memo(function ToolGroupRow({ cat, calls, active, wai
   const expanded = open ?? calls.some((c) => waiting.has(c.call.id));
   const ordered = failed ? [...calls].sort((a, b) => Number(!!b.result?.is_error) - Number(!!a.result?.is_error)) : calls;
   const label = groupLabel(cat, calls[0].call.name, calls.length, !running);
+  const [fresh, setFresh] = useState(() => running);
+  useEffect(() => {
+    if (!fresh) return;
+    const timer = window.setTimeout(() => setFresh(false), 350);
+    return () => window.clearTimeout(timer);
+  }, [fresh]);
 
   return (
-    <div className="tool" data-state={failed ? "error" : running ? "running" : "success"} data-fresh={active || undefined} data-group-open={expanded || undefined}>
+    <div className="tool" data-state={failed ? "error" : running ? "running" : "success"} data-fresh={fresh || undefined} data-group-open={expanded || undefined}>
       <button type="button" className="tool-row" data-sticky-group={expanded || undefined} aria-expanded={expanded} onClick={() => setOpen(!expanded)}>
         {failed && <IconAlert className="tool-ind" />}
         <span className="tool-verb">{running ? <Shimmer text={label} /> : label}</span>
@@ -246,34 +260,39 @@ export const ToolGroupRow = memo(function ToolGroupRow({ cat, calls, active, wai
         <IconChevron className="chevron" />
       </button>
       <Collapse open={expanded}>
-        {expanded && (
-          <div className="tool-group">
-            {ordered.map((c) => (
-              <ToolRow key={c.id} call={c.call} result={c.result} active={active} waiting={waiting.has(c.call.id)} />
-            ))}
-          </div>
-        )}
+        <div className="tool-group">
+          {ordered.map((c) => (
+            <ToolRow key={c.id} call={c.call} result={c.result} active={active} waiting={waiting.has(c.call.id)} />
+          ))}
+        </div>
       </Collapse>
     </div>
   );
 });
 
 export function ThinkingRow({ text, ms, live }: { text: string; ms: number; live: boolean }) {
-  const [open, setOpen] = useState(false);
+  // Auto-collapse once thinking finishes unless the user explicitly toggled it.
+  const [userOpen, setUserOpen] = useState<boolean | null>(null);
+  const open = userOpen ?? false;
+  const wasLive = useRef(live);
+  useEffect(() => {
+    if (wasLive.current && !live && userOpen === null) {
+      setUserOpen(false);
+    }
+    wasLive.current = live;
+  }, [live, userOpen]);
   return (
     <div className="tool" data-state={live ? "running" : "success"} data-fresh={live || undefined}>
-      <button type="button" className="tool-row" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className="tool-row" aria-expanded={open} onClick={() => setUserOpen(!open)}>
         <span className="tool-verb">{live ? <Shimmer text={t("thread.thinking")} /> : t("thread.thought")}</span>
         {!live && ms >= 1000 && <span className="tool-arg">{duration(ms)}</span>}
         <span className="tool-meta" />
         <IconChevron className="chevron" />
       </button>
       <Collapse open={open}>
-        {open && (
-          <div className="tool-body thinking-body">
-            <Markdown text={text} streaming={false} />
-          </div>
-        )}
+        <div className="tool-body thinking-body">
+          <Markdown text={text} streaming={false} />
+        </div>
       </Collapse>
     </div>
   );

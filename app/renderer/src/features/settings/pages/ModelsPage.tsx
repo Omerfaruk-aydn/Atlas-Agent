@@ -7,11 +7,12 @@ import { Picker } from "../../../primitives/Picker";
 import { useApp } from "../../../stores/app";
 import { ProviderLogo } from "../../models/ProviderLogo";
 import { Providers } from "../../models/Providers";
-import { Card, Empty, Note, Row, Section, errorText, formatCost, formatDateTime, formatNumber, wsApi } from "../common";
+import { Card, Empty, Note, Row, Section, errorText, formatCost, formatDateTime, formatNumber, useWorkspaceId, wsApi } from "../common";
 
 function ModelRole({ type, label, hint }: { type: "large" | "small"; label: Key; hint: Key }) {
   const catalog = useApp((s) => s.catalog);
   const selectModel = useApp((s) => s.selectModel);
+  const [saving, setSaving] = useState(false);
   const current = catalog?.selected?.[type];
   const value = current ? `${current.provider}\0${current.model}` : "";
   const options = useMemo(
@@ -27,16 +28,19 @@ function ModelRole({ type, label, hint }: { type: "large" | "small"; label: Key;
         label={t(label)}
         value={value}
         options={options}
+        disabled={saving}
         placeholder={type === "small" ? t("settings.smallModelNone") : t("composer.noModel")}
         searchLabel={t("models.search")}
         emptyLabel={t("sidebar.noResults")}
         onChange={(next) => {
-          if (!next) {
-            void selectModel("", "", { type });
-            return;
-          }
-          const [provider, model] = next.split("\0");
-          void selectModel(provider ?? "", model ?? "", { type });
+          setSaving(true);
+          const task = !next
+            ? selectModel("", "", { type })
+            : (() => {
+                const [provider, model] = next.split("\0");
+                return selectModel(provider ?? "", model ?? "", { type });
+              })();
+          void task.finally(() => setSaving(false));
         }}
       />
     </Row>
@@ -44,27 +48,37 @@ function ModelRole({ type, label, hint }: { type: "large" | "small"; label: Key;
 }
 
 export function ModelsPage() {
+  const wsId = useWorkspaceId();
+  const selectSession = useApp((s) => s.selectSession);
+  const openDialog = useApp((s) => s.openDialog);
   const [usage, setUsage] = useState<UsageInfo | null>(null);
   const [usageError, setUsageError] = useState("");
   const [loading, setLoading] = useState(true);
 
-  const loadUsage = useCallback(async () => {
+  const loadUsage = useCallback(async (isCancelled?: () => boolean) => {
+    if (!wsId) return;
     setLoading(true);
     setUsageError("");
     try {
-      setUsage(await http.get<UsageInfo>(wsApi("/usage")));
+      const next = await http.get<UsageInfo>(wsApi("/usage", wsId));
+      if (!isCancelled?.()) setUsage(next);
     } catch (err) {
-      setUsageError(errorText(err));
+      if (!isCancelled?.()) setUsageError(errorText(err));
     } finally {
-      setLoading(false);
+      if (!isCancelled?.()) setLoading(false);
     }
-  }, []);
+  }, [wsId]);
 
   useEffect(() => {
-    void loadUsage();
+    let cancelled = false;
+    void loadUsage(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
   }, [loadUsage]);
 
   const totalTokens = (usage?.prompt_tokens ?? 0) + (usage?.completion_tokens ?? 0);
+  const topSessions = usage?.top ?? [];
 
   return (
     <>
@@ -89,9 +103,8 @@ export function ModelsPage() {
           </button>
         }
       >
-        {usageError ? (
-          <Note tone="danger">{usageError}</Note>
-        ) : loading && !usage ? (
+        {usageError && <Note tone="danger">{usageError}</Note>}
+        {loading && !usage ? (
           <Empty>{t("settings.loading")}</Empty>
         ) : usage ? (
           <>
@@ -118,17 +131,25 @@ export function ModelsPage() {
               <div className="status-row usage-head-row">
                 <span className="settings-heading">{t("usage.top")}</span>
               </div>
-              {usage.top.length === 0 ? (
+              {topSessions.length === 0 ? (
                 <Empty>{t("usage.noSessions")}</Empty>
               ) : (
-                usage.top.map((session) => (
-                  <div key={session.id} className="status-row usage-row">
+                topSessions.map((session) => (
+                  <button
+                    key={session.id}
+                    type="button"
+                    className="status-row usage-row usage-row-button"
+                    onClick={() => {
+                      openDialog(null);
+                      void selectSession(session.id);
+                    }}
+                  >
                     <span className="usage-title">{session.title || t("usage.untitled")}</span>
                     <span className="setting-hint">
                       {formatNumber(session.prompt_tokens + session.completion_tokens)} {t("usage.tokensShort")} · {formatCost(session.cost)}
                       {session.updated_at ? ` · ${formatDateTime(session.updated_at)}` : ""}
                     </span>
-                  </div>
+                  </button>
                 ))
               )}
             </Card>

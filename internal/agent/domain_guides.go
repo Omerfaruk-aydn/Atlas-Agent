@@ -95,7 +95,7 @@ func (a *sessionAgent) specialistsForPrompt(prompt string, guides []domainGuide)
 		}
 		return false
 	}
-	if matches("css", "ui", "arayuz") && !matches("scene", "sahne", "world", "dunya", "mesh", "geometry", "geometri", "model", "3d") {
+	if matches("css", "ui", "arayuz") && !matches("scene", "sahne", "world", "dunya", "mesh", "geometry", "geometri") {
 		return guides
 	}
 	specs := []struct {

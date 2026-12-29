@@ -1,0 +1,118 @@
+{
+  "source": "https://github.com/cloudai-x/threejs-skills",
+  "commit": "9dd1234d3a3bbc23be6d0d46bce63c2962b940c6",
+  "license": "MIT",
+  "license_sha256": "d26f12fa1a0e03fd5aa4d3cbf05262a9f1c684672d0864abac78b3bbb12b268c",
+  "transformation": "Source hashes are SHA-256 of exact Git blob bytes at the pinned commit. Installed and license hashes are SHA-256 after normalizing CRLF to LF; install inserts the compatibility note after frontmatter and preserves the complete MIT license at license_path.",
+  "skills": [
+    {
+      "name": "threejs-animation",
+      "source_path": "skills/threejs-animation/SKILL.md",
+      "source_sha256": "3c7cb8fba47249c7df8d66a2dd47ec5248cc226c7bc09d76339afdf20033c906",
+      "installed_sha256": "8f7b2765919ab71619b987bca757df1115de6e3c80e8a00da0208a2d90046c27"
+    },
+    {
+      "name": "threejs-asset-pipeline",
+      "source_path": "skills/threejs-asset-pipeline/SKILL.md",
+      "source_sha256": "96ce915761a3d730bc0f66adce590909816d70ac8eceb16f66517796e8feb485",
+      "installed_sha256": "d44fef8d68671f18e28bc0404e5c0ecbf296890f5a7d719b4f33e2e6cbdcbe01"
+    },
+    {
+      "name": "threejs-audio",
+      "source_path": "skills/threejs-audio/SKILL.md",
+      "source_sha256": "a47c2bdd7908a652298bd5cfe199b4d3969c027cb83cceb2d1dbe6e46d1fbad0",
+      "installed_sha256": "dde16e21959220461f6b50a82649988706ab1e84232c3959c595f473675fef7c"
+    },
+    {
+      "name": "threejs-exporters",
+      "source_path": "skills/threejs-exporters/SKILL.md",
+      "source_sha256": "d089aaa8897163cfeba18757b3e983049ae1ee800ee990f1944109d79dba2925",
+      "installed_sha256": "41217e800737b2d6a907f5f38287dc1928b75ca1c3e8b0cd1c2ebca4777e6e5b"
+    },
+    {
+      "name": "threejs-fundamentals",
+      "source_path": "skills/threejs-fundamentals/SKILL.md",
+      "source_sha256": "acfdcae455a7706f09cd7d80d7eae2659293a07da55ed6df12381a6c78efc9f5",
+      "installed_sha256": "7050769853f488ba5eecf4588f66ffa5a6933338fb27209b3accc8a86fa1c573"
+    },
+    {
+      "name": "threejs-geometry",
+      "source_path": "skills/threejs-geometry/SKILL.md",
+      "source_sha256": "3231ccc8ed0a1568dfa11b589b3be04cee9c5b56019ded3dd5ccdfb8c9ee0ae2",
+      "installed_sha256": "9eecfd1f1e0b1beab7a8addbba9a45fe3dd74f28593c46bfeff75dbd46f00e89"
+    },
+    {
+      "name": "threejs-interaction",
+      "source_path": "skills/threejs-interaction/SKILL.md",
+      "source_sha256": "25af1051b1d00f7a5ba8fe6b6a09486a6b883faa8cfff5caeb22487b7cb9c41b",
+      "installed_sha256": "08ae973245526a86f50af15834819bf19319bf859fae916097961b9ce1faf8fd"
+    },
+    {
+      "name": "threejs-labels",
+      "source_path": "skills/threejs-labels/SKILL.md",
+      "source_sha256": "3c9c38d815ae18989af9491752837c3186b97093f2bad70ed73959925bbb21a3",
+      "installed_sha256": "072497ce6649b8949cfdcbb1ffe631581ac5dcc31bae49ddca34192c5c10292f"
+    },
+    {
+      "name": "threejs-lighting",
+      "source_path": "skills/threejs-lighting/SKILL.md",
+      "source_sha256": "a6f3506ce98e53fbb0984e4b2531a4a5a8e4833fea68ee7d9961e8a3855d367d",
+      "installed_sha256": "8b12dad2080a83d8661174852f1233f91f37ac75669a5fcd1b6b5b6b7869c9d2"
+    },
+    {
+      "name": "threejs-loaders",
+      "source_path": "skills/threejs-loaders/SKILL.md",
+      "source_sha256": "5b3f786126afae7a1dcf96d96898fef54294cae7891767a872013249bb68f019",
+      "installed_sha256": "3e20547e780805f4dfae1f314a15a0027ed9dde8e3f80e3d6f4a890125c98e54"
+    },
+    {
+      "name": "threejs-materials",
+      "source_path": "skills/threejs-materials/SKILL.md",
+      "source_sha256": "7ad5968b61c694d45df10dd0f2bd6f252f86d9acf723cd7927dac8425feaaf66",
+      "installed_sha256": "6eae7b69452b628260451d6997c8592d7df96de61ca3b8bda0cf8c79479ea926"
+    },
+    {
+      "name": "threejs-performance",
+      "source_path": "skills/threejs-performance/SKILL.md",
+      "source_sha256": "c94db604182f127d42707d263ab18f3af93cc31afcd9e8c52af480bdc4d273f4",
+      "installed_sha256": "1a1c82b0b159b112a253b8510f5f6424533b203437d469ac4e6ec579e192fdcb"
+    },
+    {
+      "name": "threejs-physics",
+      "source_path": "skills/threejs-physics/SKILL.md",
+      "source_sha256": "edf2a98f8d468b25f388ee8b08d89cf69c2d03a0c89ff9b17b409337ec9853e6",
+      "installed_sha256": "b38184d894bd5850be861b87823ae55ea62ac8e09a386e824cf374478c1fc5c7"
+    },
+    {
+      "name": "threejs-postprocessing",
+      "source_path": "skills/threejs-postprocessing/SKILL.md",
+      "source_sha256": "2a6e5c3634c79dbc77810243a3cf92382f7ea89ee0116d2e3a54aa7af357b3c4",
+      "installed_sha256": "dad47f5c4985ea257e972f9be8ff1fd88ae01671cc13874f1c4010908c39eb54"
+    },
+    {
+      "name": "threejs-react-three-fiber",
+      "source_path": "skills/threejs-react-three-fiber/SKILL.md",
+      "source_sha256": "f7dea450d2b53f3614c01deb2a67b90ac52e4fe4f2b2b5adf2d038387cf64c02",
+      "installed_sha256": "6f1cd98713c8f0564851093e9b62b18e177f6bf65a9009f13c97e809ee29ee46"
+    },
+    {
+      "name": "threejs-shaders",
+      "source_path": "skills/threejs-shaders/SKILL.md",
+      "source_sha256": "a21bffbbcf3c731916157ff4a65c6e8975b3ac7d55943e04fa992ba1ae832593",
+      "installed_sha256": "fde3e73ed2c533665f36b5f2961d13b8838b4b3c51cc88bb0bbdd44892028ad1"
+    },
+    {
+      "name": "threejs-textures",
+      "source_path": "skills/threejs-textures/SKILL.md",
+      "source_sha256": "d0e393ffa25740a1356bca66c9f60d6978945d7b5f9efa6865e6efecf06d6f61",
+      "installed_sha256": "f6606039b1207c99e97ae1a3d79026df2a03302e38d093e20b7046876423571e"
+    },
+    {
+      "name": "threejs-webxr",
+      "source_path": "skills/threejs-webxr/SKILL.md",
+      "source_sha256": "20bc2dcca0eddd071329b9bc91cddd5a8493a14c2aab16dd8b38fa5a582eacd3",
+      "installed_sha256": "6cb19bf9e7394086f416f919bd12b341e4f8fe35838137a47267f46b54d7cf89"
+    }
+  ],
+  "license_path": "THREEJS-SKILLS-LICENSE.txt"
+}

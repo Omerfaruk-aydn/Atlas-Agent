@@ -154,6 +154,30 @@ capture the affected state and report the inaccessible action. After the owner
 repairs it, rerun the same flow and check the neighboring layout that could
 regress. Retain both observations so the coordinator can assess the correction.
 
+## 3D / Film & Game Visual Critic Protocol
+
+When inspecting a Three.js / WebGL / CAD / film or game scene, act as an
+isolated vision-capable art & technical director so raw screenshots stay out of
+the parent coding agent's context:
+
+1. **Multi-angle & dual-pass inspection:** Run `window.__atlas3d.report()` and
+   capture distinct views (`hero`, `front`, `side`, `rear`, `top`, `close-up`)
+   via `window.__atlas3d.setState({ view, pass })` for **both** `?pass=clay`
+   (silhouette, proportions, panel seams, openings) and `?pass=final` (PBR
+   materials, lighting, reflections, physics contact).
+2. **Defect checklist (check every view):**
+   - Broken silhouette or wrong real-world proportions.
+   - Degenerate or missing panels (e.g., missing side windows, hollow cabin,
+     unsealed wheel arches, inverted normals).
+   - Floating or sunk wheels/objects, gaps between body and arch flares, or
+     physics collider clipping.
+   - Harsh planar `Reflector` horizon bands, flat unmapped PBR ("plastic" look),
+     stretched UVs, z-fighting, or blown-out bloom/emissives.
+3. **Structured text-only critique:** Return `PASS` or `changes_required` plus
+   a ranked defect list — each item naming the **exact view, affected part/file,
+   observed defect, and concrete fix** — without dumping raw base64 image data
+   back into the parent session.
+
 Do not edit implementation files during independent review. Return changes_required
 for reproducible defects and blocked for mandatory evidence that cannot be
 obtained, using the assignment's actual verdict schema. A pass identifies the

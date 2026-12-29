@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { http } from "../../../api/http";
 import type { AgentDefinition, SaveSubagentRequest } from "../../../api/types";
 import { t } from "../../../lib/i18n";
-import { IconPencil, IconPlus, IconTrash } from "../../../primitives/icons";
+import { IconPencil, IconPlus } from "../../../primitives/icons";
 import { Switch } from "../../../primitives/ui";
 import { useApp } from "../../../stores/app";
-import { Card, Empty, Note, Row, Section, errorText, reveal, wsApi } from "../common";
+import { Card, ConfirmButton, Empty, Note, Row, Section, errorText, reveal, useWorkspaceId, wsApi } from "../common";
 
 interface Draft {
   name: string;
@@ -29,10 +29,10 @@ const BLANK: Draft = {
   userScope: false,
 };
 
-function scopeOf(agent: AgentDefinition): "builtin" | "project" | "user" {
+function scopeOf(agent: AgentDefinition, workspacePath: string): "builtin" | "project" | "user" {
   if (!agent.path) return "builtin";
   const path = agent.path.replaceAll("\\", "/").toLowerCase();
-  const root = (useApp.getState().workspace?.path ?? "").replaceAll("\\", "/").toLowerCase();
+  const root = workspacePath.replaceAll("\\", "/").toLowerCase();
   if (root && path.startsWith(`${root}/`)) return "project";
   return "user";
 }
@@ -45,6 +45,7 @@ function splitList(value: string): string[] {
 }
 
 export function AgentsPage() {
+  const wsId = useWorkspaceId();
   const toast = useApp((s) => s.toast);
   const loadSettings = useApp((s) => s.loadSettings);
   const workspacePath = useApp((s) => s.workspace?.path ?? "");
@@ -54,7 +55,6 @@ export function AgentsPage() {
   const [draft, setDraft] = useState<Draft>(BLANK);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
-  const [deleteConfirm, setDeleteConfirm] = useState("");
   const [deleting, setDeleting] = useState("");
   const formRef = useRef<HTMLDivElement>(null);
 
@@ -62,24 +62,28 @@ export function AgentsPage() {
     if (editing !== null) reveal(formRef.current);
   }, [editing]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (isCancelled?: () => boolean) => {
+    if (!wsId) return;
     setError("");
     try {
-      const list = await http.get<AgentDefinition[]>(wsApi("/agents"));
-      setAgents(list ?? []);
+      const list = await http.get<AgentDefinition[]>(wsApi("/agents", wsId));
+      if (!isCancelled?.()) setAgents(list ?? []);
     } catch (err) {
-      setError(errorText(err));
+      if (!isCancelled?.()) setError(errorText(err));
     }
-  }, []);
+  }, [wsId]);
 
   useEffect(() => {
-    void load();
+    let cancelled = false;
+    void load(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
   }, [load]);
 
   const startEdit = (agent: AgentDefinition) => {
     setEditing(agent.name);
     setFormError("");
-    setDeleteConfirm("");
     setDraft({
       name: agent.name,
       description: agent.description ?? "",
@@ -88,27 +92,26 @@ export function AgentsPage() {
       tools: (agent.tools ?? []).join(", "),
       readOnly: !!agent.read_only,
       allowCommands: !!agent.allow_commands,
-      userScope: false,
+      userScope: scopeOf(agent, workspacePath) === "user",
     });
   };
 
   const startNew = () => {
     setEditing("");
     setFormError("");
-    setDeleteConfirm("");
     setDraft({ ...BLANK });
   };
 
   const cancelEdit = () => {
     setEditing(null);
     setFormError("");
-    setDeleteConfirm("");
   };
 
   const save = async () => {
+    if (!wsId) return;
     setFormError("");
-    const name = draft.name.trim();
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(name)) {
+    const name = draft.name.trim().toLowerCase();
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) {
       setFormError(t("settings.agentNameError"));
       return;
     }
@@ -125,10 +128,10 @@ export function AgentsPage() {
       read_only: draft.readOnly,
       allow_commands: draft.allowCommands,
     };
-    const body: SaveSubagentRequest = { subagent, user_scope: editing === "" ? draft.userScope : false };
+    const body: SaveSubagentRequest = { subagent, user_scope: draft.userScope };
     setSaving(true);
     try {
-      await http.post<AgentDefinition>(wsApi("/agents"), body);
+      await http.post<AgentDefinition>(wsApi("/agents", wsId), body);
       toast(t("settings.agentSaved").replace("{name}", name));
       setEditing(null);
       await load();
@@ -141,15 +144,11 @@ export function AgentsPage() {
   };
 
   const remove = async (agent: AgentDefinition) => {
-    if (deleteConfirm !== agent.name) {
-      setDeleteConfirm(agent.name);
-      return;
-    }
+    if (!wsId) return;
     setDeleting(agent.name);
     try {
-      await http.del(wsApi(`/agents/${encodeURIComponent(agent.name)}`));
+      await http.del(wsApi(`/agents/${encodeURIComponent(agent.name)}`, wsId));
       toast(t("settings.agentDeleted").replace("{name}", agent.name));
-      setDeleteConfirm("");
       if (editing === agent.name) setEditing(null);
       await load();
       void loadSettings().catch(() => {});
@@ -184,7 +183,7 @@ export function AgentsPage() {
         ) : (
           <Card>
             {sorted.map((agent) => {
-              const scope = scopeOf(agent);
+              const scope = scopeOf(agent, workspacePath);
               return (
                 <div key={agent.name} className="agent-row">
                   <div className="agent-main">
@@ -201,21 +200,19 @@ export function AgentsPage() {
                     {agent.path && <div className="setting-hint agent-path">{agent.path}</div>}
                   </div>
                   <div className="agent-actions">
-                    <button type="button" className="button" onClick={() => startEdit(agent)}>
+                    <button type="button" className="button" data-size="sm" aria-label={`${isBuiltin(agent) ? t("settings.agentCustomize") : t("settings.agentEdit")}: ${agent.name}`} onClick={() => startEdit(agent)}>
                       <IconPencil />
                       {isBuiltin(agent) ? t("settings.agentCustomize") : t("settings.agentEdit")}
                     </button>
                     {!isBuiltin(agent) && (
-                      <button
-                        type="button"
-                        className="button"
-                        data-variant={deleteConfirm === agent.name ? "danger" : undefined}
+                      <ConfirmButton
+                        label={t("settings.agentDelete")}
+                        confirmLabel={t("settings.agentDeleteConfirm")}
+                        size="sm"
+                        ariaLabel={`${t("settings.agentDelete")}: ${agent.name}`}
                         disabled={deleting === agent.name}
-                        onClick={() => void remove(agent)}
-                      >
-                        <IconTrash />
-                        {deleteConfirm === agent.name ? t("settings.agentDeleteConfirm") : t("settings.agentDelete")}
-                      </button>
+                        onConfirm={() => remove(agent)}
+                      />
                     )}
                   </div>
                 </div>
@@ -229,81 +226,95 @@ export function AgentsPage() {
         <div ref={formRef}>
         <Section title={editing === "" ? t("settings.agentCreateTitle") : t("settings.agentEditTitle").replace("{name}", editing)}>
           <Card className="settings-form-card">
-            <div className="settings-form-grid">
-              <label className="settings-field">
-                <span>{t("settings.agentName")}</span>
-                <input
-                  value={draft.name}
-                  disabled={editing !== ""}
-                  spellCheck={false}
-                  autoComplete="off"
-                  placeholder="code-reviewer"
-                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                />
-                <span className="setting-hint">{t("settings.agentNameHint")}</span>
-              </label>
-              <label className="settings-field">
-                <span>{t("settings.agentDescription")}</span>
-                <input
-                  value={draft.description}
-                  spellCheck={false}
-                  placeholder={t("settings.agentDescriptionPlaceholder")}
-                  onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-                />
-              </label>
-              <label className="settings-field">
-                <span>{t("settings.agentModel")}</span>
-                <input
-                  value={draft.model}
-                  spellCheck={false}
-                  placeholder={t("settings.agentModelPlaceholder")}
-                  onChange={(e) => setDraft({ ...draft, model: e.target.value })}
-                />
-                <span className="setting-hint">{t("settings.agentModelHint")}</span>
-              </label>
-              <label className="settings-field">
-                <span>{t("settings.agentTools")}</span>
-                <input
-                  value={draft.tools}
-                  spellCheck={false}
-                  placeholder={t("settings.agentToolsPlaceholder")}
-                  onChange={(e) => setDraft({ ...draft, tools: e.target.value })}
-                />
-                <span className="setting-hint">{t("settings.agentToolsHint")}</span>
-              </label>
-              <label className="settings-field settings-field-wide">
-                <span>{t("settings.agentInstructions")}</span>
-                <textarea
-                  value={draft.instructions}
-                  rows={7}
-                  spellCheck={false}
-                  placeholder={t("settings.agentInstructionsPlaceholder")}
-                  onChange={(e) => setDraft({ ...draft, instructions: e.target.value })}
-                />
-              </label>
-            </div>
-            <div className="settings-form-toggles">
-              <Row title={t("settings.agentReadOnly")} hint={t("settings.agentReadOnlyHint")}>
-                <Switch label={t("settings.agentReadOnly")} checked={draft.readOnly} onChange={(v) => setDraft({ ...draft, readOnly: v })} />
-              </Row>
-              <Row title={t("settings.agentAllowCommands")} hint={t("settings.agentAllowCommandsHint")}>
-                <Switch label={t("settings.agentAllowCommands")} checked={draft.allowCommands} onChange={(v) => setDraft({ ...draft, allowCommands: v })} />
-              </Row>
-              {editing === "" && (
-                <Row title={t("settings.agentUserScope")} hint={t("settings.agentUserScopeHint")}>
-                  <Switch label={t("settings.agentUserScope")} checked={draft.userScope} onChange={(v) => setDraft({ ...draft, userScope: v })} />
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void save();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  cancelEdit();
+                }
+              }}
+            >
+              <div className="settings-form-grid">
+                <label className="settings-field">
+                  <span>{t("settings.agentName")}</span>
+                  <input
+                    value={draft.name}
+                    disabled={editing !== ""}
+                    spellCheck={false}
+                    autoComplete="off"
+                    placeholder="code-reviewer"
+                    onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value.toLowerCase() }))}
+                  />
+                  <span className="setting-hint">{t("settings.agentNameHint")}</span>
+                </label>
+                <label className="settings-field">
+                  <span>{t("settings.agentDescription")}</span>
+                  <input
+                    value={draft.description}
+                    spellCheck={false}
+                    placeholder={t("settings.agentDescriptionPlaceholder")}
+                    onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
+                  />
+                </label>
+                <label className="settings-field">
+                  <span>{t("settings.agentModel")}</span>
+                  <input
+                    value={draft.model}
+                    spellCheck={false}
+                    placeholder={t("settings.agentModelPlaceholder")}
+                    onChange={(e) => setDraft((d) => ({ ...d, model: e.target.value }))}
+                  />
+                  <span className="setting-hint">{t("settings.agentModelHint")}</span>
+                </label>
+                <label className="settings-field">
+                  <span>{t("settings.agentTools")}</span>
+                  <input
+                    value={draft.tools}
+                    spellCheck={false}
+                    placeholder={t("settings.agentToolsPlaceholder")}
+                    onChange={(e) => setDraft((d) => ({ ...d, tools: e.target.value }))}
+                  />
+                  <span className="setting-hint">{t("settings.agentToolsHint")}</span>
+                </label>
+                <label className="settings-field settings-field-wide">
+                  <span>{t("settings.agentInstructions")}</span>
+                  <textarea
+                    value={draft.instructions}
+                    rows={7}
+                    spellCheck={false}
+                    placeholder={t("settings.agentInstructionsPlaceholder")}
+                    onChange={(e) => setDraft((d) => ({ ...d, instructions: e.target.value }))}
+                  />
+                </label>
+              </div>
+              <div className="settings-form-toggles">
+                <Row title={t("settings.agentReadOnly")} hint={t("settings.agentReadOnlyHint")}>
+                  <Switch label={t("settings.agentReadOnly")} checked={draft.readOnly} onChange={(v) => setDraft((d) => ({ ...d, readOnly: v }))} />
                 </Row>
-              )}
-            </div>
-            {formError && <Note tone="danger">{formError}</Note>}
-            <div className="settings-actions">
-              <button type="button" className="button" onClick={cancelEdit}>
-                {t("common.cancel")}
-              </button>
-              <button type="button" className="button" data-variant="primary" disabled={saving} onClick={() => void save()}>
-                {saving ? t("settings.saving") : t("common.save")}
-              </button>
-            </div>
+                <Row title={t("settings.agentAllowCommands")} hint={t("settings.agentAllowCommandsHint")}>
+                  <Switch label={t("settings.agentAllowCommands")} checked={draft.allowCommands} onChange={(v) => setDraft((d) => ({ ...d, allowCommands: v }))} />
+                </Row>
+                {editing === "" && (
+                  <Row title={t("settings.agentUserScope")} hint={t("settings.agentUserScopeHint")}>
+                    <Switch label={t("settings.agentUserScope")} checked={draft.userScope} onChange={(v) => setDraft((d) => ({ ...d, userScope: v }))} />
+                  </Row>
+                )}
+              </div>
+              {formError && <Note tone="danger">{formError}</Note>}
+              <div className="settings-actions">
+                <button type="button" className="button" onClick={cancelEdit}>
+                  {t("common.cancel")}
+                </button>
+                <button type="submit" className="button" data-variant="primary" disabled={saving}>
+                  {saving ? t("settings.saving") : t("common.save")}
+                </button>
+              </div>
+            </form>
           </Card>
         </Section>
         </div>

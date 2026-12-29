@@ -1,8 +1,6 @@
-Search and download free CC0 3D assets (HDRIs, 4K PBR texture sets, and glTF 3D models) from Poly Haven directly into the project workspace.
+﻿Search, inspect and download free 3D assets from Poly Haven, ambientCG, Khronos glTF Sample Assets, Three.js examples, and Sketchfab. Check each asset's attribution and upstream license before use; sample model terms can vary.
 
-ACTIONS:
-- `search`: query Poly Haven assets by `type` (`all`, `hdris`, `textures`, `models`) and `query` keywords.
-- `info`: inspect available resolutions and channels for an `asset_id`.
-- `download`: fetch HDRI (`.hdr`/`.exr`), PBR texture channels (`diffuse`, `nor_gl`, `rough`, `ao`), or glTF model + textures into `dest` (default `assets/3d/<asset_id>`).
-
-Use this before hand-coding low-detail rocks, trees, props, or studio/outdoor HDRIs so 3D scenes use real CC0 photorealistic environments and materials.
+- `search`: use `source` (default `all`), `type`, `query`, `license`, and `limit` (up to 20). Partial provider failures appear in warnings.
+- `info`: provide an exact `asset_id`; prefix it with `polyhaven:`, `ambientcg:`, `khronos:`, `threejs:`, or `sketchfab:` to select a provider.
+- `download`: use an asset ID, optional `resolution`, `format`, and workspace-relative `dest`. Files are saved under `assets/3d/<id>` by default with `ATTRIBUTION.md` and `manifest.json`. Sketchfab downloads require `SKETCHFAB_API_TOKEN`.
+- `inspect`: set `path` to an existing workspace `.glb` or `.gltf`. Downloaded models are inspected automatically. Results include named nodes, material summaries, bounds, animation names, and Draco/Meshopt/KTX2 requirements.

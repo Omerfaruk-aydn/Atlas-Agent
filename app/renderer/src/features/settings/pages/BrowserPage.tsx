@@ -7,10 +7,10 @@ import { useApp } from "../../../stores/app";
 import { useBrowserUI } from "../../../stores/browserui";
 import { AddressesView } from "../../panel/AddressViews";
 import { ExtensionsView, HistoryView, PasswordsView } from "../../panel/BrowserViews";
-import { ClearDataDialog, ImportDialog } from "../../panel/Dialogs";
 import { Card, Note, Row, Section } from "../common";
 
 function engineLabel(engine: BrowserSettings["searchEngine"]): string {
+  if (!engine) return "";
   return t(`bset.engine${engine[0]!.toUpperCase()}${engine.slice(1)}` as Key);
 }
 
@@ -22,12 +22,18 @@ export function BrowserPage() {
 
   useEffect(() => {
     let cancelled = false;
-    void window.atlas?.data.settings.get().then((next) => {
-      if (!cancelled && next) setBrowserUI({ settings: next });
-    });
-    void window.atlas?.data.vault.neverList().then((list) => {
-      if (!cancelled) setNever(list ?? []);
-    });
+    void window.atlas?.data.settings
+      .get()
+      .then((next) => {
+        if (!cancelled && next) setBrowserUI({ settings: next });
+      })
+      .catch(() => {});
+    void window.atlas?.data.vault
+      .neverList()
+      .then((list) => {
+        if (!cancelled) setNever(list ?? []);
+      })
+      .catch(() => {});
     const off = window.atlas?.data.settings.onChange((next) => {
       if (!cancelled && next) setBrowserUI({ settings: next });
     });
@@ -38,17 +44,28 @@ export function BrowserPage() {
   }, [setBrowserUI]);
 
   const change = async <K extends keyof BrowserSettings>(key: K, value: BrowserSettings[K]) => {
-    const next = await window.atlas?.data.settings.set(key, value);
-    if (next) setBrowserUI({ settings: next });
+    try {
+      const next = await window.atlas?.data.settings.set(key, value);
+      if (next) setBrowserUI({ settings: next });
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "danger");
+    }
   };
 
   const removeNever = useCallback(async (origin: string) => {
-    const next = await window.atlas?.data.vault.neverRemove(origin);
-    setNever(next ?? []);
-    toast(t("browser.neverRemoved"));
+    if (!window.atlas) return;
+    try {
+      const next = await window.atlas.data.vault.neverRemove(origin);
+      setNever(next ?? []);
+      toast(t("browser.neverRemoved"));
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "danger");
+    }
   }, [toast]);
 
-  const openExternal = (url: string) => void window.atlas?.openExternal(url);
+  const openExternal = (url: string) => {
+    void window.atlas?.openExternal(url)?.catch?.(() => {});
+  };
 
   return (
     <>
@@ -100,7 +117,7 @@ export function BrowserPage() {
                 return (
                   <div key={origin} className="status-row">
                     <span>{host}</span>
-                    <button type="button" className="button" onClick={() => void removeNever(origin)}>
+                    <button type="button" className="button" data-size="sm" aria-label={`${t("bset.neverRemove")}: ${host}`} onClick={() => void removeNever(origin)}>
                       {t("bset.neverRemove")}
                     </button>
                   </div>
@@ -135,9 +152,6 @@ export function BrowserPage() {
           <ExtensionsView onVisitStore={() => openExternal("https://chromewebstore.google.com/")} />
         </div>
       </Section>
-
-      <ClearDataDialog />
-      <ImportDialog />
     </>
   );
 }

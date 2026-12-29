@@ -31,9 +31,9 @@ const sunCanvas=document.createElement('canvas');sunCanvas.width=sunCanvas.heigh
 const disk=new THREE.Sprite(new THREE.SpriteMaterial({map:sunMap,color:new THREE.Color(0xffd39a).multiplyScalar(3),transparent:true,depthWrite:false,fog:false}));disk.position.copy(sunPosition);disk.scale.set(2.8,2.8,1);disk.renderOrder=-1;disk.visible=false;scene.add(disk);
 let sun,fill; for(const o of scene.children) if(o.isDirectionalLight){sun=o;o.position.set(-25,18,32);o.color.set(0xd6d3c5);o.intensity=1.7;o.target.position.set(6,1,0);o.shadow.camera.left=-16;o.shadow.camera.right=16;o.shadow.camera.top=16;o.shadow.camera.bottom=-16;o.shadow.camera.near=.5;o.shadow.camera.far=100;o.shadow.normalBias=.003;o.shadow.bias=-.00012;o.shadow.camera.updateProjectionMatrix();}else if(o.isHemisphereLight){fill=o;o.color.set(0xaeb6b2);o.groundColor.set(0x373d30);o.intensity=.85;}
 const terrain=createTerrain(THREE,{seed,width:80,depth:80,resolution:129,erosionIterations:30,riverWidth:4}); scene.add(terrain.mesh);
-const forest=createForest({terrain,seed:seed+8,count:130,frameTree:{x:-5,z:11,height:14,width:12}});scene.add(forest.group);
+const forest=createForest({terrain,seed:seed+8,count:60,frameTree:{x:-4,z:8,height:14,width:12}});scene.add(forest.group);
 const cover=createGroundCover(THREE,{terrain,seed:seed+10,quality:'high',includeRocks:false,riverWidth:4,bounds:{minX:-18,maxX:18,minZ:-22,maxZ:22},building:{minX:2.4,maxX:9.5,minZ:-3.5,maxZ:4},exclusions:[{minX:7.6,maxX:8.9,minZ:2.8,maxZ:8.0}]});scene.add(cover.group);
-const bank=await createRiverBank({terrain,manifestURL:'./assets/river-rocks/manifest.json',seed:seed+9,count:30,hero:{x:12,z:10,scale:2.1}});scene.add(bank.group);
+const bank=await createRiverBank({terrain,manifestURL:'./assets/river-rocks/manifest.json',seed:seed+9,count:30,hero:{x:12,z:10,scale:1.3}});scene.add(bank.group);
 addEventListener('pagehide',()=>{forest.dispose();cover.dispose();bank.dispose();},{once:true});
 const stoneTex=createSurfaceTextures(THREE,{kind:'stone',seed,size:512,repeats:6}),woodTex=createSurfaceTextures(THREE,{kind:'wood',seed:seed+1,size:512,repeats:4}),roofTex=createSurfaceTextures(THREE,{kind:'roof',seed:seed+2,size:512,repeats:4});
 const stone=new THREE.MeshStandardMaterial({color:0xb8ae92,roughness:.87,map:stoneTex.map,normalMap:stoneTex.normalMap,roughnessMap:stoneTex.roughnessMap});
@@ -70,7 +70,7 @@ if (wheelMode === 'asset') {
   addEventListener('pagehide', () => {for(const geometry of mergedWheelGeometries)geometry.dispose();wheelLibrary.dispose();}, {once:true});
 }
 mill=createMill({stone,wood,roof,metal,glass,interior,wheelAsset});
-const heritage=await new GLTFLoader().loadAsync('./assets/heritage-mill/heritage-mill.glb');
+const heritage=await new GLTFLoader().loadAsync('./assets/stone-mill/stone-mill.glb');
 for(const child of [...mill.group.children]) if(child!==mill.wheel){mill.group.remove(child);child.traverse(o=>o.geometry?.dispose());}
 heritage.scene.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});mill.group.add(heritage.scene);
 const base=terrain.sample(6,0).height;mill.group.position.set(6,base,0);mill.wheel.position.y=1.45-base;scene.add(mill.group);
@@ -93,13 +93,16 @@ for(let i=0;i<4;i++){const arc=new THREE.Mesh(new THREE.TorusGeometry(.32+i*.16,
 const eddyGeo=new THREE.TorusGeometry(.30,.014,5,28,Math.PI*1.15),eddyMat=new THREE.MeshBasicMaterial({color:0xd5eee2,transparent:true,opacity:.48,depthWrite:false}),eddies=new THREE.InstancedMesh(eddyGeo,eddyMat,bank.positions.length),eddyTransform=new THREE.Object3D();
 bank.positions.forEach((point,i)=>{const riverX=terrain.riverAt(point.z),x=point.x+(riverX-point.x)*.24;eddyTransform.position.set(x,.045,point.z);eddyTransform.rotation.set(-Math.PI/2,0,i*1.7);eddyTransform.scale.set(1,.45,1);eddyTransform.updateMatrix();eddies.setMatrixAt(i,eddyTransform.matrix);});eddies.instanceMatrix.needsUpdate=true;scene.add(eddies);
 // Stepping stones follow sampled ground to the door without floating.
-const pathGeometry=new THREE.IcosahedronGeometry(1,1),pathMat=new THREE.MeshStandardMaterial({color:0x746f60,roughness:1}),path=new THREE.InstancedMesh(pathGeometry,pathMat,9),pathObj=new THREE.Object3D();
-for(let i=0;i<9;i++){const z=3.1+i*.48,x=8.25+Math.sin(i*.9)*.18;pathObj.position.set(x,terrain.sample(x,z).height+.025,z);pathObj.rotation.set(0,Math.sin(i*1.7)*.3,0);pathObj.scale.set(.55,.09,.3);pathObj.updateMatrix();path.setMatrixAt(i,pathObj.matrix);}path.instanceMatrix.needsUpdate=true;path.castShadow=path.receiveShadow=true;scene.add(path);
+const pathGeometry=new THREE.BoxGeometry(1,1,1,1,1,1),pathMat=new THREE.MeshStandardMaterial({color:0x746f60,roughness:1}),path=new THREE.InstancedMesh(pathGeometry,pathMat,9),pathObj=new THREE.Object3D();
+const pathPosition=pathGeometry.attributes.position;for(let i=0;i<pathPosition.count;i++){const x=pathPosition.getX(i),y=pathPosition.getY(i),z=pathPosition.getZ(i);pathPosition.setXYZ(i,x*(z>0?.88:1.08)+(y>0?.05:0),y,z*(x>0?.88:1.06));}pathGeometry.computeVertexNormals();
+for(let i=0;i<9;i++){const z=3.1+i*.48,x=8.25+Math.sin(i*.9)*.18;pathObj.position.set(x,terrain.sample(x,z).height+.025,z);pathObj.rotation.set(.03*Math.sin(i),Math.sin(i*1.7)*.37,.025*Math.cos(i));pathObj.scale.set(.83+(i%3)*.09,.12,.36+(i%4)*.035);pathObj.updateMatrix();path.setMatrixAt(i,pathObj.matrix);}path.instanceMatrix.needsUpdate=true;path.castShadow=path.receiveShadow=true;scene.add(path);
 // Water spilling below the hub is made of separate curved translucent streams.
-const cascadeMat=new THREE.MeshBasicMaterial({color:0xc5d9d1,transparent:true,opacity:.5,side:THREE.DoubleSide,depthWrite:false});
+const cascadeMat=new THREE.MeshBasicMaterial({color:0xc5d9d1,transparent:true,opacity:.34,side:THREE.DoubleSide,depthWrite:false});
 const cascadeVertices=[],cascadeIndices=[];
-for(let j=0;j<19;j++){const start=cascadeVertices.length/3,offset=(j-9)*.024;for(let k=0;k<=12;k++){const t=k/12,x=1.75+offset-.45*t*t,y=1.25-1.20*t,z=3.48+offset*.25;cascadeVertices.push(x-.012,y,z,x+.012,y,z);if(k<12){const q=start+k*2;cascadeIndices.push(q,q+1,q+2,q+1,q+3,q+2);}}}
+for(let j=0;j<19;j++){const start=cascadeVertices.length/3,offset=(j-9)*.034;for(let k=0;k<=12;k++){const t=k/12,x=1.75+offset-.45*t*t+Math.sin(j*5+k*.7)*.008,y=1.25-1.20*t,z=3.48+offset*.25,w=.004+.006*(.5+.5*Math.sin(j*7));cascadeVertices.push(x-w,y,z,x+w,y,z);if(k<12 && (k+j*3)%7!==0){const q=start+k*2;cascadeIndices.push(q,q+1,q+2,q+1,q+3,q+2);}}}
 const cascadeGeometry=new THREE.BufferGeometry();cascadeGeometry.setAttribute('position',new THREE.Float32BufferAttribute(cascadeVertices,3));cascadeGeometry.setIndex(cascadeIndices);const cascade=new THREE.Mesh(cascadeGeometry,cascadeMat);scene.add(cascade);
+const dropGeo=new THREE.IcosahedronGeometry(.025,0),dropMat=new THREE.MeshBasicMaterial({color:0xc6d9d2,transparent:true,opacity:.65,depthWrite:false}),drops=new THREE.InstancedMesh(dropGeo,dropMat,80),dropDummy=new THREE.Object3D();
+for(let i=0;i<80;i++){const t=(i%20)/20,spread=Math.sin(i*9.4)*(.05+.2*t);dropDummy.position.set(1.72-.45*t*t+spread,1.23-1.18*t,3.48+Math.cos(i*13)*.08);dropDummy.scale.setScalar(.45+(i%5)*.12);dropDummy.updateMatrix();drops.setMatrixAt(i,dropDummy.matrix);}drops.instanceMatrix.needsUpdate=true;scene.add(drops);
 const fenceMat=new THREE.MeshStandardMaterial({color:0x4b4233,roughness:1}),postGeo=new THREE.CylinderGeometry(.055,.07,1.05,7),railGeo=new THREE.CylinderGeometry(.045,.045,2.1,7);
 for(let i=0;i<5;i++){const x=10.5+i*1.8,z=-5.8,post=new THREE.Mesh(postGeo,fenceMat);post.position.set(x,terrain.sample(x,z).height+.5,z);post.castShadow=true;scene.add(post);if(i<4){const rail=new THREE.Mesh(railGeo,fenceMat);rail.position.set(x+.9,terrain.sample(x+.9,z).height+.7,z);rail.rotation.z=Math.PI/2;rail.castShadow=true;scene.add(rail);}}
 // Soft chimney smoke is procedural and follows the deterministic scene clock.

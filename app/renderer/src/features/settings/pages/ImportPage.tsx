@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { http } from "../../../api/http";
 import type { ChatImportResult, ChatImportSource, ChatImportSummary } from "../../../api/types";
 import { t, type Key } from "../../../lib/i18n";
 import { IconCheck, IconDownload, IconImport, IconSearch } from "../../../primitives/icons";
 import { useApp } from "../../../stores/app";
-import { Card, Empty, Note, Section, State, errorText, formatDateTime, wsApi } from "../common";
+import { Card, Empty, Note, Section, State, errorText, formatDateTime, useWorkspaceId, wsApi } from "../common";
 
 const SOURCE_DESC: Record<string, Key> = {
   "claude-code": "import.source.claudeCode",
@@ -30,6 +30,7 @@ function sourceDescription(source: ChatImportSource): string {
 }
 
 export function ImportPage() {
+  const wsId = useWorkspaceId();
   const toast = useApp((s) => s.toast);
   const [sources, setSources] = useState<ChatImportSource[] | null>(null);
   const [sourceError, setSourceError] = useState("");
@@ -42,22 +43,30 @@ export function ImportPage() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ChatImportResult | null>(null);
   const [resultError, setResultError] = useState("");
+  const listReqRef = useRef(0);
 
-  const loadSources = useCallback(async () => {
+  const loadSources = useCallback(async (isCancelled?: () => boolean) => {
+    if (!wsId) return;
     setSourceError("");
     try {
-      const list = await http.get<ChatImportSource[]>(wsApi("/import/sources"));
-      setSources(list ?? []);
+      const list = await http.get<ChatImportSource[]>(wsApi("/import/sources", wsId));
+      if (!isCancelled?.()) setSources(list ?? []);
     } catch (err) {
-      setSourceError(errorText(err));
+      if (!isCancelled?.()) setSourceError(errorText(err));
     }
-  }, []);
+  }, [wsId]);
 
   useEffect(() => {
-    void loadSources();
+    let cancelled = false;
+    void loadSources(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
   }, [loadSources]);
 
   const loadConversations = useCallback(async (sourceId: string) => {
+    if (!wsId) return;
+    const reqId = ++listReqRef.current;
     setActive(sourceId);
     setConversations(null);
     setSelected(new Set());
@@ -65,14 +74,14 @@ export function ImportPage() {
     setQuery("");
     setLoadingList(true);
     try {
-      const list = await http.get<ChatImportSummary[]>(wsApi(`/import/conversations?source=${encodeURIComponent(sourceId)}`));
-      setConversations(list ?? []);
+      const list = await http.get<ChatImportSummary[]>(wsApi(`/import/conversations?source=${encodeURIComponent(sourceId)}`, wsId));
+      if (reqId === listReqRef.current) setConversations(list ?? []);
     } catch (err) {
-      setListError(errorText(err));
+      if (reqId === listReqRef.current) setListError(errorText(err));
     } finally {
-      setLoadingList(false);
+      if (reqId === listReqRef.current) setLoadingList(false);
     }
-  }, []);
+  }, [wsId]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase();
@@ -98,15 +107,16 @@ export function ImportPage() {
   };
 
   const importSelected = async () => {
-    if (!active || selected.size === 0) return;
+    if (!active || selected.size === 0 || !wsId) return;
     setBusy(true);
     setResultError("");
     try {
-      const next = await http.post<ChatImportResult>(wsApi("/import"), { source: active, ids: [...selected] });
+      const next = await http.post<ChatImportResult>(wsApi("/import", wsId), { source: active, ids: [...selected] });
+      const imported = next.imported ?? [];
       setResult(next);
       setSelected(new Set());
       void loadSources();
-      if (next.imported.length > 0) toast(t("import.doneToast").replace("{count}", String(next.imported.length)));
+      if (imported.length > 0) toast(t("import.doneToast").replace("{count}", String(imported.length)));
     } catch (err) {
       setResultError(errorText(err));
       toast(errorText(err), "danger");
@@ -116,6 +126,7 @@ export function ImportPage() {
   };
 
   const importFile = async () => {
+    if (!wsId) return;
     setBusy(true);
     setResultError("");
     try {
@@ -127,9 +138,10 @@ export function ImportPage() {
         toast(message, "danger");
         return;
       }
-      const next = await http.post<ChatImportResult>(wsApi("/import/upload"), { filename: picked.name, content: picked.content });
+      const next = await http.post<ChatImportResult>(wsApi("/import/upload", wsId), { filename: picked.name, content: picked.content });
+      const imported = next.imported ?? [];
       setResult(next);
-      if (next.imported.length > 0) toast(t("import.doneToast").replace("{count}", String(next.imported.length)));
+      if (imported.length > 0) toast(t("import.doneToast").replace("{count}", String(imported.length)));
       else if (next.errors?.length) toast(next.errors[0]!.error, "danger");
     } catch (err) {
       setResultError(errorText(err));
@@ -139,10 +151,14 @@ export function ImportPage() {
     }
   };
 
-  const openSession = (id: string) => {
+  const openSession = async (id: string) => {
     const app = useApp.getState();
-    void app.selectSession(id);
-    app.openDialog(null);
+    try {
+      await app.selectSession(id);
+      app.openDialog(null);
+    } catch (err) {
+      toast(errorText(err), "danger");
+    }
   };
 
   const localSources = (sources ?? []).filter((src) => src.kind === "local");
@@ -178,7 +194,11 @@ export function ImportPage() {
                     <span className="import-source-name">{source.name}</span>
                     <span className="setting-hint">{sourceDescription(source)}</span>
                   </span>
-                  <State value={source.available ? (source.conversations > 0 ? `${source.conversations} ${t("import.chats")}` : t("import.notFound")) : "unavailable"} error={source.error} />
+                  <State
+                    value={source.available ? (source.conversations > 0 ? `${source.conversations} ${t("import.chats")}` : t("import.notFound")) : "unavailable"}
+                    tone={source.available ? (source.conversations > 0 ? "success" : undefined) : "danger"}
+                    error={source.error}
+                  />
                 </button>
               );
             })}
@@ -268,20 +288,20 @@ export function ImportPage() {
 
       {resultError && <Note tone="danger">{resultError}</Note>}
 
-      {result && (result.imported.length > 0 || result.errors?.length || resultError) && (
+      {result && ((result.imported ?? []).length > 0 || (result.errors?.length ?? 0) > 0) && (
         <Section title={t("import.resultTitle")} hint={t("import.resultHint")}>
           <Card>
-            {result.imported.map((item) => (
+            {(result.imported ?? []).map((item) => (
               <div key={item.id} className="status-row">
                 <span>{item.title}</span>
                 <span className="setting-hint">{item.messages} {t("import.messages")}</span>
-                <button type="button" className="button" onClick={() => openSession(item.id)}>
+                <button type="button" className="button" onClick={() => void openSession(item.id)}>
                   {t("import.open")}
                 </button>
               </div>
             ))}
             {(result.errors ?? []).map((failure, index) => (
-              <div key={`${failure.source_id ?? "err"}:${index}`} className="status-row">
+              <div key={`${failure.source_id ?? "err"}:${index}`} className="status-row status-row-top">
                 <span>{failure.title ?? t("import.errorRow")}</span>
                 <span className="setting-hint import-error-text">{failure.error}</span>
               </div>

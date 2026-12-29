@@ -224,6 +224,9 @@ func providerAccounts(p config.ProviderConfig) []providerAccount {
 	for _, c := range p.Credentials() {
 		listed[c.Slot] = true
 		a := providerAccount{Slot: c.Slot, Label: c.Label, Plan: c.Plan, Kind: "key", Primary: c.Slot == config.PrimaryAccountSlot}
+		if c.Slot == config.PrimaryAccountSlot {
+			a.Disabled = p.Disable
+		}
 		if c.OAuthToken != nil {
 			a.Kind = "sign-in"
 		}
@@ -300,10 +303,24 @@ func (g *Gateway) handleProviders(w http.ResponseWriter, r *http.Request, h *hub
 	enabled := map[string]bool{}
 	accounts := map[string]int{}
 	lists := map[string][]providerAccount{}
-	for _, p := range cfg.EnabledProviders() {
-		enabled[p.ID] = true
-		accounts[p.ID] = len(p.Credentials())
-		lists[p.ID] = providerAccounts(p)
+	for id, p := range cfg.Providers.Seq2() {
+		if p.ID == "" {
+			p.ID = id
+		}
+		creds := p.Credentials()
+		accList := providerAccounts(p)
+		if len(accList) == 0 && p.Disable {
+			continue
+		}
+		if !p.Disable && len(creds) > 0 {
+			enabled[id] = true
+		}
+		if len(creds) > 0 {
+			accounts[id] = len(creds)
+		}
+		if len(accList) > 0 {
+			lists[id] = accList
+		}
 	}
 	out := make([]providerChoice, 0, len(known))
 	for _, p := range known {

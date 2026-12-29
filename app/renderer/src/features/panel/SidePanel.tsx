@@ -278,10 +278,10 @@ function Handle({ width }: { width: number }) {
       onPointerCancel={onUp}
       onLostPointerCapture={onUp}
       onKeyDown={onKey}
-      onDoubleClick={(e) => {
-        const half = Math.round(container(e.currentTarget) / 2);
-        apply(half, container(e.currentTarget));
-        setWidth(last.current);
+      onDoubleClick={() => {
+        document.documentElement.style.removeProperty("--atlas-panel-eff");
+        last.current = PANEL_DEFAULT;
+        setWidth(PANEL_DEFAULT);
         window.dispatchEvent(new Event("atlas:panel-settled"));
       }}
     />

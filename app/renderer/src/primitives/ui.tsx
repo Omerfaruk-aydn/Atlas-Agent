@@ -4,6 +4,7 @@
 import { Dialog, DropdownMenu, ContextMenu, HoverCard, Popover, Switch as RadixSwitch, Tooltip as RadixTooltip } from "radix-ui";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode } from "react";
 import { displayKeys } from "../lib/shortcuts";
+import { reducedMotion, tokenMs, usePresence } from "../lib/motion";
 import { useApp } from "../stores/app";
 
 export function Kbd({ keys }: { keys: string }) {
@@ -19,12 +20,32 @@ export function Kbd({ keys }: { keys: string }) {
 }
 
 /** `hidden` keeps the tip shut, for a control whose own popover is open: a tip above it would take the first Esc. */
-export function Tip({ label, keys, children, hidden }: { label: string; keys?: string; children: ReactElement; hidden?: boolean }) {
+export function Tip({
+  label,
+  keys,
+  children,
+  hidden,
+  side,
+  align,
+}: {
+  label: string;
+  keys?: string;
+  children: ReactElement;
+  hidden?: boolean;
+  side?: "top" | "bottom" | "left" | "right";
+  align?: "start" | "center" | "end";
+}) {
   return (
     <RadixTooltip.Root open={hidden ? false : undefined}>
       <RadixTooltip.Trigger asChild>{children}</RadixTooltip.Trigger>
       <RadixTooltip.Portal>
-        <RadixTooltip.Content className="tip" sideOffset={6} collisionPadding={8}>
+        <RadixTooltip.Content
+          className="tip"
+          side={side}
+          align={align}
+          sideOffset={6}
+          collisionPadding={{ top: 48, right: 12, bottom: 12, left: 12 }}
+        >
           {label}
           {keys && <Kbd keys={keys} />}
         </RadixTooltip.Content>
@@ -49,6 +70,8 @@ export function Modal({ open, onClose, title, description, className, hideTitle,
   // Opened from a shortcut there is no trigger to return to, so focus goes
   // back to wherever it was, or else to the message box.
   const back = useRef<HTMLElement | null>(null);
+  const exitMs = reducedMotion() ? 0 : tokenMs("--atlas-dur-fast", 120);
+  const { mounted, on } = usePresence(open, exitMs);
   useLayoutEffect(() => {
     if (open) back.current = document.activeElement as HTMLElement | null;
   }, [open]);
@@ -57,15 +80,20 @@ export function Modal({ open, onClose, title, description, className, hideTitle,
     const target = back.current?.isConnected && back.current !== document.body ? back.current : document.querySelector<HTMLElement>(".composer textarea");
     target?.focus();
   };
+  const state = open && on ? "open" : "closed";
   return (
-    <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
+    <Dialog.Root open={mounted} onOpenChange={(next) => !next && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="scrim" />
-        <Dialog.Content className={`modal ${className ?? ""}`} onCloseAutoFocus={restore}>
-          <Dialog.Title className={hideTitle ? "sr-only" : "modal-title"}>{title}</Dialog.Title>
-          {description ? <Dialog.Description className="modal-text">{description}</Dialog.Description> : <Dialog.Description className="sr-only">{title}</Dialog.Description>}
-          {children}
-        </Dialog.Content>
+        {mounted && (
+          <>
+            <Dialog.Overlay forceMount className="scrim" data-state={state} />
+            <Dialog.Content forceMount className={`modal ${className ?? ""}`} data-state={state} onCloseAutoFocus={restore}>
+              <Dialog.Title className={hideTitle ? "sr-only" : "modal-title"}>{title}</Dialog.Title>
+              {description ? <Dialog.Description className="modal-text">{description}</Dialog.Description> : <Dialog.Description className="sr-only">{title}</Dialog.Description>}
+              {children}
+            </Dialog.Content>
+          </>
+        )}
       </Dialog.Portal>
     </Dialog.Root>
   );
@@ -231,12 +259,26 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
 export function Toasts() {
   const toasts = useApp((s) => s.toasts);
   const drop = useApp((s) => s.dropToast);
+  const [paused, setPaused] = useState(false);
   return (
-    <div className="toasts" role="status" aria-live="polite">
+    <div
+      className="toasts"
+      role="status"
+      aria-live="polite"
+      data-paused={paused || undefined}
+      onPointerEnter={() => setPaused(true)}
+      onPointerLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
+    >
       {toasts.map((toast) => (
-        <button key={toast.id} type="button" className="toast" data-tone={toast.tone} data-leaving={toast.leaving || undefined} onClick={() => drop(toast.id)}>
-          {toast.text}
-        </button>
+        <div key={toast.id} className="toast-slot" data-leaving={toast.leaving || undefined}>
+          <div className="toast-slot-inner">
+            <button type="button" className="toast" data-tone={toast.tone} data-leaving={toast.leaving || undefined} onClick={() => drop(toast.id)}>
+              {toast.text}
+            </button>
+          </div>
+        </div>
       ))}
     </div>
   );

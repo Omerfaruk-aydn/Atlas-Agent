@@ -1312,6 +1312,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 	timing.mark("request_context")
 	guides := a.domainGuidesForTurn(ctx, call.SessionID, acceptedOutcomePrompt)
 	guides = a.specialistsForPrompt(acceptedOutcomePrompt, guides)
+	threeJSHints := a.threeJSTopicHints(acceptedOutcomePrompt, guides)
 	a.markSceneWork(call.SessionID, guideSceneKind(guides))
 	if a.engineering != nil && a.workingDir != "" && !a.isSubAgent {
 		contextText, err := a.deliveryContext(ctx, call.SessionID, call.Prompt, currentSession.Todos)
@@ -1656,6 +1657,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			prepared.Messages = withMCPInstructions(prepared.Messages, mcpInstructionsFor(mcpInstructions, protocolNames))
 			prepared.Messages = withCapabilityIndex(prepared.Messages, capabilityIndex)
 			prepared.Messages = withDomainGuides(prepared.Messages, guides)
+			prepared.Messages = withThreeJSTopicHints(prepared.Messages, threeJSHints)
 
 			timing.mark("step_tools")
 			// Drain queued follow-up prompts for this step. Calls covered

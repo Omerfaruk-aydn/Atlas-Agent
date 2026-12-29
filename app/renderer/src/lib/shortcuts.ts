@@ -64,6 +64,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "find", keys: ["Ctrl+F"], label: "shortcut.find", run: () => { if (useApp.getState().currentId) emitThread("find"); } },
   { id: "nextTab", keys: ["Ctrl+Tab"], label: "shortcut.nextTab", run: () => cycleSessionTab(1) },
   { id: "prevTab", keys: ["Ctrl+Shift+Tab"], label: "shortcut.prevTab", run: () => cycleSessionTab(-1) },
+  { id: "clearUnread", keys: ["Shift+Escape"], label: "shortcut.clearUnread", run: () => useApp.getState().clearAllUnread() },
   { id: "send", keys: ["Enter"], label: "shortcut.send", info: true },
   { id: "newline", keys: ["Shift+Enter"], label: "shortcut.newline", info: true },
   { id: "stop", keys: ["Esc"], label: "shortcut.stop", info: true },

@@ -33,6 +33,19 @@ const MAX_TICKS = 72;
 const CARD_HEIGHT = 92;
 const NO_MESSAGES: Message[] = [];
 
+function turnMeta(turn: Turn): { hasEdits: boolean; hasError: boolean } {
+  const hasEdits = turn.changes.length > 0;
+  const hasError =
+    turn.finish?.reason === "error" ||
+    turn.steps.some((step) => {
+      if (step.kind === "tool") return !!step.result?.is_error;
+      if (step.kind === "group") return step.calls.some((c) => !!c.result?.is_error);
+      if (step.kind === "shell") return step.exitCode !== 0;
+      return false;
+    });
+  return { hasEdits, hasError };
+}
+
 function Scrubber({
   turns,
   active,
@@ -48,7 +61,7 @@ function Scrubber({
   const scrubbing = useRef(false);
   const suppressClick = useRef(false);
   const shown = useMemo(() => {
-    const all = turns.flatMap((turn, index) => (turn.user ? [{ index, ...turnPreview(turn) }] : []));
+    const all = turns.flatMap((turn, index) => (turn.user ? [{ index, ...turnPreview(turn), ...turnMeta(turn) }] : []));
     if (all.length <= MAX_TICKS) return all;
     const at = Math.max(0, all.findIndex((x) => x.index >= active));
     const from = Math.min(Math.max(0, at - MAX_TICKS / 2), all.length - MAX_TICKS);
@@ -105,7 +118,7 @@ function Scrubber({
         setHover(null);
       }}
     >
-      {shown.map(({ index, title }) => (
+      {shown.map(({ index, title, hasEdits, hasError }) => (
         <button
           key={index}
           type="button"
@@ -113,6 +126,8 @@ function Scrubber({
           data-index={index}
           data-active={index === active || undefined}
           data-match={matchedTurns?.has(index) || undefined}
+          data-edits={hasEdits || undefined}
+          data-error={hasError || undefined}
           aria-label={title.slice(0, 80)}
           onMouseEnter={(e) => {
             const nav = e.currentTarget.parentElement as HTMLElement;
@@ -129,7 +144,11 @@ function Scrubber({
       ))}
       {hover && card && (
         <div className="tick-card" style={{ insetBlockStart: hover.top }}>
-          <div className="tick-title">{card.title}</div>
+          <div className="tick-title">
+            {card.hasError && <span className="tick-badge" data-kind="error" aria-hidden="true" />}
+            {!card.hasError && card.hasEdits && <span className="tick-badge" data-kind="edits" aria-hidden="true" />}
+            <span>{card.title}</span>
+          </div>
           {card.body && <div className="tick-body">{card.body}</div>}
         </div>
       )}
@@ -528,10 +547,22 @@ export function Thread({ sessionId }: { sessionId: string }) {
   // The last turn is live while the session runs and no newer message waits.
   const lastIndex = turns.length - 1;
   const pillMode = busy ? "live" : newWhileAway ? "new" : undefined;
+  const stickyTurn = shownActive >= 0 && turns[shownActive]?.user ? turns[shownActive] : undefined;
+  const stickyLabel = stickyTurn && away && !findOpen ? turnPreview(stickyTurn).title : "";
 
   return (
     <div className="thread" ref={threadRef}>
       <Scrubber turns={turns} active={shownActive} matchedTurns={matchedTurns} onJump={jump} />
+      {stickyLabel && (
+        <button
+          type="button"
+          className="thread-sticky-q"
+          title={t("thread.jumpToQuestion")}
+          onClick={() => jump(shownActive)}
+        >
+          <span className="thread-sticky-q-text">{stickyLabel}</span>
+        </button>
+      )}
       {findOpen && (
         <ThreadFind
           query={findQuery}

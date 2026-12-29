@@ -6,6 +6,7 @@ import { memo, useContext, useEffect, useLayoutEffect, useRef, useState } from "
 import type { Message } from "../../api/types";
 import { clock, duration } from "../../lib/format";
 import { lang, t } from "../../lib/i18n";
+import { reducedMotion } from "../../lib/motion";
 import { SideScope } from "../../lib/scope";
 import { category } from "../../lib/tools";
 import { finalTextStart, toolCalls, userAttachments, userFiles, userText, type PlanFallback, type Step, type Turn, type TurnContinuation, type UserFile } from "../../lib/turns";
@@ -215,7 +216,7 @@ export function UserBubble({ text, files = [], pendingFiles = 0, enter, message 
           className="user-bubble"
           data-enter={enter || undefined}
           onClick={() => {
-            if (stuck) row.current?.closest(".turn")?.scrollIntoView({ block: "start", behavior: "smooth" });
+            if (stuck) row.current?.closest(".turn")?.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
           }}
         >
           {(files.length > 0 || pendingFiles > 0) && !stuck && <FileList files={files} pending={pendingFiles} />}
@@ -279,7 +280,7 @@ function ContinuationNote({ continuation, text }: { continuation: TurnContinuati
       </div>
       {text && (
         <Collapse open={open}>
-          {open && <div className="gate-note-body">{text}</div>}
+          <div className="gate-note-body">{text}</div>
         </Collapse>
       )}
     </div>
@@ -408,7 +409,7 @@ function Compaction({ turn, running }: { turn: Turn; running: boolean }) {
         )}
         <span className="compaction-line" />
       </div>
-      <Collapse open={open}>{open && <Markdown text={summary} streaming={false} />}</Collapse>
+      <Collapse open={open}><Markdown text={summary} streaming={false} /></Collapse>
     </div>
   );
 }
@@ -449,6 +450,7 @@ function TurnBase({ turn, index, active, last, waiting, unfoldAll }: TurnProps) 
   const showThinking = useApp((s) => s.ui.showThinking);
   const side = useContext(SideScope);
   const [unfolded, setUnfolded] = useState<boolean | null>(null);
+  const [liveExpanded, setLiveExpanded] = useState(false);
   const worked = turn.endedAt - turn.startedAt;
   const foldable = foldTurns && !active && (turn.tools >= FOLD_MIN_TOOLS || (turn.tools > 0 && worked >= FOLD_MIN_MS));
   const finalAt = finalTextStart(turn.steps);
@@ -484,8 +486,12 @@ function TurnBase({ turn, index, active, last, waiting, unfoldAll }: TurnProps) 
   const renderSteps = (steps: Step[]) =>
     steps.map((step, i) => <StepView key={step.id} step={step} active={active} last={i === steps.length - 1} waiting={waiting} showThinking={showThinking} />);
 
+  const liveCollapse = active && turn.steps.length > 4;
+  const earlierSteps = liveCollapse ? turn.steps.slice(0, -2) : [];
+  const recentSteps = liveCollapse ? turn.steps.slice(-2) : turn.steps;
+
   return (
-    <section className="turn" data-turn={index} data-just-finished={justFinished || undefined}>
+    <section className="turn" data-turn={index} data-last={last || undefined} data-just-finished={justFinished || undefined}>
       {turn.user && turn.continuation && <ContinuationNote continuation={turn.continuation} text={userText(turn.user)} />}
       {turn.user && !turn.continuation && userText(turn.user) && (
         <UserBubble text={userText(turn.user)} files={userFiles(turn.user)} message={active || side ? undefined : turn.user} />
@@ -498,21 +504,80 @@ function TurnBase({ turn, index, active, last, waiting, unfoldAll }: TurnProps) 
               <span className="worked-summary">{summarize(turn)}</span>
               <IconChevron className="chevron" />
             </button>
-            <Collapse open={stepsOpen}>{stepsOpen && <div className="worked-steps">{renderSteps(turn.steps.slice(0, finalAt))}</div>}</Collapse>
+            <Collapse open={stepsOpen}><div className="worked-steps">{renderSteps(turn.steps.slice(0, finalAt))}</div></Collapse>
             {renderSteps(turn.steps.slice(finalAt))}
+          </>
+        ) : liveCollapse ? (
+          <>
+            <button type="button" className="worked live-steps-toggle" aria-expanded={liveExpanded} onClick={() => setLiveExpanded((v) => !v)}>
+              <span className="worked-summary">
+                {t("thread.earlierSteps").replace("{count}", String(earlierSteps.length))}
+              </span>
+              <IconChevron className="chevron" />
+            </button>
+            <Collapse open={liveExpanded}><div className="worked-steps">{renderSteps(earlierSteps)}</div></Collapse>
+            {renderSteps(recentSteps)}
           </>
         ) : (
           renderSteps(turn.steps)
         )}
         {turn.fallback && <div className="note-inline">{fallbackNote(turn.fallback)}</div>}
         {active && <Working from={turn.startedAt} />}
-        {!active && stopped && <div className="note-inline">{t("thread.stopped")}</div>}
+        {!active && stopped && (
+          <div className="note-inline note-with-actions">
+            <span>{t("thread.stopped")}</span>
+            {last && !side && (
+              <button
+                type="button"
+                className="turn-recovery-btn"
+                onClick={() => void useApp.getState().send(t("turn.continuePrompt"))}
+              >
+                {t("turn.continue")}
+              </button>
+            )}
+          </div>
+        )}
         {!active && failed && (
           <div className="turn-error" role="alert">
             <IconAlert />
-            <div>
+            <div className="turn-error-body">
               <div>{turn.finish?.message || t("tool.error")}</div>
               {turn.finish?.details && <div className="turn-error-details">{turn.finish.details}</div>}
+              {!side && (
+                <div className="turn-recovery-actions">
+                  {turn.user && userText(turn.user).trim() && (
+                    <button
+                      type="button"
+                      className="turn-recovery-btn"
+                      onClick={() => void useApp.getState().send(userText(turn.user!))}
+                    >
+                      {t("turn.retry")}
+                    </button>
+                  )}
+                  {/context|token|length|limit|overflow/i.test(`${turn.finish?.message ?? ""} ${turn.finish?.details ?? ""}`) && (
+                    <button
+                      type="button"
+                      className="turn-recovery-btn"
+                      onClick={() => {
+                        void useApp.getState().summarize().then(() => {
+                          if (turn.user && userText(turn.user).trim()) {
+                            void useApp.getState().send(userText(turn.user));
+                          }
+                        });
+                      }}
+                    >
+                      {t("turn.compactRetry")}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="turn-recovery-btn"
+                    onClick={() => useApp.getState().openDialog("models")}
+                  >
+                    {t("turn.switchModel")}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         )}

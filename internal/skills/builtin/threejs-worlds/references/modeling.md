@@ -2,7 +2,11 @@
 
 The goal is a model that holds up in a close-up from every side, like the
 output of a dedicated 3D model generator: correct proportions, rich but
-purposeful detail, believable materials and no geometric errors. Write the
+purposeful detail, believable materials and no geometric errors. For hero
+vehicles, SUVs, characters, organic forms, or film/game-grade physics builds,
+follow `references/aaa-pipeline.md` first (Dual-Channel Blender/GLB gate,
+modular ES files with no artificial line limit, separate-panel fallback, and
+mandatory Clay-pass review via the `visual-qa` subagent). Write the
 small builders, surface helpers, studio setup, camera views and model checks
 yourself from section 4-6; each is 10-30 lines on top of three r187 geometry
 classes.

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "revision": "f041f9093a35e9f4",
-  "generated_at": "2026-12-30T01:22:46Z",
+  "revision": "dc8ca39844d1c58f",
+  "generated_at": "2026-12-30T11:54:07Z",
   "source": "atlas catalog sync",
   "providers": {
     "aihubmix": {
@@ -17903,6 +17903,25 @@
           "supports_attachments": true
         },
         {
+          "id": "accounts/fireworks/routers/muse-spark-open-ultrafast",
+          "name": "Muse Spark Open Ultra-fast",
+          "cost_per_1m_in": 3.125,
+          "cost_per_1m_out": 10.625,
+          "cost_per_1m_in_cached": 0,
+          "cost_per_1m_out_cached": 0.375,
+          "context_window": 1048576,
+          "default_max_tokens": 131072,
+          "can_reason": true,
+          "reasoning_levels": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "default_reasoning_effort": "medium",
+          "supports_attachments": true
+        },
+        {
           "id": "accounts/fireworks/routers/nemotron-3-ultra-nvfp4-spot",
           "name": "Nemotron 3 Ultra 550B A55B Spot",
           "cost_per_1m_in": 0.3,
@@ -23923,6 +23942,25 @@
           "cost_per_1m_out": 2.4,
           "cost_per_1m_in_cached": 0,
           "cost_per_1m_out_cached": 0.012,
+          "context_window": 1048576,
+          "default_max_tokens": 384000,
+          "can_reason": true,
+          "reasoning_levels": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "default_reasoning_effort": "high",
+          "supports_attachments": true
+        },
+        {
+          "id": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+          "name": "DeepSeek V4.1 Flash 1214",
+          "cost_per_1m_in": 0.3,
+          "cost_per_1m_out": 1.2,
+          "cost_per_1m_in_cached": 0,
+          "cost_per_1m_out_cached": 0.006,
           "context_window": 1048576,
           "default_max_tokens": 384000,
           "can_reason": true,
@@ -30350,10 +30388,10 @@
         {
           "id": "~deepseek/deepseek-flash-latest",
           "name": "DeepSeek: DeepSeek Flash Latest",
-          "cost_per_1m_in": 0.015,
-          "cost_per_1m_out": 0.06,
+          "cost_per_1m_in": 0.15,
+          "cost_per_1m_out": 0.6,
           "cost_per_1m_in_cached": 0,
-          "cost_per_1m_out_cached": 0.0003,
+          "cost_per_1m_out_cached": 0.003,
           "context_window": 1048576,
           "default_max_tokens": 393216,
           "can_reason": true,
@@ -33057,10 +33095,10 @@
         {
           "id": "google/gemma-4-26b-a4b-it",
           "name": "Google: Gemma 4 26B A4B ",
-          "cost_per_1m_in": 0.06375,
-          "cost_per_1m_out": 0.19125,
+          "cost_per_1m_in": 0.075,
+          "cost_per_1m_out": 0.225,
           "cost_per_1m_in_cached": 0,
-          "cost_per_1m_out_cached": 0.031875,
+          "cost_per_1m_out_cached": 0.0375,
           "context_window": 262144,
           "default_max_tokens": 32768,
           "can_reason": true,
@@ -33093,10 +33131,10 @@
         {
           "id": "google/gemma-4-31b-it",
           "name": "Google: Gemma 4 31B",
-          "cost_per_1m_in": 0.083,
-          "cost_per_1m_out": 0.139,
+          "cost_per_1m_in": 0.079,
+          "cost_per_1m_out": 0.132,
           "cost_per_1m_in_cached": 0,
-          "cost_per_1m_out_cached": 0.042,
+          "cost_per_1m_out_cached": 0.039,
           "context_window": 262144,
           "default_max_tokens": 16384,
           "can_reason": true,
@@ -36423,10 +36461,10 @@
         {
           "id": "deepseek/deepseek-v4.1-flash-1214",
           "name": "DeepSeek V4.1 Flash 1214",
-          "cost_per_1m_in": 0.015,
-          "cost_per_1m_out": 0.06,
+          "cost_per_1m_in": 0.15,
+          "cost_per_1m_out": 0.6,
           "cost_per_1m_in_cached": 0,
-          "cost_per_1m_out_cached": 0.0003,
+          "cost_per_1m_out_cached": 0.003,
           "context_window": 1048576,
           "default_max_tokens": 393216,
           "can_reason": true,
@@ -48126,10 +48164,10 @@
           "name": "Kimi K3.2 Flash",
           "cost_per_1m_in": 0.3,
           "cost_per_1m_out": 1.2,
-          "cost_per_1m_in_cached": 0.3,
+          "cost_per_1m_in_cached": 0,
           "cost_per_1m_out_cached": 0.006,
           "context_window": 1048576,
-          "default_max_tokens": 1048576,
+          "default_max_tokens": 943718,
           "can_reason": true,
           "reasoning_levels": [
             "low",

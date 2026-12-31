@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "revision": "2eba0f63ec5de1cb",
-  "generated_at": "2026-12-31T12:20:38Z",
+  "revision": "7f225972c42ab910",
+  "generated_at": "2026-12-31T21:54:57Z",
   "source": "atlas catalog sync",
   "providers": {
     "aihubmix": {
@@ -10855,7 +10855,7 @@
             "max"
           ],
           "default_reasoning_effort": "high",
-          "supports_attachments": false
+          "supports_attachments": true
         }
       ]
     },
@@ -14695,8 +14695,8 @@
         {
           "id": "deepseek-v4.1-flash",
           "name": "DeepSeek V4.1 Flash",
-          "cost_per_1m_in": 0.307,
-          "cost_per_1m_out": 1.229,
+          "cost_per_1m_in": 0.309,
+          "cost_per_1m_out": 1.236,
           "cost_per_1m_in_cached": 0,
           "cost_per_1m_out_cached": 0.077,
           "context_window": 1048576,
@@ -14749,10 +14749,10 @@
         {
           "id": "glm-5.3",
           "name": "GLM-5.3",
-          "cost_per_1m_in": 0.512,
-          "cost_per_1m_out": 2.048,
+          "cost_per_1m_in": 0.515,
+          "cost_per_1m_out": 2.061,
           "cost_per_1m_in_cached": 0,
-          "cost_per_1m_out_cached": 0.153,
+          "cost_per_1m_out_cached": 0.154,
           "context_window": 1048576,
           "default_max_tokens": 131072,
           "can_reason": true,
@@ -14786,7 +14786,7 @@
           "id": "glm-5.3-flash",
           "name": "GLM-5.3-Flash",
           "cost_per_1m_in": 0.103,
-          "cost_per_1m_out": 0.359,
+          "cost_per_1m_out": 0.361,
           "cost_per_1m_in_cached": 0,
           "cost_per_1m_out_cached": 0.018,
           "context_window": 1048576,
@@ -14893,8 +14893,8 @@
         {
           "id": "deepseek-v4-flash-0731",
           "name": "DeepSeek V4 Flash 0731",
-          "cost_per_1m_in": 0.256,
-          "cost_per_1m_out": 0.307,
+          "cost_per_1m_in": 0.258,
+          "cost_per_1m_out": 0.309,
           "cost_per_1m_in_cached": 0,
           "cost_per_1m_out_cached": 0.064,
           "context_window": 1048576,
@@ -14911,10 +14911,10 @@
         {
           "id": "kimi-k3",
           "name": "Kimi K3",
-          "cost_per_1m_in": 3.072,
-          "cost_per_1m_out": 15.36,
+          "cost_per_1m_in": 3.091,
+          "cost_per_1m_out": 15.454,
           "cost_per_1m_in_cached": 0,
-          "cost_per_1m_out_cached": 0.307,
+          "cost_per_1m_out_cached": 0.309,
           "context_window": 1048576,
           "default_max_tokens": 1024000,
           "can_reason": true,
@@ -15060,10 +15060,10 @@
         {
           "id": "kimi-k2.7-code",
           "name": "Kimi K2.7 Code",
-          "cost_per_1m_in": 0.645,
-          "cost_per_1m_out": 3.584,
+          "cost_per_1m_in": 0.649,
+          "cost_per_1m_out": 3.606,
           "cost_per_1m_in_cached": 0,
-          "cost_per_1m_out_cached": 0.153,
+          "cost_per_1m_out_cached": 0.154,
           "context_window": 262144,
           "default_max_tokens": 256000,
           "can_reason": true,
@@ -15072,10 +15072,10 @@
         {
           "id": "minimax-m3",
           "name": "MiniMax-M3",
-          "cost_per_1m_in": 0.307,
-          "cost_per_1m_out": 1.229,
+          "cost_per_1m_in": 0.309,
+          "cost_per_1m_out": 1.236,
           "cost_per_1m_in_cached": 0,
-          "cost_per_1m_out_cached": 0.061,
+          "cost_per_1m_out_cached": 0.062,
           "context_window": 1048576,
           "default_max_tokens": 131072,
           "can_reason": true,
@@ -15186,10 +15186,10 @@
         {
           "id": "deepseek-v4-pro",
           "name": "DeepSeek V4 Pro",
-          "cost_per_1m_in": 1.74,
-          "cost_per_1m_out": 3.482,
+          "cost_per_1m_in": 1.751,
+          "cost_per_1m_out": 3.503,
           "cost_per_1m_in_cached": 0,
-          "cost_per_1m_out_cached": 0.153,
+          "cost_per_1m_out_cached": 0.154,
           "context_window": 1048576,
           "default_max_tokens": 131072,
           "can_reason": true,
@@ -15234,10 +15234,10 @@
         {
           "id": "kimi-k2.6",
           "name": "Kimi K2.6",
-          "cost_per_1m_in": 0.583,
-          "cost_per_1m_out": 3.492,
+          "cost_per_1m_in": 0.588,
+          "cost_per_1m_out": 3.513,
           "cost_per_1m_in_cached": 0,
-          "cost_per_1m_out_cached": 0.143,
+          "cost_per_1m_out_cached": 0.145,
           "context_window": 262144,
           "default_max_tokens": 256000,
           "can_reason": true,
@@ -15673,7 +15673,7 @@
           "id": "qwen3-30b-a3b-instruct-2507",
           "name": "qwen3-30b-a3b-instruct-2507",
           "cost_per_1m_in": 0.103,
-          "cost_per_1m_out": 0.307,
+          "cost_per_1m_out": 0.309,
           "cost_per_1m_in_cached": 0,
           "cost_per_1m_out_cached": 0.103,
           "context_window": 262144,
@@ -16002,8 +16002,8 @@
         {
           "id": "minimax-m3.1-flash",
           "name": "MiniMax-M3.1-Flash",
-          "cost_per_1m_in": 0.153,
-          "cost_per_1m_out": 0.614,
+          "cost_per_1m_in": 0.154,
+          "cost_per_1m_out": 0.619,
           "cost_per_1m_in_cached": 0,
           "cost_per_1m_out_cached": 0.015,
           "context_window": 1048576,
@@ -16040,8 +16040,8 @@
         {
           "id": "deepseek-v4.1-flash-1017",
           "name": "DeepSeek V4.1 Flash 1017",
-          "cost_per_1m_in": 0.204,
-          "cost_per_1m_out": 0.46,
+          "cost_per_1m_in": 0.207,
+          "cost_per_1m_out": 0.463,
           "cost_per_1m_in_cached": 0,
           "cost_per_1m_out_cached": 0.003,
           "context_window": 1048576,
@@ -16127,6 +16127,25 @@
           "supports_attachments": true
         },
         {
+          "id": "bienenelfe-1.1",
+          "name": "Bienenelfe 1.1",
+          "cost_per_1m_in": 0.161,
+          "cost_per_1m_out": 0.589,
+          "cost_per_1m_in_cached": 0,
+          "cost_per_1m_out_cached": 0.08,
+          "context_window": 262144,
+          "default_max_tokens": 81920,
+          "can_reason": true,
+          "reasoning_levels": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ],
+          "default_reasoning_effort": "medium",
+          "supports_attachments": false
+        },
+        {
           "id": "deepseek-tng-r1t2-chimera",
           "name": "DeepSeek R1T2 Chimera",
           "cost_per_1m_in": 1.07,
@@ -16142,7 +16161,7 @@
           "id": "deepseek-v4.1-flash-1214",
           "name": "DeepSeek V4.1 Flash 1214",
           "cost_per_1m_in": 0.103,
-          "cost_per_1m_out": 0.512,
+          "cost_per_1m_out": 0.515,
           "cost_per_1m_in_cached": 0,
           "cost_per_1m_out_cached": 0.003,
           "context_window": 1048576,
@@ -16159,8 +16178,8 @@
         {
           "id": "ergo",
           "name": "Ergo 1.0",
-          "cost_per_1m_in": 1.024,
-          "cost_per_1m_out": 3.072,
+          "cost_per_1m_in": 1.031,
+          "cost_per_1m_out": 3.091,
           "cost_per_1m_in_cached": 0,
           "cost_per_1m_out_cached": 0.031,
           "context_window": 1048576,
@@ -16235,10 +16254,10 @@
         {
           "id": "glm-5.4",
           "name": "GLM-5.4",
-          "cost_per_1m_in": 1.229,
-          "cost_per_1m_out": 4.301,
+          "cost_per_1m_in": 1.236,
+          "cost_per_1m_out": 4.328,
           "cost_per_1m_in_cached": 0,
-          "cost_per_1m_out_cached": 0.267,
+          "cost_per_1m_out_cached": 0.268,
           "context_window": 1048576,
           "default_max_tokens": 128000,
           "can_reason": true,
@@ -16357,10 +16376,10 @@
         {
           "id": "inkling-2-small",
           "name": "Inkling 2 Small",
-          "cost_per_1m_in": 0.307,
-          "cost_per_1m_out": 1.024,
+          "cost_per_1m_in": 0.309,
+          "cost_per_1m_out": 1.031,
           "cost_per_1m_in_cached": 0,
-          "cost_per_1m_out_cached": 0.061,
+          "cost_per_1m_out_cached": 0.062,
           "context_window": 1048576,
           "default_max_tokens": 262144,
           "can_reason": true,
@@ -16377,10 +16396,10 @@
         {
           "id": "kimi-k3.1-pro",
           "name": "Kimi K3.1 Pro",
-          "cost_per_1m_in": 2.048,
-          "cost_per_1m_out": 10.241,
+          "cost_per_1m_in": 2.061,
+          "cost_per_1m_out": 10.303,
           "cost_per_1m_in_cached": 0,
-          "cost_per_1m_out_cached": 0.204,
+          "cost_per_1m_out_cached": 0.207,
           "context_window": 1048576,
           "default_max_tokens": 131072,
           "can_reason": true,
@@ -16408,8 +16427,8 @@
         {
           "id": "nemotron-3.5-lightning-30b-a3b",
           "name": "Nemotron 3.5 Lightning 30B A3B",
-          "cost_per_1m_in": 0.061,
-          "cost_per_1m_out": 0.246,
+          "cost_per_1m_in": 0.062,
+          "cost_per_1m_out": 0.247,
           "cost_per_1m_in_cached": 0,
           "cost_per_1m_out_cached": 0.031,
           "context_window": 1048576,
@@ -16443,7 +16462,7 @@
           "id": "orion-plus-27.1",
           "name": "Orion Plus 27.1",
           "cost_per_1m_in": 0.056,
-          "cost_per_1m_out": 0.334,
+          "cost_per_1m_out": 0.336,
           "cost_per_1m_in_cached": 0,
           "cost_per_1m_out_cached": 0.003,
           "context_window": 1048576,
@@ -16461,10 +16480,10 @@
         {
           "id": "orion-pro",
           "name": "Orion Pro",
-          "cost_per_1m_in": 0.148,
-          "cost_per_1m_out": 1.536,
+          "cost_per_1m_in": 0.149,
+          "cost_per_1m_out": 1.546,
           "cost_per_1m_in_cached": 0,
-          "cost_per_1m_out_cached": 0.036,
+          "cost_per_1m_out_cached": 0.037,
           "context_window": 262144,
           "default_max_tokens": 32768,
           "can_reason": true,
@@ -16481,7 +16500,7 @@
           "id": "qwen4-35b-a3b",
           "name": "Qwen4 35B-A3B",
           "cost_per_1m_in": 0.056,
-          "cost_per_1m_out": 0.334,
+          "cost_per_1m_out": 0.336,
           "cost_per_1m_in_cached": 0,
           "cost_per_1m_out_cached": 0.003,
           "context_window": 1048576,
@@ -17822,6 +17841,25 @@
           "supports_attachments": true
         },
         {
+          "id": "accounts/fireworks/routers/kimi-k3p1-pro-flex",
+          "name": "Kimi K3.1 Pro Flex",
+          "cost_per_1m_in": 1,
+          "cost_per_1m_out": 5,
+          "cost_per_1m_in_cached": 0,
+          "cost_per_1m_out_cached": 0.1,
+          "context_window": 1048576,
+          "default_max_tokens": 1048576,
+          "can_reason": true,
+          "reasoning_levels": [
+            "low",
+            "medium",
+            "high",
+            "max"
+          ],
+          "default_reasoning_effort": "medium",
+          "supports_attachments": true
+        },
+        {
           "id": "accounts/fireworks/routers/kimi-k3p1-pro-spot",
           "name": "Kimi K3.1 Pro Spot",
           "cost_per_1m_in": 1,
@@ -17895,6 +17933,63 @@
             "max"
           ],
           "default_reasoning_effort": "medium",
+          "supports_attachments": true
+        },
+        {
+          "id": "accounts/fireworks/routers/kimi-k3p2-flash-flex",
+          "name": "Kimi K3.2 Flash Flex",
+          "cost_per_1m_in": 0.15,
+          "cost_per_1m_out": 0.6,
+          "cost_per_1m_in_cached": 0,
+          "cost_per_1m_out_cached": 0,
+          "context_window": 1048573,
+          "default_max_tokens": 1048573,
+          "can_reason": true,
+          "reasoning_levels": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "default_reasoning_effort": "high",
+          "supports_attachments": true
+        },
+        {
+          "id": "accounts/fireworks/routers/kimi-k3p2-flash-spot",
+          "name": "Kimi K3.2 Flash Spot",
+          "cost_per_1m_in": 0.15,
+          "cost_per_1m_out": 0.6,
+          "cost_per_1m_in_cached": 0,
+          "cost_per_1m_out_cached": 0.003,
+          "context_window": 1048573,
+          "default_max_tokens": 1048573,
+          "can_reason": true,
+          "reasoning_levels": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "default_reasoning_effort": "high",
+          "supports_attachments": true
+        },
+        {
+          "id": "accounts/fireworks/routers/kimi-k3p2-flash-us",
+          "name": "Kimi K3.2 Flash (US)",
+          "cost_per_1m_in": 0.375,
+          "cost_per_1m_out": 1.5,
+          "cost_per_1m_in_cached": 0,
+          "cost_per_1m_out_cached": 0.0075,
+          "context_window": 1048573,
+          "default_max_tokens": 1048573,
+          "can_reason": true,
+          "reasoning_levels": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "default_reasoning_effort": "high",
           "supports_attachments": true
         },
         {
@@ -23444,9 +23539,9 @@
           "cost_per_1m_in": 0.95,
           "cost_per_1m_out": 4,
           "cost_per_1m_in_cached": 0.19,
-          "cost_per_1m_out_cached": 0.19,
+          "cost_per_1m_out_cached": 0,
           "context_window": 262144,
-          "default_max_tokens": 262144,
+          "default_max_tokens": 32768,
           "can_reason": true,
           "supports_attachments": true
         },
@@ -23456,9 +23551,9 @@
           "cost_per_1m_in": 1.9,
           "cost_per_1m_out": 8,
           "cost_per_1m_in_cached": 0.38,
-          "cost_per_1m_out_cached": 0.38,
+          "cost_per_1m_out_cached": 0,
           "context_window": 262144,
-          "default_max_tokens": 262144,
+          "default_max_tokens": 32768,
           "can_reason": true,
           "supports_attachments": true
         },
@@ -23468,9 +23563,9 @@
           "cost_per_1m_in": 0.95,
           "cost_per_1m_out": 4,
           "cost_per_1m_in_cached": 0.16,
-          "cost_per_1m_out_cached": 0.16,
+          "cost_per_1m_out_cached": 0,
           "context_window": 262144,
-          "default_max_tokens": 262144,
+          "default_max_tokens": 32768,
           "can_reason": true,
           "supports_attachments": true
         },
@@ -24032,6 +24127,25 @@
           "cost_per_1m_out": 1.2,
           "cost_per_1m_in_cached": 0,
           "cost_per_1m_out_cached": 0.006,
+          "context_window": 1048576,
+          "default_max_tokens": 384000,
+          "can_reason": true,
+          "reasoning_levels": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "default_reasoning_effort": "high",
+          "supports_attachments": true
+        },
+        {
+          "id": "deepseek-ai/DeepSeek-V4.1-Flash-1214-fast",
+          "name": "DeepSeek V4.1 Flash 1214 (fast)",
+          "cost_per_1m_in": 0.6,
+          "cost_per_1m_out": 2.4,
+          "cost_per_1m_in_cached": 0,
+          "cost_per_1m_out_cached": 0.012,
           "context_window": 1048576,
           "default_max_tokens": 384000,
           "can_reason": true,
@@ -29945,10 +30059,10 @@
         {
           "id": "reflection/beam-1.0-501b-a23b",
           "name": "Reflection: Beam 1.0 501B A23B",
-          "cost_per_1m_in": 0.125,
-          "cost_per_1m_out": 0.4,
+          "cost_per_1m_in": 0.26,
+          "cost_per_1m_out": 1,
           "cost_per_1m_in_cached": 0,
-          "cost_per_1m_out_cached": 0.015,
+          "cost_per_1m_out_cached": 0.04,
           "context_window": 1048576,
           "default_max_tokens": 131072,
           "can_reason": true,
@@ -33304,10 +33418,10 @@
         {
           "id": "google/gemma-4-31b-it",
           "name": "Google: Gemma 4 31B",
-          "cost_per_1m_in": 0.076,
-          "cost_per_1m_out": 0.127,
+          "cost_per_1m_in": 0.059,
+          "cost_per_1m_out": 0.098,
           "cost_per_1m_in_cached": 0,
-          "cost_per_1m_out_cached": 0.038,
+          "cost_per_1m_out_cached": 0.029,
           "context_window": 262144,
           "default_max_tokens": 16384,
           "can_reason": true,
@@ -35316,13 +35430,13 @@
           "id": "mistralai/codestral-2508",
           "name": "Mistral: Codestral 2508",
           "cost_per_1m_in": 0.3,
-          "cost_per_1m_out": 0.9,
+          "cost_per_1m_out": 0.8999999999999999,
           "cost_per_1m_in_cached": 0,
           "cost_per_1m_out_cached": 0.03,
           "context_window": 256000,
           "default_max_tokens": 204800,
           "can_reason": false,
-          "supports_attachments": true
+          "supports_attachments": false
         },
         {
           "id": "mistralai/codestral-2508:batch",
@@ -37428,10 +37542,10 @@
         {
           "id": "qwen/qwen4-35b-a3b",
           "name": "Qwen4 35B-A3B",
-          "cost_per_1m_in": 0.06,
-          "cost_per_1m_out": 0.36,
+          "cost_per_1m_in": 0.02,
+          "cost_per_1m_out": 0.15,
           "cost_per_1m_in_cached": 0,
-          "cost_per_1m_out_cached": 0.003,
+          "cost_per_1m_out_cached": 0,
           "context_window": 1048576,
           "default_max_tokens": 65536,
           "can_reason": true,
@@ -37883,6 +37997,24 @@
           "supports_attachments": true
         },
         {
+          "id": "z-ai/glm-5.4:tee",
+          "name": "GLM 5.4 (TEE)",
+          "cost_per_1m_in": 1.4,
+          "cost_per_1m_out": 4.4,
+          "cost_per_1m_in_cached": 0,
+          "cost_per_1m_out_cached": 0.25998,
+          "context_window": 262144,
+          "default_max_tokens": 131072,
+          "can_reason": true,
+          "reasoning_levels": [
+            "low",
+            "high",
+            "max"
+          ],
+          "default_reasoning_effort": "high",
+          "supports_attachments": true
+        },
+        {
           "id": "~deepseek/deepseek-flash-latest:tee",
           "name": "DeepSeek Flash Latest (TEE)",
           "cost_per_1m_in": 0.21,
@@ -38017,12 +38149,12 @@
         {
           "id": "~z-ai/glm-latest:tee",
           "name": "GLM Latest (TEE)",
-          "cost_per_1m_in": 1.8,
-          "cost_per_1m_out": 5.75,
+          "cost_per_1m_in": 1.4,
+          "cost_per_1m_out": 4.4,
           "cost_per_1m_in_cached": 0,
-          "cost_per_1m_out_cached": 0.45,
-          "context_window": 1048576,
-          "default_max_tokens": 943718,
+          "cost_per_1m_out_cached": 0.25998,
+          "context_window": 262144,
+          "default_max_tokens": 131072,
           "can_reason": true,
           "reasoning_levels": [
             "low",
@@ -38030,7 +38162,7 @@
             "max"
           ],
           "default_reasoning_effort": "high",
-          "supports_attachments": false
+          "supports_attachments": true
         }
       ]
     },

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "revision": "f405905154927ac7",
-  "generated_at": "2026-12-30T23:31:36Z",
+  "revision": "2eba0f63ec5de1cb",
+  "generated_at": "2026-12-31T12:20:38Z",
   "source": "atlas catalog sync",
   "providers": {
     "aihubmix": {
@@ -30713,7 +30713,7 @@
           "cost_per_1m_in": 0.05,
           "cost_per_1m_out": 0.24,
           "cost_per_1m_in_cached": 0,
-          "cost_per_1m_out_cached": 0.018,
+          "cost_per_1m_out_cached": 0.024,
           "context_window": 1048576,
           "default_max_tokens": 384000,
           "can_reason": true,
@@ -33081,12 +33081,12 @@
         {
           "id": "deepseek/deepseek-v4-pro",
           "name": "DeepSeek: DeepSeek V4 Pro 0423",
-          "cost_per_1m_in": 0.9,
-          "cost_per_1m_out": 1.7,
+          "cost_per_1m_in": 1.3,
+          "cost_per_1m_out": 2.6,
           "cost_per_1m_in_cached": 0,
-          "cost_per_1m_out_cached": 0.08,
+          "cost_per_1m_out_cached": 0.1,
           "context_window": 1048576,
-          "default_max_tokens": 393216,
+          "default_max_tokens": 384000,
           "can_reason": true,
           "reasoning_levels": [
             "none",
@@ -33304,10 +33304,10 @@
         {
           "id": "google/gemma-4-31b-it",
           "name": "Google: Gemma 4 31B",
-          "cost_per_1m_in": 0.087,
-          "cost_per_1m_out": 0.146,
+          "cost_per_1m_in": 0.076,
+          "cost_per_1m_out": 0.127,
           "cost_per_1m_in_cached": 0,
-          "cost_per_1m_out_cached": 0.044,
+          "cost_per_1m_out_cached": 0.038,
           "context_window": 262144,
           "default_max_tokens": 16384,
           "can_reason": true,
@@ -48600,7 +48600,7 @@
         {
           "id": "scaledown/toolcall",
           "name": "Toolcall",
-          "cost_per_1m_in": 0,
+          "cost_per_1m_in": 0.05,
           "cost_per_1m_out": 0,
           "cost_per_1m_in_cached": 0,
           "cost_per_1m_out_cached": 0,

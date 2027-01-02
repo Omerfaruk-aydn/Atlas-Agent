@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "revision": "3396df3450472a3e",
-  "generated_at": "2027-01-02T01:14:46Z",
+  "revision": "71b47a82ad8f8d3d",
+  "generated_at": "2027-01-02T11:30:22Z",
   "source": "atlas catalog sync",
   "providers": {
     "aihubmix": {
@@ -30356,21 +30356,21 @@
         {
           "id": "upstage/solar-mini4",
           "name": "Upstage: Solar Mini 4",
-          "cost_per_1m_in": 0.049999999999999996,
-          "cost_per_1m_out": 0.19999999999999998,
+          "cost_per_1m_in": 0.05,
+          "cost_per_1m_out": 0.2,
           "cost_per_1m_in_cached": 0,
           "cost_per_1m_out_cached": 0.005,
           "context_window": 524288,
           "default_max_tokens": 131072,
           "can_reason": true,
           "reasoning_levels": [
-            "max",
-            "xhigh",
-            "high",
-            "medium",
-            "low",
+            "none",
             "minimal",
-            "none"
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
           ],
           "default_reasoning_effort": "medium",
           "supports_attachments": false
@@ -30869,10 +30869,10 @@
         {
           "id": "deepseek/deepseek-v4.1-flash",
           "name": "DeepSeek: DeepSeek V4.1 Flash",
-          "cost_per_1m_in": 0.05,
-          "cost_per_1m_out": 0.24,
+          "cost_per_1m_in": 0.13,
+          "cost_per_1m_out": 0.59,
           "cost_per_1m_in_cached": 0,
-          "cost_per_1m_out_cached": 0.024,
+          "cost_per_1m_out_cached": 0.002,
           "context_window": 1048576,
           "default_max_tokens": 384000,
           "can_reason": true,
@@ -33427,10 +33427,10 @@
         {
           "id": "google/gemma-4-26b-a4b-it",
           "name": "Google: Gemma 4 26B A4B ",
-          "cost_per_1m_in": 0.024,
-          "cost_per_1m_out": 0.086,
+          "cost_per_1m_in": 0.032878,
+          "cost_per_1m_out": 0.120553,
           "cost_per_1m_in_cached": 0,
-          "cost_per_1m_out_cached": 0.012,
+          "cost_per_1m_out_cached": 0.009225,
           "context_window": 262144,
           "default_max_tokens": 32768,
           "can_reason": true,
@@ -33463,10 +33463,10 @@
         {
           "id": "google/gemma-4-31b-it",
           "name": "Google: Gemma 4 31B",
-          "cost_per_1m_in": 0.079,
-          "cost_per_1m_out": 0.132,
+          "cost_per_1m_in": 0.059,
+          "cost_per_1m_out": 0.098,
           "cost_per_1m_in_cached": 0,
-          "cost_per_1m_out_cached": 0.039,
+          "cost_per_1m_out_cached": 0.029,
           "context_window": 262144,
           "default_max_tokens": 16384,
           "can_reason": true,
